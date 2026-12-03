@@ -1,0 +1,62 @@
+# LegendLink Frontend
+
+**LegendLink — by Shadow Nexus**
+*Connect. Share. Become Legendary.*
+
+The independently built LegendLink web app: a mobile-first, installable Progressive Web App (React 18, TypeScript, Vite). It is separate from Shadow Nexus Social.
+
+## Run locally
+
+1. Install Node.js 20 or newer.
+2. In this folder, run `npm install` (or `pnpm install`).
+3. Run `npm run dev` and open the local URL that Vite prints.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server (also on your LAN, for phone testing) |
+| `npm run build` | Type-check (`tsc -b`) and production build to `dist/` |
+| `npm run preview` | Serve the production build. The offline service worker only runs here. |
+| `npm run typecheck` | Type-check only |
+
+## Demo mode and live mode
+
+The app picks its mode automatically when it starts:
+
+- **Demo mode.** Used when there is no `.env.local` with Firebase keys. LegendLink runs entirely in the browser using a local demo adapter (`src/services/demoBackend.ts`) and sample data. Sign in with any email and a password of 6 or more characters, or tap **Enter the demo**. A banner and "Demo data" badges make clear that nothing is connected.
+- **Live mode.** Used when `.env.local` contains the LegendLink Firebase keys (see `.env.example`). The app loads IBM Bob's Firebase adapter (`src/services/backend.ts`) on demand. Features that don't have a backend contract yet keep working locally and stay labelled.
+
+To force demo mode even when keys are present, set `VITE_DEMO_MODE=true`.
+
+Never use Shadow Nexus Social credentials, project IDs, databases or storage.
+
+## What's included
+
+Home dashboard · Messages (one-to-one and group, replies, edit and delete, reactions, read receipts, typing, search, attachments) · Friends · Nexus Moments (24-hour stories with viewer, audiences and archive) · Legend Flames (server-validated streak interface) · Becoming Legends communities (channels, roles, invites, stream links) · Filter Studio (10 real client-side photo filters with export) · Notifications · Profile · Settings (privacy, Moment defaults, notifications, themes, install) · Universal media sharing · PWA (manifest, icons, offline app shell).
+
+See **`FRONTEND_COMPLETION_REPORT.md`** for the full feature list, test results, known limitations and the missing backend contracts.
+
+## Project layout
+
+```
+src/
+  App.tsx              app shell: startup, sign-in gate, routing, theme
+  types.ts             backend contract types (shared with IBM Bob)
+  models.ts            frontend view models + proposed contract extensions
+  services/            adapter.ts (mode selection), demoBackend.ts, and IBM Bob's Firebase services
+  state/               store (state and actions), demo seed data, selectors
+  components/          design system, modals, media picker, share flow, story viewer, navigation
+  pages/               one file per screen
+  lib/                 filter engine, media validation, router, PWA helpers, utilities
+public/                manifest, service worker, icons
+```
+
+## Backend integration
+
+IBM Bob owns the backend. The integration boundary is `BackendAdapter` in `src/types.ts`, and its Firebase implementation is `src/services/backend.ts`. Operations the UI needs that the adapter doesn't have yet are listed in `ProposedBackendExtensions` (`src/models.ts`) and in section 7 of the completion report. See also `docs/IBM_BOB_BACKEND_HANDOFF.md`.
+
+## Limitations
+
+- Video filters are not supported (photos only).
+- Voice and video calls are intentionally left out of the first release.
+- Push notifications need Firebase Cloud Messaging, which isn't set up yet.
+- Production deployment should wait until the Firebase security rules and integration tests pass.

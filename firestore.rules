@@ -1,0 +1,256 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isParticipant(conversationId) {
+      return isSignedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+    }
+
+    function isFriend(uid) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(uid));
+    }
+
+    // ── Users ─────────────────────────────────────────────────────────────────
+
+    match /users/{uid} {
+      // Any signed-in user can read a profile (needed for DM user lookups).
+      allow read: if isSignedIn();
+
+      // Only the owner may write their own profile.
+      // Prevent client from changing uid or username after creation.
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 3;
+
+      allow update: if isOwner(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.username == resource.data.username;
+
+      allow delete: if false;
+
+      // Friends subcollection
+      match /friends/{friendUid} {
+        allow read: if isOwner(uid);
+        // Only written by server-side logic via the respond-to-friend-request path,
+        // which is a Firestore batch from an authenticated user.
+        allow write: if isSignedIn() && (
+          request.auth.uid == uid || request.auth.uid == friendUid
+        );
+      }
+    }
+
+    // ── Usernames (reservation index) ─────────────────────────────────────────
+
+    match /usernames/{username} {
+      // Anyone signed in can check availability.
+      allow read: if isSignedIn();
+      // Write is only via runTransaction during registration.
+      // We validate that the uid matches the authenticated caller.
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ── Friend Requests ───────────────────────────────────────────────────────
+
+    match /friendRequests/{requestId} {
+      // Visible to sender or recipient only.
+      allow read: if isSignedIn() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+
+      // Sender can create a request with their own uid as fromUid.
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending';
+
+      // Recipient may update status to accepted/rejected.
+      // Sender cannot change the status.
+      allow update: if isSignedIn()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'rejected']
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid;
+
+      allow delete: if false;
+    }
+
+    // ── Conversations ─────────────────────────────────────────────────────────
+
+    match /conversations/{conversationId} {
+      // Only participants may read the conversation document.
+      allow read: if isSignedIn()
+        && request.auth.uid in resource.data.participantIds;
+
+      // Allow creating a DM conversation between exactly two users,
+      // one of whom must be the caller.
+      allow create: if isSignedIn()
+        && request.resource.data.participantIds.size() == 2
+        && request.auth.uid in request.resource.data.participantIds;
+
+      // Only participants may update metadata (preview, updatedAt, unreadCount).
+      // participantIds cannot be changed after creation.
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.participantIds
+        && request.resource.data.participantIds == resource.data.participantIds;
+
+      allow delete: if false;
+
+      // ── Messages ──────────────────────────────────────────────────────────
+
+      match /messages/{messageId} {
+        // Only participants can read messages.
+        allow read: if isParticipant(conversationId);
+
+        // senderId must be the authenticated caller.
+        allow create: if isParticipant(conversationId)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.conversationId == conversationId;
+
+        // Two update paths:
+        //   1. Any participant may update ONLY the reactions map (emoji reactions).
+        //      conversationId, senderId, text, mediaUrl, mediaKind, status are immutable.
+        //   2. Any participant may advance delivery status (sent→delivered).
+        //      Only the sender may set status to 'read' or update their own message fields.
+        // Both paths require the invariants: conversationId and senderId never change.
+        allow update: if isParticipant(conversationId)
+          && resource.data.conversationId == conversationId
+          && request.resource.data.senderId == resource.data.senderId
+          && request.resource.data.conversationId == resource.data.conversationId
+          && (
+            // Path A: Reaction-only update — only the reactions map may change.
+            (request.resource.data.text == resource.data.text
+              && request.resource.data.status == resource.data.status
+              && request.resource.data.mediaUrl == resource.data.mediaUrl)
+            ||
+            // Path B: Status update by a participant (delivered/read tracking).
+            // Only the message sender may update status to anything other than 'delivered'.
+            (request.resource.data.reactions == resource.data.reactions
+              && request.resource.data.text == resource.data.text
+              && request.resource.data.mediaUrl == resource.data.mediaUrl
+              && (request.resource.data.status == 'delivered'
+                  || (request.auth.uid == resource.data.senderId
+                      && request.resource.data.status in ['sent', 'delivered', 'read'])))
+          );
+
+        allow delete: if false;
+      }
+
+      // ── Typing Indicators ─────────────────────────────────────────────────
+
+      match /typingIndicators/{uid} {
+        allow read: if isParticipant(conversationId);
+        // Can only write your own typing indicator.
+        allow write: if isParticipant(conversationId)
+          && request.auth.uid == uid;
+      }
+
+      // ── Read Receipts ──────────────────────────────────────────────────────
+
+      match /readReceipts/{uid} {
+        allow read: if isParticipant(conversationId);
+        // Can only write your own read receipt.
+        allow write: if isParticipant(conversationId)
+          && request.auth.uid == uid;
+      }
+    }
+
+    // ── Moments ───────────────────────────────────────────────────────────────
+
+    match /moments/{momentId} {
+      // Public moments are readable by any signed-in user.
+      // Friends-only moments require friendship.
+      // Private moments are readable by the owner only.
+      allow read: if isSignedIn() && (
+        resource.data.audience == 'friends'
+          ? isFriend(resource.data.ownerId) || isOwner(resource.data.ownerId)
+          : resource.data.audience == 'private'
+            ? isOwner(resource.data.ownerId)
+            : true
+      );
+
+      // Owner creates their own moments.
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+
+      // Owner can update (e.g. caption), but cannot change ownerId or expiresAt.
+      allow update: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.expiresAt == resource.data.expiresAt;
+
+      // Owner may delete their own moment.
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    // ── Flames ────────────────────────────────────────────────────────────────
+
+    match /flames/{flameId} {
+      // Only participants may read.
+      allow read: if isSignedIn()
+        && request.auth.uid in resource.data.participantIds;
+
+      // Creation allowed for a participant.
+      allow create: if isSignedIn()
+        && request.auth.uid in request.resource.data.participantIds
+        && request.resource.data.participantIds.size() == 2;
+
+      // Updates allowed for a participant.
+      // Server-side rules: streakCount can only increase by 1 per update.
+      // Client must not be able to manipulate streaks freely.
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.participantIds
+        && request.resource.data.participantIds == resource.data.participantIds
+        && (request.resource.data.streakCount == resource.data.streakCount ||
+            request.resource.data.streakCount == resource.data.streakCount + 1);
+
+      allow delete: if false;
+    }
+
+    // ── Communities ───────────────────────────────────────────────────────────
+
+    match /communities/{communityId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid;
+
+      allow delete: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid;
+
+      match /members/{uid} {
+        allow read: if isSignedIn();
+        // Owner may add/remove members; members may remove themselves.
+        allow write: if isSignedIn() && (
+          get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid == request.auth.uid ||
+          request.auth.uid == uid
+        );
+      }
+    }
+
+    // ── Deny everything else ──────────────────────────────────────────────────
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

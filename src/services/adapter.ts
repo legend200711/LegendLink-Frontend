@@ -1,0 +1,55 @@
+/**
+ * Runtime adapter selection.
+ *
+ * - LIVE mode: Firebase keys are present in `.env.local` → IBM Bob's adapter
+ *   (`./backend.ts`) is loaded with a dynamic import. Firebase is therefore
+ *   only initialised when it is actually configured, and the Firebase SDK is
+ *   split out of the main bundle.
+ * - DEMO mode: no keys (or VITE_DEMO_MODE=true) → the local demo adapter.
+ *
+ * This module does not change Firebase configuration or any service module.
+ */
+import type { BackendAdapter, UploadOptions, UploadResult, UserProfile, Message } from '../types';
+import type { AppMode } from '../models';
+import { demoBackend } from './demoBackend';
+
+const env = import.meta.env;
+
+export const hasFirebaseConfig = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
+export const appMode: AppMode = hasFirebaseConfig && env.VITE_DEMO_MODE !== 'true' ? 'live' : 'demo';
+
+let livePromise: Promise<BackendAdapter> | null = null;
+
+export function loadBackend(): Promise<BackendAdapter> {
+  if (appMode === 'demo') return Promise.resolve(demoBackend);
+  livePromise ??= import('./backend').then(m => m.backend);
+  return livePromise;
+}
+
+/**
+ * Functions that exist in IBM Bob's service modules but are not yet on the
+ * `BackendAdapter` contract. Live mode only. Each one is listed under
+ * "Missing backend contracts" in FRONTEND_COMPLETION_REPORT.md so it can be
+ * promoted onto the adapter.
+ */
+export interface LiveExtras {
+  findUsersByUsername(prefix: string): Promise<UserProfile[]>;
+  uploadAvatar(file: File, options?: UploadOptions): Promise<UploadResult>;
+  markMessagesDelivered(conversationId: string, messages: Message[]): Promise<void>;
+}
+
+let extrasPromise: Promise<LiveExtras> | null = null;
+
+export function loadLiveExtras(): Promise<LiveExtras> {
+  if (appMode !== 'live') return Promise.reject(new Error('Live services are not configured.'));
+  extrasPromise ??= Promise.all([
+    import('./authService'),
+    import('./storageService'),
+    import('./messagesService'),
+  ]).then(([authService, storageService, messagesService]) => ({
+    findUsersByUsername: authService.findUsersByUsername,
+    uploadAvatar: storageService.uploadAvatar,
+    markMessagesDelivered: messagesService.markMessagesDelivered,
+  }));
+  return extrasPromise;
+}

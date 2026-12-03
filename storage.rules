@@ -1,0 +1,74 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidImage() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|gif)')
+        && request.resource.size <= 20 * 1024 * 1024; // 20 MB
+    }
+
+    function isValidVideo() {
+      return request.resource.contentType.matches('video/(mp4|webm|quicktime)')
+        && request.resource.size <= 200 * 1024 * 1024; // 200 MB
+    }
+
+    function isValidAudio() {
+      return request.resource.contentType.matches('audio/(mpeg|mp4|wav|ogg|aac)')
+        && request.resource.size <= 50 * 1024 * 1024; // 50 MB
+    }
+
+    function isValidMedia() {
+      return isValidImage() || isValidVideo() || isValidAudio();
+    }
+
+    // ── Chat media ────────────────────────────────────────────────────────────
+    // Path: media/{ownerUid}/{conversationId}/{filename}
+    // - Only the uploader may write.
+    // - Any signed-in user with the URL may read (URL is private; shared inside the app).
+
+    match /media/{ownerUid}/{conversationId}/{filename} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(ownerUid) && isValidMedia();
+      allow delete: if isOwner(ownerUid);
+    }
+
+    // ── Moment media ──────────────────────────────────────────────────────────
+    // Path: moments/{ownerUid}/{filename}
+    // - Only the owner may write.
+    // - Readable by any signed-in user (audience enforcement is in Firestore).
+
+    match /moments/{ownerUid}/{filename} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(ownerUid) && isValidMedia();
+      allow delete: if isOwner(ownerUid);
+    }
+
+    // ── Avatars ───────────────────────────────────────────────────────────────
+    // Path: avatars/{ownerUid}/{filename}
+    // - Readable by any signed-in user.
+    // - Writable only by the owner, images only.
+
+    match /avatars/{ownerUid}/{filename} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(ownerUid) && isValidImage();
+      allow delete: if isOwner(ownerUid);
+    }
+
+    // ── Deny everything else ──────────────────────────────────────────────────
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
