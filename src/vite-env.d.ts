@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_USE_EMULATORS: string;
   /** Frontend-only flag. "true" forces the local demo adapter even when Firebase keys exist. */
   readonly VITE_DEMO_MODE?: string;
+  /** LegendLink media Worker (Cloudflare R2). When set, live uploads go there instead of Firebase Storage. */
+  readonly VITE_MEDIA_API_URL?: string;
 }
 
 interface ImportMeta {

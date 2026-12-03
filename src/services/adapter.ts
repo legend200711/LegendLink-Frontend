@@ -18,11 +18,22 @@ const env = import.meta.env;
 export const hasFirebaseConfig = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
 export const appMode: AppMode = hasFirebaseConfig && env.VITE_DEMO_MODE !== 'true' ? 'live' : 'demo';
 
+/**
+ * Media storage for live mode: Cloudflare R2 (via the `workers/media` Worker) when
+ * VITE_MEDIA_API_URL is set, otherwise IBM Bob's Firebase Storage service.
+ */
+export const mediaProvider: 'cloudflare-r2' | 'firebase' = env.VITE_MEDIA_API_URL ? 'cloudflare-r2' : 'firebase';
+
 let livePromise: Promise<BackendAdapter> | null = null;
 
 export function loadBackend(): Promise<BackendAdapter> {
   if (appMode === 'demo') return Promise.resolve(demoBackend);
-  livePromise ??= import('./backend').then(m => m.backend);
+  livePromise ??= Promise.all([
+    import('./backend'),
+    mediaProvider === 'cloudflare-r2' ? import('./r2Media') : null,
+  ]).then(([m, r2]) => (r2
+    ? { ...m.backend, uploadMedia: (file: File, options?: UploadOptions) => r2.uploadToR2(file, 'media', options) }
+    : m.backend));
   return livePromise;
 }
 
@@ -46,9 +57,12 @@ export function loadLiveExtras(): Promise<LiveExtras> {
     import('./authService'),
     import('./storageService'),
     import('./messagesService'),
-  ]).then(([authService, storageService, messagesService]) => ({
+    mediaProvider === 'cloudflare-r2' ? import('./r2Media') : null,
+  ]).then(([authService, storageService, messagesService, r2]) => ({
     findUsersByUsername: authService.findUsersByUsername,
-    uploadAvatar: storageService.uploadAvatar,
+    uploadAvatar: r2
+      ? (file: File, options?: UploadOptions) => r2.uploadToR2(file, 'avatars', options)
+      : storageService.uploadAvatar,
     markMessagesDelivered: messagesService.markMessagesDelivered,
   }));
   return extrasPromise;

@@ -1,0 +1,14 @@
+# LegendLink media Worker (Cloudflare R2). Separate from the Pages config in the repo root.
+# Deploy from this folder:  npx wrangler@4.164.0 deploy
+name = "legendlink-media"
+main = "src/index.js"
+compatibility_date = "2024-09-23"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "legendlink-media"
+
+[vars]
+FIREBASE_PROJECT_ID = "legend2000007"
+ALLOWED_ORIGINS = "https://legend200711.github.io,http://localhost:5173,http://localhost:4173"
