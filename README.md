@@ -18,6 +18,15 @@ The independently built LegendLink web app: a mobile-first, installable Progress
 | `npm run preview` | Serve the production build. The offline service worker only runs here. |
 | `npm run typecheck` | Type-check only |
 
+## Deploy
+
+Always publish the **built** `dist/` folder, never the repo root. The root `index.html` is Vite's source entry: it loads `/src/main.tsx`, which browsers can't run, so serving it shows a black screen.
+
+- **GitHub Pages.** `.github/workflows/deploy-pages.yml` builds and deploys on every push to `main`. One-time setup: repo **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then at `https://<user>.github.io/LegendLink-Frontend/`.
+- **Cloudflare Pages.** Build command `npm run build`, output directory `dist` (see `wrangler.toml`).
+
+The build uses a relative base (`./`) and hash routing, so it works at a domain root or under a sub-path with no server rewrites.
+
 ## Demo mode and live mode
 
 The app picks its mode automatically when it starts:

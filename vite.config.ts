@@ -19,5 +19,8 @@ function serviceWorkerBuildId(): Plugin {
 
 export default defineConfig({
   plugins: [react(), serviceWorkerBuildId()],
-  base: '/',
+  // Relative base: the built app works at a domain root (Cloudflare Pages) and
+  // under a sub-path such as https://<user>.github.io/LegendLink-Frontend/.
+  // Routing is hash-based (src/lib/router.ts), so no server rewrites are needed.
+  base: './',
 });
