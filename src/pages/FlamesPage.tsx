@@ -11,7 +11,7 @@ import { countdown, cx, msUntilUtcMidnight, timeAgoLong } from '../lib/util';
 type Filter = 'all' | 'needs' | 'risk' | 'out';
 
 export function FlamesPage() {
-  const { state } = useStore();
+  const { state, mode } = useStore();
   const { openShare } = useOverlays();
   const [filter, setFilter] = useState<Filter>('all');
   const [historyFor, setHistoryFor] = useState<FlameStreak | null>(null);
@@ -41,7 +41,7 @@ export function FlamesPage() {
       <PageHeader
         eyebrow="LEGEND FLAMES"
         title="Keep the spark alive"
-        badge={<DemoBadge hint="Streaks are validated by the backend. This screen shows demo data until the flames contract is connected." />}
+        badge={mode === 'demo' ? <DemoBadge hint="Demo mode: streaks are simulated locally." /> : undefined}
         subtitle="Exchange photos, videos or audio with a friend every day. Both of you need to contribute in the same daily cycle."
       />
 

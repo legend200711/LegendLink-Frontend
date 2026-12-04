@@ -32,7 +32,7 @@ import type {
 } from '../models';
 import { createDemoWorld, defaultSettings, directoryUsers, DEMO_ME_UID } from './demoSeed';
 import { demoBackend } from '../services/demoBackend';
-import { loadLiveExtras } from '../services/adapter';
+import { loadLiveExtras, loadLiveSocial } from '../services/adapter';
 import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid, utcDateKey } from '../lib/util';
 
@@ -280,6 +280,36 @@ export function StoreProvider({
     return () => { disposed = true; unsubscribe(); };
   }, [mode, adapter, actions]);
 
+  // ── LIVE MODE: Legend Flames (Firestore) ───────────────────────────────────
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let disposed = false;
+    let unsubscribe = () => {};
+    loadLiveSocial()
+      .then(social => {
+        if (disposed) return;
+        unsubscribe = social.subscribeFlames(stateRef.current.me.uid, flames => actions.setLiveFlames(flames));
+      })
+      .catch(() => {});
+    return () => { disposed = true; unsubscribe(); };
+  }, [mode, actions]);
+
+  // ── LIVE MODE: Nexus Moments (mine + friends'), re-subscribed when friends change ──
+  const friendKey = state.friendIds.join(',');
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let disposed = false;
+    let unsubscribe = () => {};
+    loadLiveSocial()
+      .then(social => {
+        if (disposed) return;
+        const friends = friendKey ? friendKey.split(',') : [];
+        unsubscribe = social.subscribeMoments(stateRef.current.me.uid, friends, moments => actions.mergeLiveMoments(moments));
+      })
+      .catch(() => {});
+    return () => { disposed = true; unsubscribe(); };
+  }, [mode, actions, friendKey]);
+
   const activeId = state.activeConversationId;
   const activeIsLive = state.conversations.find(c => c.id === activeId)?.source === 'live';
   useEffect(() => {
@@ -443,6 +473,26 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       });
     },
 
+    /** Live Moments from Firestore. Keeps this viewer's own seen/reaction state, which is device-local. */
+    mergeLiveMoments(moments: NexusMoment[]) {
+      set(s => {
+        const prev = new Map(s.moments.map(m => [m.id, m]));
+        const seen = new Set<string>();
+        const next = moments.filter(m => !seen.has(m.id) && seen.add(m.id)).map(m => {
+          const old = prev.get(m.id);
+          return old ? { ...m, viewerIds: old.viewerIds, reactions: old.reactions } : m;
+        });
+        return { ...s, moments: next };
+      });
+      api.ensureProfiles(moments.map(m => m.ownerId)).catch(() => {});
+    },
+
+    /** Live Flames from Firestore. */
+    setLiveFlames(flames: FlameStreak[]) {
+      set(s => ({ ...s, flames }));
+      api.ensureProfiles(flames.map(f => f.friendId)).catch(() => {});
+    },
+
     mergeLiveMessages(convId: string, msgs: Message[]) {
       updateMsgs(convId, local => {
         const snapshotIds = new Set(msgs.map(m => m.id));
@@ -589,7 +639,12 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         refreshPreview(convId);
         if (draft.file && conv.kind === 'direct') {
           const other = conv.participantIds.find(p => p !== me);
-          if (other) markFlamePending(other);
+          if (other && conv.source === 'live') {
+            // Live: record today's Legend Flame contribution in Firestore.
+            loadLiveSocial().then(social => social.contributeFlame(other)).catch(() => {});
+          } else if (other) {
+            markFlamePending(other);
+          }
         }
         simulateCounterpart(convId, Boolean(draft.file));
       } catch (err) {
@@ -854,11 +909,20 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       await adapter.signOut();
     },
 
-    // ── Nexus Moments (no backend contract yet → local) ─────────────────────
+    // ── Nexus Moments (live: Firestore via liveSocial.ts; demo: local) ──────
     async publishMoment(input: { file: File; caption?: string; audience: MomentAudience; selectedUids?: string[] }, controls?: UploadControls) {
       const check = validateMedia(input.file);
       if (!check.ok) throw new Error(check.error);
       if (input.audience === 'selected' && !input.selectedUids?.length) throw new Error('Choose at least one person for a custom audience.');
+      if (mode === 'live') {
+        const social = await loadLiveSocial();
+        const moment = await withAbort(
+          social.publishMoment({ file: input.file, caption: input.caption, audience: input.audience }, { onProgress: controls?.onProgress, signal: controls?.signal } as UploadOptions),
+          controls?.signal,
+        );
+        set(s => ({ ...s, moments: [moment, ...s.moments.filter(m => m.id !== moment.id)] }));
+        return moment.id;
+      }
       const uploaded = await localUpload(input.file, controls);
       const now = Date.now();
       const me = get().me.uid;
@@ -899,6 +963,12 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
 
     toggleMomentReaction(momentId: string, emoji: string) {
       const me = get().me.uid;
+      const target = get().moments.find(m => m.id === momentId);
+      // Live: Bob's rules let only the owner update a Moment, so a reaction is delivered to the
+      // owner as a private reply in your direct messages.
+      if (mode === 'live' && target?.source === 'live' && target.ownerId !== me && !(target.reactions[emoji] ?? []).includes(me)) {
+        api.replyToMoment(momentId, `Reacted ${emoji} to your Moment`).catch(() => {});
+      }
       set(s => ({
         ...s,
         moments: s.moments.map(m => {
@@ -925,7 +995,13 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     deleteMoment(momentId: string) {
+      const target = get().moments.find(m => m.id === momentId);
       set(s => ({ ...s, moments: s.moments.filter(m => m.id !== momentId) }));
+      if (mode === 'live' && target?.source === 'live') {
+        loadLiveSocial()
+          .then(social => social.deleteMoment(momentId))
+          .catch(() => set(s => ({ ...s, moments: [target, ...s.moments.filter(m => m.id !== momentId)] })));
+      }
     },
 
     // ── Communities (no backend contract yet → local) ───────────────────────

@@ -25,7 +25,7 @@ export function NotificationIcon({ kind }: { kind: NotificationKind }) {
 type Filter = 'all' | 'unread' | 'social' | 'activity';
 
 export function NotificationsPage() {
-  const { state, actions } = useStore();
+  const { state, actions, mode } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
   const [filter, setFilter] = useState<Filter>('all');
@@ -87,7 +87,7 @@ export function NotificationsPage() {
       <PageHeader
         eyebrow="ACTIVITY"
         title="Notifications"
-        badge={<DemoBadge hint="In-app notifications have no backend contract yet. They are generated locally." />}
+        badge={mode === 'demo' ? <DemoBadge hint="Demo mode: notifications are generated locally." /> : undefined}
         subtitle={unread ? `${unread} unread` : 'You’re all caught up.'}
         actions={(
           <div className="btn-row">

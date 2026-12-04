@@ -3,7 +3,7 @@ import {
   AudioLines, Bell, Camera, ChevronRight, Crown, Flame, Image as ImageIcon, Megaphone, MessageCircle, Plus, Sparkles,
   TriangleAlert, UserPlus, Users, Video, WandSparkles,
 } from 'lucide-react';
-import { Avatar, DemoBadge, EmptyState, GroupAvatar, Panel, Pill, statusLabel } from '../components/ui';
+import { Avatar, EmptyState, GroupAvatar, Panel, Pill, statusLabel } from '../components/ui';
 import { MediaPickerButton } from '../components/Media';
 import { useOverlays } from '../components/overlays';
 import { useToast } from '../components/feedback';
@@ -146,7 +146,7 @@ export function HomePage() {
           ) : <EmptyState compact icon={<Users size={20} />} title="No friends online" body="We'll show them here when they're active." />}
         </Panel>
 
-        <Panel id="home-flames" title={<>Legend Flames {mode === 'live' && <DemoBadge />}</>} subtitle="Keep the connection burning" action={<a className="link-btn" href="#/flames">All flames <ChevronRight size={14} aria-hidden="true" /></a>}>
+        <Panel id="home-flames" title="Legend Flames" subtitle="Keep the connection burning" action={<a className="link-btn" href="#/flames">All flames <ChevronRight size={14} aria-hidden="true" /></a>}>
           {flames.length ? (
             <ul className="row-list">
               {flames.map(f => {
@@ -174,8 +174,10 @@ export function HomePage() {
           )}
         </Panel>
 
-        <Panel id="home-community" title={<>Community highlights {mode === 'live' && <DemoBadge />}</>} subtitle="From your Becoming Legends circles" action={<a className="link-btn" href="#/communities">Explore <ChevronRight size={14} aria-hidden="true" /></a>}>
-          {highlights.length ? (
+        <Panel id="home-community" title="Community highlights" subtitle="From your Becoming Legends circles" action={<a className="link-btn" href="#/communities">Explore <ChevronRight size={14} aria-hidden="true" /></a>}>
+          {mode === 'live' ? (
+            <EmptyState compact icon={<Crown size={20} />} title="Communities are coming soon" body="Becoming Legends communities will open here once their backend is ready." />
+          ) : highlights.length ? (
             <ul className="row-list">
               {highlights.map(p => {
                 const c = state.communities.find(x => x.id === p.communityId)!;

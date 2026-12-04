@@ -414,5 +414,10 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
     }
   }
 
+  if (!include.social) {
+    // Live mode: never show sample people or content. Moments and Flames stream from Firestore;
+    // communities and notifications start empty (communities have no backend yet).
+    return { users: {}, friendIds, requests, conversations, messages, moments: [], flames: [], communities: [], posts: [], notifications: [] };
+  }
   return { users, friendIds, requests, conversations, messages, moments, flames, communities, posts, notifications };
 }

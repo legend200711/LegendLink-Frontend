@@ -10,7 +10,7 @@ import { navigate } from '../lib/router';
 import { countdown, cx, timeAgo, timeAgoLong } from '../lib/util';
 
 export function MomentsPage({ tab: routeTab }: { tab?: string }) {
-  const { state, actions } = useStore();
+  const { state, actions, mode } = useStore();
   const { openShare, openStories } = useOverlays();
   const toast = useToast();
   const confirm = useConfirm();
@@ -35,7 +35,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
       <PageHeader
         eyebrow="24-HOUR SHARING"
         title="Nexus Moments"
-        badge={<DemoBadge hint="Moments have no backend contract yet. They are simulated locally." />}
+        badge={mode === 'demo' ? <DemoBadge hint="Demo mode: Moments are simulated locally." /> : undefined}
         subtitle="Photos, videos and audio that disappear after 24 hours. You choose who sees each one."
         actions={<button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Share a Moment</button>}
       />

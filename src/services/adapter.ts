@@ -37,6 +37,17 @@ export function loadBackend(): Promise<BackendAdapter> {
   return livePromise;
 }
 
+/** Live Moments and Flames on Firestore (frontend-owned; see liveSocial.ts). Live mode only. */
+export type LiveSocial = typeof import('./liveSocial');
+
+let socialPromise: Promise<LiveSocial> | null = null;
+
+export function loadLiveSocial(): Promise<LiveSocial> {
+  if (appMode !== 'live') return Promise.reject(new Error('Live services are not configured.'));
+  socialPromise ??= import('./liveSocial');
+  return socialPromise;
+}
+
 /**
  * Functions that exist in IBM Bob's service modules but are not yet on the
  * `BackendAdapter` contract. Live mode only. Each one is listed under

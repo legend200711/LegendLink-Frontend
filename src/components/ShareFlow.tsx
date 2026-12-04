@@ -37,7 +37,12 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
   const [targetKind, setTargetKind] = useState<TargetKind>('direct');
   const [directId, setDirectId] = useState<string[]>([]);
   const [groupId, setGroupId] = useState<string[]>([]);
-  const [audience, setAudience] = useState<MomentAudience>(state.settings.moments.defaultAudience);
+  // Live mode: custom ('selected') audiences can't be enforced by the Firestore rules, so they fall back to friends.
+  const startAudience = (): MomentAudience => {
+    const a = state.settings.moments.defaultAudience;
+    return mode === 'live' && a === 'selected' ? 'friends' : a;
+  };
+  const [audience, setAudience] = useState<MomentAudience>(startAudience);
   const [selectedUids, setSelectedUids] = useState<string[]>(state.settings.moments.defaultSelected);
   const [communityId, setCommunityId] = useState('');
   const [channelId, setChannelId] = useState('');
@@ -58,9 +63,9 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
     setProgress(0);
     setError('');
     setDoneRoute('');
-    setAudience(state.settings.moments.defaultAudience);
+    setAudience(startAudience());
     setSelectedUids(state.settings.moments.defaultSelected);
-    setTargetKind(t?.kind ?? 'direct');
+    setTargetKind(mode === 'live' && (t?.kind === 'group' || t?.kind === 'community') ? 'direct' : t?.kind ?? 'direct');
     setDirectId(t?.kind === 'direct' && t.userId ? [t.userId] : []);
     setGroupId(t?.kind === 'group' && t.conversationId ? [t.conversationId] : []);
     setCommunityId(t?.kind === 'community' && t.communityId ? t.communityId : '');
@@ -124,7 +129,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
     return community ? `${community.title} · #${channels.find(c => c.id === channelId)?.name ?? ''}` : 'a community';
   })();
 
-  const isLiveDestination = mode === 'live' && targetKind === 'direct';
+  const isLiveDestination = mode === 'live' && (targetKind === 'direct' || targetKind === 'moment');
 
   async function submit() {
     if (!file || !ready) return;
@@ -257,11 +262,11 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
                 value={targetKind}
                 onChange={setTargetKind}
                 options={[
-                  { value: 'direct', label: 'Message', icon: <MessageCircle size={14} aria-hidden="true" /> },
-                  { value: 'group', label: 'Group', icon: <Users size={14} aria-hidden="true" /> },
-                  { value: 'moment', label: 'Moment', icon: <Camera size={14} aria-hidden="true" /> },
-                  { value: 'community', label: 'Community', icon: <Globe size={14} aria-hidden="true" /> },
-                ]}
+                  { value: 'direct' as const, label: 'Message', icon: <MessageCircle size={14} aria-hidden="true" /> },
+                  { value: 'group' as const, label: 'Group', icon: <Users size={14} aria-hidden="true" /> },
+                  { value: 'moment' as const, label: 'Moment', icon: <Camera size={14} aria-hidden="true" /> },
+                  { value: 'community' as const, label: 'Community', icon: <Globe size={14} aria-hidden="true" /> },
+                ].filter(o => mode !== 'live' || o.value === 'direct' || o.value === 'moment')}
               />
             </div>
 
@@ -292,10 +297,10 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
                   value={audience}
                   onChange={setAudience}
                   options={[
-                    { value: 'friends', label: 'Friends', icon: <Users size={14} aria-hidden="true" /> },
-                    { value: 'selected', label: 'Custom', icon: <UserRoundCheck size={14} aria-hidden="true" /> },
-                    { value: 'private', label: 'Only me', icon: <Lock size={14} aria-hidden="true" /> },
-                  ]}
+                    { value: 'friends' as const, label: 'Friends', icon: <Users size={14} aria-hidden="true" /> },
+                    { value: 'selected' as const, label: 'Custom', icon: <UserRoundCheck size={14} aria-hidden="true" /> },
+                    { value: 'private' as const, label: 'Only me', icon: <Lock size={14} aria-hidden="true" /> },
+                  ].filter(o => mode !== 'live' || o.value !== 'selected')}
                 />
                 <small className="muted">
                   {audience === 'friends' && `Visible to your ${friends.length} friends for 24 hours.`}

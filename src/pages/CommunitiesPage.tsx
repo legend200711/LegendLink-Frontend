@@ -17,7 +17,22 @@ export const COLORS = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan'];
 type Tab = 'discover' | 'joined' | 'invites';
 
 export function CommunitiesPage({ communityId, channelId }: { communityId?: string; channelId?: string }) {
-  const { state } = useStore();
+  const { state, mode } = useStore();
+  if (mode === 'live') {
+    // Communities have no backend yet (no Firestore rules for channels or posts), so live mode
+    // shows an honest "coming soon" state instead of locally simulated communities.
+    return (
+      <div className="page">
+        <PageHeader eyebrow="BECOMING LEGENDS" title="Find your people" subtitle="Communities built around the things that bring us together." />
+        <EmptyState
+          icon={<Crown size={26} />}
+          title="Communities are coming soon"
+          body="Becoming Legends communities will open here once their backend is ready. Until then, share with friends in Messages and Moments."
+          action={<a className="btn btn-ghost" href="#/moments">Go to Moments</a>}
+        />
+      </div>
+    );
+  }
   if (communityId) {
     const community = state.communities.find(c => c.id === communityId);
     if (!community) {
