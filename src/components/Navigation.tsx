@@ -5,7 +5,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Page } from '../types';
-import type { UserStatus } from '../models';
+import type { AppMode, UserStatus } from '../models';
 import { Avatar, CountBadge } from './ui';
 import { Modal } from './Modal';
 import { useStore } from '../state/store';
@@ -56,6 +56,14 @@ export function useNavBadges(): Partial<Record<Page, number>> {
   };
 }
 
+/** Pages whose backend isn't ready yet: in live mode they get a "Soon" tag in the navigation. */
+const COMING_SOON: Page[] = ['Communities'];
+const isComingSoon = (page: Page, mode: AppMode) => mode === 'live' && COMING_SOON.includes(page);
+
+function SoonTag() {
+  return <span className="soon-tag">Soon</span>;
+}
+
 const BADGE_LABEL: Partial<Record<Page, string>> = {
   Messages: 'unread messages',
   Friends: 'friend requests',
@@ -87,16 +95,18 @@ export function Sidebar({ page, onCreate }: { page: Page; onCreate: () => void }
             <div className="nav-heading">{section.label}</div>
             {section.pages.map(p => {
               const item = NAV_ITEMS.find(n => n.page === p)!;
+              const soon = isComingSoon(p, mode);
               return (
                 <a
                   key={p}
                   href={`#${PAGE_PATHS[item.page]}`}
                   className={cx('nav-item', page === p && 'active')}
                   aria-current={page === p ? 'page' : undefined}
-                  title={item.hint}
+                  title={soon ? `${item.hint} — coming soon` : item.hint}
                 >
                   <item.icon size={19} aria-hidden="true" />
                   <span className="nav-label">{item.label}</span>
+                  {soon && <SoonTag />}
                   {badges[p] ? <CountBadge count={badges[p]!} label={`${badges[p]} ${BADGE_LABEL[p] ?? 'new'}`} /> : null}
                 </a>
               );
@@ -130,6 +140,7 @@ export function Sidebar({ page, onCreate }: { page: Page; onCreate: () => void }
 }
 
 export function BottomNav({ page, onCreate }: { page: Page; onCreate: () => void }) {
+  const { mode } = useStore();
   const badges = useNavBadges();
   const [more, setMore] = useState(false);
 
@@ -145,7 +156,7 @@ export function BottomNav({ page, onCreate }: { page: Page; onCreate: () => void
     <>
       <nav className="bottom-nav" aria-label="Primary">
         {leftItems.map(item => (
-          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} />
+          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} soon={isComingSoon(item.page, mode)} />
         ))}
         <div className="bottom-create-wrap">
           <button type="button" className="bottom-create-btn" onClick={onCreate} aria-label="Share media or create a Moment">
@@ -153,7 +164,7 @@ export function BottomNav({ page, onCreate }: { page: Page; onCreate: () => void
           </button>
         </div>
         {rightItems.map(item => (
-          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} />
+          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} soon={isComingSoon(item.page, mode)} />
         ))}
       </nav>
       {more && (
@@ -173,12 +184,12 @@ export function BottomNav({ page, onCreate }: { page: Page; onCreate: () => void
   );
 }
 
-function BottomButton({ item, active, badge }: { item: NavItem; active: boolean; badge?: number }) {
+function BottomButton({ item, active, badge, soon }: { item: NavItem; active: boolean; badge?: number; soon?: boolean }) {
   return (
     <a href={`#${PAGE_PATHS[item.page]}`} className={cx('bottom-item', active && 'active')} aria-current={active ? 'page' : undefined}>
       <span className="bottom-icon">
         <item.icon size={21} aria-hidden="true" />
-        {badge ? <CountBadge count={badge} label={`${badge} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : null}
+        {badge ? <CountBadge count={badge} label={`${badge} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : soon ? <SoonTag /> : null}
       </span>
       <span>{item.label}</span>
     </a>

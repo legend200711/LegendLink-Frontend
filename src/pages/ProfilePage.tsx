@@ -102,7 +102,7 @@ export function ProfilePage() {
         </div>
         <div className="profile-stats">
           <a href="#/friends"><b>{compactNumber(friends.length)}</b><small>Friends</small></a>
-          <a href="#/communities"><b>{communities.length}</b><small>Communities</small></a>
+          <a href="#/communities"><b>{mode === 'live' ? 'Soon' : communities.length}</b><small>Communities</small></a>
           <a href="#/moments/archive"><b>{moments.active.length}</b><small>Active Moments</small></a>
           <a href="#/flames"><b>{flames.length}</b><small>Flames</small></a>
         </div>
@@ -122,8 +122,10 @@ export function ProfilePage() {
           ) : <EmptyState compact icon={<Users size={20} />} title="No friends yet" action={<a className="btn btn-ghost btn-sm" href="#/friends/find">Find people</a>} />}
         </Panel>
 
-        <Panel title="Communities" subtitle={`${communities.length} joined`} action={<a className="link-btn" href="#/communities">Explore <ChevronRight size={14} aria-hidden="true" /></a>}>
-          {communities.length ? (
+        <Panel title="Communities" subtitle={mode === 'live' ? 'Coming soon' : `${communities.length} joined`} action={mode === 'live' ? undefined : <a className="link-btn" href="#/communities">Explore <ChevronRight size={14} aria-hidden="true" /></a>}>
+          {mode === 'live' ? (
+            <EmptyState compact icon={<Crown size={20} />} title="Communities are coming soon" body="Becoming Legends communities will open here once their backend is ready." />
+          ) : communities.length ? (
             <ul className="row-list">
               {communities.map(c => (
                 <li key={c.id}>
@@ -151,7 +153,7 @@ export function ProfilePage() {
                 </li>
               ))}
             </ul>
-          ) : <EmptyState compact icon={<Flame size={20} />} title="No activity yet" body="Share a Moment or post in a community to get started." />}
+          ) : <EmptyState compact icon={<Flame size={20} />} title="No activity yet" body={mode === 'live' ? 'Share a Moment to get started.' : 'Share a Moment or post in a community to get started.'} />}
         </Panel>
       </div>
     </div>

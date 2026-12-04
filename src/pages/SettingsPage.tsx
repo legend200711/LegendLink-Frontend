@@ -201,7 +201,7 @@ function MomentsSection() {
 // ─── Notifications ────────────────────────────────────────────────────────────
 
 function NotificationsSection() {
-  const { state } = useStore();
+  const { state, mode } = useStore();
   const update = useSettingsUpdate();
   const n = state.settings.notifications;
   return (
@@ -210,7 +210,7 @@ function NotificationsSection() {
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
         <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description="Reactions to your messages and Moments." />
-        <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Community invitations" description="Invites and join approvals." />
+        <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Community invitations" description={mode === 'live' ? 'Coming soon with Becoming Legends communities.' : 'Invites and join approvals.'} disabled={mode === 'live'} />
         <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />
         <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame warnings" description="When a Legend Flame is about to go out." />
       </div>

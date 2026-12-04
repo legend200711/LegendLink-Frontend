@@ -83,7 +83,7 @@ export function HomePage() {
         </button>
         <button type="button" className="stat-tile" onClick={() => navigate('/communities')}>
           <span className="stat-icon tone-purple" aria-hidden="true"><Crown size={18} /></span>
-          <small>Communities</small><b>{joined.length}</b><em>Your circles</em>
+          <small>Communities</small>{mode === 'live' ? <><b>Soon</b><em>Coming soon</em></> : <><b>{joined.length}</b><em>Your circles</em></>}
         </button>
       </div>
 

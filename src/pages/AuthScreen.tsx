@@ -76,7 +76,7 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
             <li><MessageCircle size={16} /> Private and group messaging</li>
             <li><Camera size={16} /> Nexus Moments that last 24 hours</li>
             <li><Flame size={16} /> Legend Flames with your closest friends</li>
-            <li><Crown size={16} /> Becoming Legends communities</li>
+            <li><Crown size={16} /> Becoming Legends communities{mode === 'live' && ' (coming soon)'}</li>
           </ul>
           <small>CONNECT. SHARE. BECOME LEGENDARY.</small>
         </div>

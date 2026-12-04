@@ -274,6 +274,7 @@ input[type='range']:disabled { opacity: 0.4; }
 .pill-muted { color: var(--muted); }
 .pill-demo { text-transform: uppercase; font-size: 0.64rem; letter-spacing: 0.08em; background: rgba(255, 196, 92, 0.08); color: #ffd38a; border-color: rgba(255, 196, 92, 0.3); cursor: help; }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.soon-tag { display: inline-grid; place-items: center; height: 16px; padding: 0 6px; border-radius: 999px; background: rgba(255, 196, 92, 0.1); color: #ffd38a; border: 1px solid rgba(255, 196, 92, 0.32); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1; }
 .count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.68rem; font-weight: 800; line-height: 1; }
 .dot-badge { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-2); border: 2px solid var(--bg); }
 .unread-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex-shrink: 0; display: inline-block; }
@@ -349,6 +350,7 @@ input[type='range']:disabled { opacity: 0.4; }
 .bottom-item.active { color: var(--accent); }
 .bottom-icon { position: relative; display: grid; place-items: center; }
 .bottom-icon .count-badge { position: absolute; top: -6px; left: 12px; min-width: 18px; height: 18px; font-size: 0.6rem; }
+.bottom-icon .soon-tag { position: absolute; top: -7px; left: 13px; height: 14px; padding: 0 4px; font-size: 0.5rem; }
 
 /* Camera/create center button */
 .bottom-create-wrap { display: flex; align-items: center; justify-content: center; padding: 0 8px; }
@@ -1220,6 +1222,7 @@ a.activity-row:hover { background: rgba(148, 174, 207, 0.04); }
   .nav-item.active { color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
   .nav-label { display: none; }
   .nav-item .count-badge { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; font-size: 0.6rem; }
+  .nav-item .soon-tag { display: none; }
   .sidebar-foot { margin-top: auto; display: grid; gap: 10px; }
   .status-card { display: flex; justify-content: center; }
   .status-text, .mode-chip { display: none; }
@@ -1308,6 +1311,7 @@ a.activity-row:hover { background: rgba(148, 174, 207, 0.04); }
   .nav-item { justify-content: flex-start; min-height: 40px; }
   .nav-label { display: inline; }
   .nav-item .count-badge { position: static; margin-left: auto; }
+  .nav-item .soon-tag { display: inline-grid; margin-left: auto; }
   .status-card { justify-content: flex-start; align-items: center; gap: 10px; padding: 10px; border-radius: 13px; background: rgba(57, 230, 160, 0.05); border: 1px solid rgba(57, 230, 160, 0.14); }
   .status-text { display: grid; min-width: 0; }
   .status-text b { font-size: 0.84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
