@@ -115,9 +115,9 @@ function Shell() {
     try { return sessionStorage.getItem(DEMO_BANNER_KEY) === '1'; } catch { return false; }
   });
 
-  // Default route.
+  // Default route — messenger-first: land on Chats.
   useEffect(() => {
-    if (!segments.length) navigate('/home', { replace: true });
+    if (!segments.length) navigate('/messages', { replace: true });
   }, [segments.length]);
 
   // Theme preferences.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
-  Bell, Camera, CircleUserRound, Crown, Flame, House, LayoutGrid, MessageCircle, Plus, Settings, Users, WandSparkles,
+  Bell, Camera, CircleUserRound, Crown, Flame, MessageCircle, Plus, Settings, Users, WandSparkles,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import type { Page } from '../types';
@@ -19,22 +20,26 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { page: 'Home', label: 'Home', icon: House, hint: 'Your LegendLink space' },
-  { page: 'Messages', label: 'Messages', icon: MessageCircle, hint: 'Private and group conversations' },
+  { page: 'Messages', label: 'Chats', icon: MessageCircle, hint: 'Private and group conversations' },
+  { page: 'Moments', label: 'Moments', icon: Sparkles, hint: 'Nexus Moments — 24 hours' },
   { page: 'Friends', label: 'Friends', icon: Users, hint: 'Your people and requests' },
-  { page: 'Moments', label: 'Nexus Moments', icon: Camera, hint: 'Moments that last 24 hours' },
-  { page: 'Flames', label: 'Legend Flames', icon: Flame, hint: 'Daily streaks with friends' },
-  { page: 'Communities', label: 'Becoming Legends', icon: Crown, hint: 'Communities and channels' },
+  { page: 'Communities', label: 'Legends', icon: Crown, hint: 'Becoming Legends communities' },
+  { page: 'Profile', label: 'Profile', icon: CircleUserRound, hint: 'Your legendary identity' },
+  // Secondary pages (accessible via sidebar / more menu)
+  { page: 'Home', label: 'Dashboard', icon: Sparkles, hint: 'Activity dashboard' },
+  { page: 'Flames', label: 'Flames', icon: Flame, hint: 'Daily streaks with friends' },
   { page: 'FilterStudio', label: 'Filter Studio', icon: WandSparkles, hint: 'Photo filters' },
   { page: 'Notifications', label: 'Notifications', icon: Bell, hint: 'Activity and alerts' },
-  { page: 'Profile', label: 'Profile', icon: CircleUserRound, hint: 'Your legendary identity' },
   { page: 'Settings', label: 'Settings', icon: Settings, hint: 'Privacy, notifications and theme' },
 ];
 
-const SECTIONS: { label: string; pages: Page[] }[] = [
-  { label: 'Connect', pages: ['Home', 'Messages', 'Friends', 'Notifications'] },
-  { label: 'Share', pages: ['Moments', 'Flames', 'FilterStudio'] },
-  { label: 'Belong', pages: ['Communities'] },
+// Primary 5 nav items for bottom nav
+const PRIMARY_NAV: Page[] = ['Messages', 'Moments', 'Friends', 'Communities', 'Profile'];
+
+const SIDEBAR_SECTIONS: { label: string; pages: Page[] }[] = [
+  { label: 'Communicate', pages: ['Messages', 'Friends', 'Moments'] },
+  { label: 'Connect', pages: ['Communities', 'Flames'] },
+  { label: 'Create', pages: ['FilterStudio', 'Notifications'] },
   { label: 'You', pages: ['Profile', 'Settings'] },
 ];
 
@@ -58,25 +63,9 @@ const BADGE_LABEL: Partial<Record<Page, string>> = {
   Flames: 'flames at risk',
 };
 
-function NavButton({ item, active, badge, onSelect }: { item: NavItem; active: boolean; badge?: number; onSelect?: () => void }) {
-  return (
-    <a
-      href={`#${PAGE_PATHS[item.page]}`}
-      className={cx('nav-item', active && 'active')}
-      aria-current={active ? 'page' : undefined}
-      title={item.hint}
-      onClick={onSelect}
-    >
-      <item.icon size={19} aria-hidden="true" />
-      <span className="nav-label">{item.label}</span>
-      {badge ? <CountBadge count={badge} label={`${badge} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : null}
-    </a>
-  );
-}
-
 export function Brand({ compact }: { compact?: boolean }) {
   return (
-    <a href="#/home" className={cx('brand', compact && 'compact')} aria-label="LegendLink home">
+    <a href="#/messages" className={cx('brand', compact && 'compact')} aria-label="LegendLink home">
       <span className="brand-mark" aria-hidden="true"><span>L</span><i /></span>
       {!compact && <span className="brand-text"><strong>LEGEND<span>LINK</span></strong><small>BY SHADOW NEXUS</small></span>}
     </a>
@@ -90,15 +79,27 @@ export function Sidebar({ page, onCreate }: { page: Page; onCreate: () => void }
     <aside className="sidebar" aria-label="Main navigation">
       <Brand />
       <button type="button" className="btn btn-primary sidebar-create" onClick={onCreate}>
-        <Plus size={17} aria-hidden="true" /><span>Create</span>
+        <Camera size={17} aria-hidden="true" /><span>New Message</span>
       </button>
       <nav aria-label="Primary">
-        {SECTIONS.map(section => (
+        {SIDEBAR_SECTIONS.map(section => (
           <div className="nav-section" key={section.label}>
             <div className="nav-heading">{section.label}</div>
             {section.pages.map(p => {
               const item = NAV_ITEMS.find(n => n.page === p)!;
-              return <NavButton key={p} item={item} active={page === p} badge={badges[p]} />;
+              return (
+                <a
+                  key={p}
+                  href={`#${PAGE_PATHS[item.page]}`}
+                  className={cx('nav-item', page === p && 'active')}
+                  aria-current={page === p ? 'page' : undefined}
+                  title={item.hint}
+                >
+                  <item.icon size={19} aria-hidden="true" />
+                  <span className="nav-label">{item.label}</span>
+                  {badges[p] ? <CountBadge count={badges[p]!} label={`${badges[p]} ${BADGE_LABEL[p] ?? 'new'}`} /> : null}
+                </a>
+              );
             })}
           </div>
         ))}
@@ -121,61 +122,65 @@ export function Sidebar({ page, onCreate }: { page: Page; onCreate: () => void }
         </div>
         <div className="mode-chip" title={mode === 'demo' ? 'No backend connected. All data is simulated locally.' : 'Connected to the LegendLink backend.'}>
           <span className={cx('mode-dot', mode)} aria-hidden="true" />
-          {mode === 'demo' ? 'Demo mode' : 'Live backend'} · v1.0
+          {mode === 'demo' ? 'Demo mode' : 'Live backend'} · v2.0
         </div>
       </div>
     </aside>
   );
 }
 
-const BOTTOM: Page[] = ['Home', 'Messages', 'Moments'];
-
 export function BottomNav({ page, onCreate }: { page: Page; onCreate: () => void }) {
   const badges = useNavBadges();
   const [more, setMore] = useState(false);
-  const morePages = NAV_ITEMS.filter(n => !BOTTOM.includes(n.page));
-  const moreActive = !BOTTOM.includes(page);
-  const moreBadge = morePages.reduce((n, item) => n + (badges[item.page] ?? 0), 0);
-  const item = (p: Page) => NAV_ITEMS.find(n => n.page === p)!;
+
+  const primaryItems = PRIMARY_NAV.map(p => NAV_ITEMS.find(n => n.page === p)!);
+  // Insert camera button between Friends and Communities
+  const leftItems = primaryItems.slice(0, 2);  // Messages, Moments
+  const rightItems = primaryItems.slice(2);     // Friends, Communities, Profile
+
+  const secondaryPages = NAV_ITEMS.filter(n => !PRIMARY_NAV.includes(n.page));
+  const secondaryBadge = secondaryPages.reduce((n, item) => n + (badges[item.page] ?? 0), 0);
 
   return (
     <>
       <nav className="bottom-nav" aria-label="Primary">
-        <BottomButton item={item('Home')} active={page === 'Home'} badge={badges.Home} />
-        <BottomButton item={item('Messages')} active={page === 'Messages'} badge={badges.Messages} />
-        <button type="button" className="bottom-create" onClick={onCreate} aria-label="Create and share media">
-          <span aria-hidden="true"><Plus size={24} /></span>
-        </button>
-        <BottomButton item={item('Moments')} active={page === 'Moments'} label="Moments" />
-        <button type="button" className={cx('bottom-item', moreActive && 'active')} onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more}>
-          <span className="bottom-icon"><LayoutGrid size={21} aria-hidden="true" />{moreBadge > 0 && <i className="dot-badge" aria-hidden="true" />}</span>
-          <span>More</span>
-          {moreBadge > 0 && <span className="sr-only">{moreBadge} updates</span>}
-        </button>
-      </nav>
-      <Modal open={more} onClose={() => setMore(false)} title="Go to" variant="sheet" size="sm">
-        <div className="more-grid">
-          {morePages.map(n => (
-            <a key={n.page} href={`#${PAGE_PATHS[n.page]}`} className={cx('more-item', page === n.page && 'active')} aria-current={page === n.page ? 'page' : undefined} onClick={() => setMore(false)}>
-              <span className="more-icon"><n.icon size={22} aria-hidden="true" />{badges[n.page] ? <CountBadge count={badges[n.page] ?? 0} label={`${badges[n.page]} ${BADGE_LABEL[n.page] ?? 'new'}`} /> : null}</span>
-              <b>{n.label}</b>
-              <small>{n.hint}</small>
-            </a>
-          ))}
+        {leftItems.map(item => (
+          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} />
+        ))}
+        <div className="bottom-create-wrap">
+          <button type="button" className="bottom-create-btn" onClick={onCreate} aria-label="Share media or create a Moment">
+            <span aria-hidden="true"><Camera size={22} /></span>
+          </button>
         </div>
-      </Modal>
+        {rightItems.map(item => (
+          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} />
+        ))}
+      </nav>
+      {more && (
+        <Modal open={more} onClose={() => setMore(false)} title="More" variant="sheet" size="sm">
+          <div className="more-grid">
+            {secondaryPages.map(n => (
+              <a key={n.page} href={`#${PAGE_PATHS[n.page]}`} className={cx('more-item', page === n.page && 'active')} aria-current={page === n.page ? 'page' : undefined} onClick={() => setMore(false)}>
+                <span className="more-icon"><n.icon size={22} aria-hidden="true" />{badges[n.page] ? <CountBadge count={badges[n.page] ?? 0} label={`${badges[n.page]} ${BADGE_LABEL[n.page] ?? 'new'}`} /> : null}</span>
+                <b>{n.label}</b>
+                <small>{n.hint}</small>
+              </a>
+            ))}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
 
-function BottomButton({ item, active, badge, label }: { item: NavItem; active: boolean; badge?: number; label?: string }) {
+function BottomButton({ item, active, badge }: { item: NavItem; active: boolean; badge?: number }) {
   return (
     <a href={`#${PAGE_PATHS[item.page]}`} className={cx('bottom-item', active && 'active')} aria-current={active ? 'page' : undefined}>
       <span className="bottom-icon">
         <item.icon size={21} aria-hidden="true" />
         {badge ? <CountBadge count={badge} label={`${badge} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : null}
       </span>
-      <span>{label ?? item.label}</span>
+      <span>{item.label}</span>
     </a>
   );
 }
@@ -185,14 +190,28 @@ export function Topbar({ page, onCreate }: { page: Page; onCreate: () => void })
   const badges = useNavBadges();
   const item = NAV_ITEMS.find(n => n.page === page)!;
   const unread = badges.Notifications ?? 0;
+
+  // On Messages page, show LegendLink brand; on others show page name
+  const isMessages = page === 'Messages';
+
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <span className="topbar-brand"><Brand compact /></span>
-        <div className="crumb"><span>LEGENDLINK</span><b aria-hidden="true">/</b>{item.label.toUpperCase()}</div>
+        {isMessages ? (
+          <span className="topbar-brand"><Brand compact /></span>
+        ) : (
+          <>
+            <span className="topbar-brand"><Brand compact /></span>
+            <div className="crumb"><span>LEGENDLINK</span><b aria-hidden="true">/</b>{item.label.toUpperCase()}</div>
+          </>
+        )}
       </div>
       <div className="topbar-actions">
-        <button type="button" className="btn btn-primary btn-sm topbar-create" onClick={onCreate}><Plus size={16} aria-hidden="true" /> Create</button>
+        {isMessages && (
+          <button type="button" className="icon-btn topbar-create" onClick={onCreate} aria-label="New message or share media">
+            <Plus size={20} aria-hidden="true" />
+          </button>
+        )}
         <button type="button" className={cx('icon-btn', page === 'Notifications' && 'active')} onClick={() => navigate('/notifications')} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
           <Bell size={20} aria-hidden="true" />
           {unread > 0 && <CountBadge count={unread} label={`${unread} unread notifications`} />}

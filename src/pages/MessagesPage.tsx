@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BellOff, MessageCircle, MessageSquarePlus, Search, Shield, Users } from 'lucide-react';
-import { Avatar, CountBadge, DemoBadge, EmptyState, GroupAvatar, Segmented, Spinner, Tabs, TabPanel } from '../components/ui';
+import { BellOff, Camera, MessageCircle, MessageSquarePlus, Plus, Search, Shield, Users } from 'lucide-react';
+import { Avatar, CountBadge, DemoBadge, EmptyState, GroupAvatar, Segmented, Spinner } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { PeoplePicker } from '../components/PeoplePicker';
 import { useToast } from '../components/feedback';
 import { ChatView, highlight } from './ChatView';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
-import { sortedConversations } from '../state/selectors';
+import { sortedConversations, storyGroups, hasUnseen, onlineFriends } from '../state/selectors';
 import type { AppUser } from '../models';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, timeAgo } from '../lib/util';
+import { useOverlays } from '../components/overlays';
 
 type Filter = 'all' | 'unread' | 'groups';
 
 export function MessagesPage({ conversationId }: { conversationId?: string }) {
   const { state, actions, mode } = useStore();
+  const { openShare, openStories } = useOverlays();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [newOpen, setNewOpen] = useState(false);
@@ -56,50 +58,105 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
   const unreadTotal = state.conversations.reduce((n, c) => n + c.unreadCount, 0);
   const loading = state.sync.conversations === 'loading';
 
-  return (
-    <div className={cx('page messages-page', active && 'has-active')}>
-      <aside className="convo-pane" aria-label="Conversations">
-        <div className="convo-head">
-          <div>
-            <h1>Messages</h1>
-            <small className="muted">{unreadTotal ? `${unreadTotal} unread` : 'All caught up'}</small>
-          </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewOpen(true)}><MessageSquarePlus size={16} aria-hidden="true" /> New</button>
-        </div>
-        <label className="search-field">
-          <span className="sr-only">Search conversations and messages</span>
-          <Search size={16} aria-hidden="true" />
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search people and messages" />
-        </label>
-        <Segmented<Filter> size="sm" label="Filter conversations" value={filter} onChange={setFilter} options={[
-          { value: 'all', label: 'All' },
-          { value: 'unread', label: `Unread${unreadTotal ? ` (${unreadTotal})` : ''}` },
-          { value: 'groups', label: 'Groups' },
-        ]} />
+  // Stories data for the rail
+  const groups = useMemo(() => storyGroups(state), [state]);
+  const myMoments = state.moments.filter(m => m.ownerId === me && m.expiresAt > Date.now());
+  const online = onlineFriends(state);
 
+  return (
+    <div className={cx('messages-page', active && 'has-active')}>
+      {/* LEFT PANE — Inbox */}
+      <aside className="convo-pane" aria-label="Conversations">
+
+        {/* Story strip — Nexus Moments */}
+        <div className="inbox-stories">
+          <div className="story-rail">
+            {/* Add Moment button */}
+            <button
+              type="button"
+              className="story-chip add"
+              onClick={() => myMoments.length
+                ? openStories([{ ownerId: me, moments: [...myMoments].reverse() }], 0)
+                : openShare({ target: { kind: 'moment' }, title: 'New Nexus Moment' })}
+            >
+              <span className={cx('story-ring', myMoments.length ? 'seen mine' : 'empty')}>
+                <Avatar user={state.me} size="md" />
+                {!myMoments.length && <i className="story-plus" aria-hidden="true"><Plus size={10} /></i>}
+              </span>
+              <b>{myMoments.length ? 'You' : 'Add'}</b>
+            </button>
+            {/* Friends' moments */}
+            {groups.map((g, idx) => {
+              const owner = userOf(state, g.ownerId);
+              return (
+                <button type="button" key={g.ownerId} className="story-chip" onClick={() => openStories(groups, idx)} aria-label={`View ${owner.displayName}'s Moment${hasUnseen(state, g) ? ', new' : ''}`}>
+                  <span className={cx('story-ring', hasUnseen(state, g) ? 'unseen' : 'seen')}>
+                    <Avatar user={owner} size="md" />
+                  </span>
+                  <b>{owner.displayName.split(' ')[0]}</b>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Online friends strip */}
+        {online.length > 0 && !q && (
+          <div className="inbox-online-strip">
+            <span className="online-label">Online now</span>
+            <div className="online-mini-rail">
+              {online.slice(0, 8).map(u => (
+                <button key={u.uid} type="button" className="online-mini" onClick={() => navigate(`/friends`)}>
+                  <Avatar user={u} size="sm" showStatus />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Search + filter */}
+        <div className="convo-toolbar">
+          <label className="search-field">
+            <span className="sr-only">Search conversations and messages</span>
+            <Search size={15} aria-hidden="true" />
+            <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search…" />
+          </label>
+          <Segmented<Filter> size="sm" label="Filter" value={filter} onChange={setFilter} options={[
+            { value: 'all', label: 'All' },
+            { value: 'unread', label: unreadTotal ? `Unread (${unreadTotal})` : 'Unread' },
+            { value: 'groups', label: 'Groups' },
+          ]} />
+        </div>
+
+        {/* Conversation list */}
         <div className="convo-list">
-          {loading && <div className="list-loading"><Spinner label="Loading conversations" /> Loading conversations…</div>}
-          {state.sync.conversations === 'error' && <p className="form-error" role="alert">Conversations could not be loaded. Check your connection.</p>}
+          {loading && <div className="list-loading"><Spinner label="Loading conversations" /> Loading…</div>}
+          {state.sync.conversations === 'error' && <p className="form-error" role="alert">Could not load conversations. Check your connection.</p>}
           {!loading && conversations.map(c => {
             const other = otherParticipant(state, c);
             const members = c.participantIds.filter(p => p !== me).map(p => userOf(state, p));
             const typing = (state.typing[c.id] ?? []).length > 0;
             return (
               <a key={c.id} href={`#/messages/${c.id}`} className={cx('convo-item', c.id === active?.id && 'selected', c.unreadCount > 0 && 'unread')} aria-current={c.id === active?.id ? 'true' : undefined}>
-                {other ? <Avatar user={other} showStatus /> : <GroupAvatar conversation={c} members={members} />}
+                <div className="convo-avatar-wrap">
+                  {other ? <Avatar user={other} showStatus /> : <GroupAvatar conversation={c} members={members} />}
+                </div>
                 <span className="convo-text">
                   <b>{q ? highlight(conversationTitle(state, c), query) : conversationTitle(state, c)}</b>
                   <small className={cx(typing && 'typing-text')}>{typing ? 'typing…' : c.preview || 'No messages yet'}</small>
                 </span>
                 <span className="convo-meta">
                   <time>{timeAgo(c.updatedAt)}</time>
-                  {c.muted ? <BellOff size={13} aria-label="Muted" /> : <CountBadge count={c.unreadCount} />}
+                  {c.muted ? <BellOff size={12} aria-label="Muted" /> : <CountBadge count={c.unreadCount} />}
                 </span>
               </a>
             );
           })}
           {!loading && conversations.length === 0 && (
-            <EmptyState compact icon={<MessageCircle size={20} />} title={q ? 'No conversations match' : filter === 'unread' ? 'No unread conversations' : filter === 'groups' ? 'No group conversations' : 'No conversations yet'} body={q ? undefined : 'Start one with the New button.'} />
+            <EmptyState compact icon={<MessageCircle size={20} />}
+              title={q ? 'No conversations match' : filter === 'unread' ? 'No unread conversations' : filter === 'groups' ? 'No group conversations' : 'No conversations yet'}
+              body={q ? undefined : 'Start one with the + button.'}
+            />
           )}
 
           {messageHits.length > 0 && (
@@ -118,20 +175,32 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
             </div>
           )}
         </div>
-        <div className="convo-foot"><Shield size={13} aria-hidden="true" /> {mode === 'demo' ? <>Demo conversations <DemoBadge /></> : 'Your conversations are private'}</div>
+
+        <div className="convo-foot">
+          <Shield size={12} aria-hidden="true" />
+          {mode === 'demo' ? <><span>Demo conversations</span> <DemoBadge /></> : 'Your conversations are private'}
+        </div>
+
+        {/* FAB — New conversation */}
+        <button type="button" className="inbox-fab" onClick={() => setNewOpen(true)} aria-label="New conversation">
+          <MessageSquarePlus size={22} aria-hidden="true" />
+        </button>
       </aside>
 
+      {/* RIGHT PANE — Active chat */}
       <div className="chat-pane">
         {active ? (
           <ChatView conversation={active} highlightId={highlightId} onHighlightDone={() => setHighlightId(null)} />
         ) : conversationId && !loading ? (
-          <EmptyState icon={<MessageCircle size={26} />} title="Conversation not found" body="It may have been removed or you no longer have access." action={<a className="btn btn-ghost" href="#/messages">Back to messages</a>} />
+          <EmptyState icon={<MessageCircle size={26} />} title="Conversation not found" body="It may have been removed." action={<a className="btn btn-ghost" href="#/messages">Back to messages</a>} />
         ) : (
           <div className="chat-placeholder">
             <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>L</span><i /></span>
             <h2>Every conversation has a story.</h2>
-            <p className="muted">Choose a conversation or start a new one.</p>
-            <button type="button" className="btn btn-primary" onClick={() => setNewOpen(true)}><MessageSquarePlus size={16} aria-hidden="true" /> New conversation</button>
+            <p className="muted">Select a conversation or start a new one.</p>
+            <button type="button" className="btn btn-primary" onClick={() => setNewOpen(true)}>
+              <MessageSquarePlus size={16} aria-hidden="true" /> New conversation
+            </button>
           </div>
         )}
       </div>
@@ -204,14 +273,17 @@ function NewConversation({ onClose }: { onClose: () => void }) {
         ? <button type="button" className="btn btn-primary" onClick={startDirect} disabled={!selected[0] || busy}><MessageCircle size={16} aria-hidden="true" /> Start chat</button>
         : <button type="button" className="btn btn-primary" onClick={createGroup} disabled={!caps.groups || members.length < 2 || name.trim().length < 2}><Users size={16} aria-hidden="true" /> Create group</button>}
     >
-      <Tabs idBase="newchat" label="Conversation type" value={tab} onChange={setTab} tabs={[{ value: 'direct', label: 'Direct message' }, { value: 'group', label: 'Group' }]} />
-      <TabPanel idBase="newchat" value={tab} className="stack">
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'direct'} className={cx('tab', tab === 'direct' && 'active')} onClick={() => setTab('direct')}>Direct message</button>
+        <button role="tab" aria-selected={tab === 'group'} className={cx('tab', tab === 'group' && 'active')} onClick={() => setTab('group')}>Group</button>
+      </div>
+      <div className="stack" style={{ marginTop: 12 }}>
         {tab === 'direct' ? (
           <>
             <label className="search-field">
               <span className="sr-only">Search all LegendLink users</span>
               <Search size={16} aria-hidden="true" />
-              <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search everyone by name or @username" />
+              <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or @username" />
             </label>
             <div className="list-heading">{results ? (searching ? 'Searching…' : `${results.length} result${results.length === 1 ? '' : 's'}`) : 'Your friends'}</div>
             <PeoplePicker label="Choose a person" people={pool} selected={selected} onChange={setSelected} emptyText={results ? 'No users found.' : 'No friends yet. Search for people above.'} maxHeight={300} />
@@ -223,9 +295,9 @@ function NewConversation({ onClose }: { onClose: () => void }) {
             <PeoplePicker multiple label="Group members" people={friends} selected={members} onChange={setMembers} emptyText="Add friends to create a group." maxHeight={260} />
           </>
         ) : (
-          <EmptyState icon={<Users size={22} />} title="Group chats aren’t connected yet" body="The backend does not yet provide a createGroupConversation contract. Groups are available in demo mode." />
+          <EmptyState icon={<Users size={22} />} title="Group chats aren't connected yet" body="Groups are available in demo mode." />
         )}
-      </TabPanel>
+      </div>
     </Modal>
   );
 }
