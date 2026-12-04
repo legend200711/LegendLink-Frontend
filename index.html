@@ -24,5 +24,13 @@
     <div id="root"></div>
     <noscript>LegendLink needs JavaScript enabled to run.</noscript>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // GitHub Pages "Deploy from a branch" serves this unbuilt file, which can't run (black screen).
+      // There, send the visitor to the pre-built app in dist/. The Vite dev server injects
+      // @vite/client, and built pages no longer reference /src/main.tsx, so neither is redirected.
+      if (document.querySelector('script[src$="/src/main.tsx"]') && !document.querySelector('script[src*="@vite/client"]')) {
+        location.replace('dist/' + location.hash);
+      }
+    </script>
   </body>
 </html>
