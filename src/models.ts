@@ -105,17 +105,57 @@ export interface FlameStreak extends Flame {
 }
 
 // ─── Communities ──────────────────────────────────────────────────────────────
+//
+// Every community is its own space: a profile, member list, role-based
+// permissions, collapsible categories of channels, events and shared media.
+// Visibility is decided by role rank, and Firestore rules enforce it
+// (see firestore.rules → Communities). The UI only mirrors those rules.
 
 export type CommunityPrivacy = 'public' | 'private';
 export type ChannelKind = 'text' | 'announcements' | 'media' | 'streams';
 export type StreamPlatform = 'tiktok' | 'twitch' | 'youtube';
+/** Generated banner artwork (CSS only, no images). */
+export type BannerStyle = 'aurora' | 'grid' | 'horizon' | 'nebula';
+
+/** Minimum role needed: 1 member · 2 moderator · 3 administrator · 4 owner. */
+export type RoleRank = 1 | 2 | 3 | 4;
+
+export interface CommunityCategory {
+  id: string;
+  name: string;
+  position: number;
+  /** Lowest role that can see the category. Its channels are never less private than this. */
+  viewRank: RoleRank;
+}
 
 export interface CommunityChannel {
   id: string;
   name: string;
   kind: ChannelKind;
+  /** Channel topic, shown in the channel header. */
   description: string;
+  /** '' = not in a category (listed above the categories). */
+  categoryId: string;
+  position: number;
+  /** The channel's own view setting. */
+  ownViewRank: RoleRank;
+  /** Effective view rank = max(ownViewRank, category viewRank). Rules and queries use this one. */
+  viewRank: RoleRank;
+  /** Lowest role that can post. */
+  sendRank: RoleRank;
 }
+
+export type CommunityPermission =
+  | 'editProfile'
+  | 'manageChannels'
+  | 'manageMembers'
+  | 'invite'
+  | 'createEvents'
+  | 'moderateMessages'
+  | 'uploadMedia';
+
+/** Community-level permissions: the lowest role that holds each one. */
+export type CommunityPermissions = Record<CommunityPermission, RoleRank>;
 
 export interface StreamLink {
   id: string;
@@ -127,16 +167,33 @@ export interface StreamLink {
 export interface CommunityView extends Community {
   privacy: CommunityPrivacy;
   category: string;
-  channelList: CommunityChannel[];
+  welcomeMessage: string;
+  bannerStyle: BannerStyle;
   members: CommunityMembership[];
-  streamLinks: StreamLink[];
   joinRequests: string[];
   pendingInvites: string[];
   rules: string[];
+  streamLinks: StreamLink[];
+  permissions: CommunityPermissions;
+  /** Channels highlighted on Community Home (only the ones a member can see are shown). */
+  featuredChannelIds: string[];
+  /**
+   * Live mode: a private community's member list is readable by its members only
+   * (enforced by firestore.rules), so non-members see no member count or list.
+   */
+  membersHidden?: boolean;
   source: DataSource;
 }
 
-export interface CommunityPost {
+/** The inside of a community: what the signed-in member is allowed to see. */
+export interface CommunitySpace {
+  categories: CommunityCategory[];
+  channels: CommunityChannel[];
+  events: CommunityEvent[];
+  status: 'loading' | 'ready' | 'error';
+}
+
+export interface CommunityMessage {
   id: string;
   communityId: string;
   channelId: string;
@@ -144,10 +201,28 @@ export interface CommunityPost {
   text?: string;
   attachment?: MediaAttachment;
   streamLink?: StreamLink;
-  announcement?: boolean;
-  createdAt: number;
+  replyTo?: { id: string; authorId: string; text?: string };
   reactions: Record<string, string[]>;
+  createdAt: number;
+  /** Live mode: written locally, not yet confirmed by the server. */
+  pending?: boolean;
 }
+
+export interface CommunityEvent {
+  id: string;
+  communityId: string;
+  title: string;
+  description: string;
+  startsAt: number;
+  endsAt?: number;
+  location?: string;
+  createdBy: string;
+  createdAt: number;
+  going: string[];
+}
+
+/** Per-device notification level for a community or one of its channels. */
+export type NotifyLevel = 'all' | 'mentions' | 'none';
 
 // ─── Notifications ────────────────────────────────────────────────────────────
 
@@ -269,10 +344,11 @@ export interface ProposedBackendExtensions {
   onFlamesChanged(callback: (flames: Flame[]) => void): () => void;
   getFlameHistory(flameId: string, days: number): Promise<FlameDay[]>;
 
-  // Becoming Legends communities
+  // Becoming Legends community spaces (implemented in the frontend on Firestore; see
+  // src/services/liveCommunities.ts and COMMUNITY_EXPERIENCE_REDESIGN_REPORT.md)
   listCommunities(query?: string): Promise<Community[]>;
-  createCommunity(input: { title: string; description: string; privacy: CommunityPrivacy; category: string }): Promise<Community>;
-  updateCommunity(communityId: string, updates: Partial<Community> & { privacy?: CommunityPrivacy; streamLinks?: StreamLink[] }): Promise<void>;
+  createCommunity(input: { title: string; description: string; privacy: CommunityPrivacy; category: string; template: string }): Promise<Community>;
+  updateCommunity(communityId: string, updates: Partial<Community> & { privacy?: CommunityPrivacy; welcomeMessage?: string; permissions?: CommunityPermissions }): Promise<void>;
   deleteCommunity(communityId: string): Promise<void>;
   joinCommunity(communityId: string): Promise<void>;
   requestToJoinCommunity(communityId: string): Promise<void>;
@@ -281,10 +357,25 @@ export interface ProposedBackendExtensions {
   respondToCommunityInvite(communityId: string, accept: boolean): Promise<void>;
   setCommunityRole(communityId: string, uid: string, role: CommunityMembership['role']): Promise<void>;
   removeCommunityMember(communityId: string, uid: string): Promise<void>;
-  addCommunityChannel(communityId: string, channel: Omit<CommunityChannel, 'id'>): Promise<CommunityChannel>;
-  onCommunityPostsChanged(communityId: string, channelId: string, callback: (posts: CommunityPost[]) => void): () => void;
-  createCommunityPost(input: Omit<CommunityPost, 'id' | 'createdAt' | 'reactions' | 'authorId'>): Promise<CommunityPost>;
-  deleteCommunityPost(communityId: string, postId: string): Promise<void>;
+  onCommunitySpaceChanged(communityId: string, callback: (space: CommunitySpace) => void): () => void;
+  createCategory(communityId: string, input: Omit<CommunityCategory, 'id'>): Promise<CommunityCategory>;
+  updateCategory(communityId: string, categoryId: string, updates: Partial<Omit<CommunityCategory, 'id'>>): Promise<void>;
+  deleteCategory(communityId: string, categoryId: string): Promise<void>;
+  createChannel(communityId: string, input: Omit<CommunityChannel, 'id' | 'viewRank'>): Promise<CommunityChannel>;
+  updateChannel(communityId: string, channelId: string, updates: Partial<Omit<CommunityChannel, 'id' | 'viewRank'>>): Promise<void>;
+  deleteChannel(communityId: string, channelId: string): Promise<void>;
+  reorderChannels(communityId: string, order: { id: string; categoryId: string; position: number }[]): Promise<void>;
+  onChannelMessagesChanged(communityId: string, channelId: string, callback: (messages: CommunityMessage[]) => void): () => void;
+  sendChannelMessage(communityId: string, channelId: string, input: { text?: string; file?: File; replyToId?: string }): Promise<CommunityMessage>;
+  deleteChannelMessage(communityId: string, channelId: string, messageId: string): Promise<void>;
+  toggleChannelReaction(communityId: string, channelId: string, messageId: string, emoji: string): Promise<void>;
+  searchChannelMessages(communityId: string, channelId: string, query: string): Promise<CommunityMessage[]>;
+  listSharedMedia(communityId: string, options?: { kind?: MediaKind; before?: number }): Promise<CommunityMessage[]>;
+  createCommunityEvent(communityId: string, input: Omit<CommunityEvent, 'id' | 'communityId' | 'createdBy' | 'createdAt' | 'going'>): Promise<CommunityEvent>;
+  deleteCommunityEvent(communityId: string, eventId: string): Promise<void>;
+  setEventRsvp(communityId: string, eventId: string, going: boolean): Promise<void>;
+  setChannelNotificationLevel(communityId: string, channelId: string | null, level: NotifyLevel): Promise<void>;
+  markChannelRead(communityId: string, channelId: string, at: number): Promise<void>;
 
   // Notifications
   onNotificationsChanged(callback: (items: AppNotification[]) => void): () => void;

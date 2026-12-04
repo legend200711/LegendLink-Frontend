@@ -5,6 +5,9 @@ import {
 import type { Page } from '../types';
 import { CountBadge } from './ui';
 import { useStore } from '../state/store';
+import { communityUnread } from '../state/communitySelectors';
+import { isMember } from '../lib/communityAccess';
+import { useSpacePrefs } from '../lib/spacePrefs';
 import { PAGE_PATHS, navigate } from '../lib/router';
 import { cx, msUntilUtcMidnight, utcDateKey } from '../lib/util';
 
@@ -31,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 export function useNavBadges(): Partial<Record<Page, number>> {
   const { state } = useStore();
+  const prefs = useSpacePrefs();
   const me = state.me.uid;
   const today = utcDateKey();
   const urgent = msUntilUtcMidnight() < 6 * 3_600_000;
@@ -38,10 +42,15 @@ export function useNavBadges(): Partial<Record<Page, number>> {
     ? state.flames.filter(f => f.streakCount > 0 && f.contributions[me] !== today && !f.pendingValidation).length
     : 0;
   const pendingRequests = state.requests.filter(r => r.status === 'pending' && r.toUid === me).length;
+  // Communities: invitations waiting for an answer + @mentions in communities you belong to.
+  const communityItems = state.communities.reduce((n, c) => (
+    isMember(c, me) ? n + communityUnread(state, prefs, c).mentions : n + (c.pendingInvites.includes(me) ? 1 : 0)
+  ), 0);
   return {
     Messages:      state.conversations.reduce((n, c) => n + (c.muted ? 0 : c.unreadCount), 0),
     // Friends badge shows pending requests + urgent flames combined
     Friends:       pendingRequests + flamesAtRisk,
+    Communities:   communityItems,
     Notifications: state.notifications.filter(n => !n.read).length,
   };
 }
@@ -49,6 +58,7 @@ export function useNavBadges(): Partial<Record<Page, number>> {
 const BADGE_LABEL: Partial<Record<Page, string>> = {
   Messages:      'unread messages',
   Friends:       'pending items',
+  Communities:   'community invitations and mentions',
   Notifications: 'unread notifications',
 };
 

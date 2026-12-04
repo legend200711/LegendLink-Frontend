@@ -3,13 +3,14 @@
  * the corresponding contracts. Every record is tagged `source: 'demo'`.
  * Nothing here is sent to a server.
  */
-import type { CommunityMembership, UserProfile } from '../types';
+import type { UserProfile } from '../types';
 import type {
   AppNotification,
   AppUser,
   ChatConversation,
   ChatMessage,
-  CommunityPost,
+  CommunityMessage,
+  CommunitySpace,
   CommunityView,
   FlameDay,
   FlameStreak,
@@ -18,6 +19,7 @@ import type {
   UserSettings,
 } from '../models';
 import { demoArt, demoAudio } from '../lib/demoMedia';
+import { createDemoCommunities } from './demoCommunities';
 import { DAY, HOUR, MINUTE, utcDateKey } from '../lib/util';
 
 export const DEMO_ME_UID = 'me';
@@ -78,7 +80,8 @@ export interface DemoWorld {
   moments: NexusMoment[];
   flames: FlameStreak[];
   communities: CommunityView[];
-  posts: CommunityPost[];
+  spaces: Record<string, CommunitySpace>;
+  channelMessages: Record<string, CommunityMessage[]>;
   notifications: AppNotification[];
 }
 
@@ -282,118 +285,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
   ];
 
   // ── Communities ──────────────────────────────────────────────────────────
-  const members = (owner: string, list: [string, CommunityMembership['role']][], communityId: string): CommunityMembership[] => [
-    { communityId, uid: owner, role: 'owner', joinedAt: now - 120 * DAY },
-    ...list.map(([uid, role], i) => ({ communityId, uid, role, joinedAt: now - (90 - i * 7) * DAY })),
-  ];
-  const channels = (extra: CommunityView['channelList']): CommunityView['channelList'] => [
-    { id: 'announcements', name: 'announcements', kind: 'announcements', description: 'Official updates from the team.' },
-    { id: 'general', name: 'general', kind: 'text', description: 'Talk about anything.' },
-    ...extra,
-  ];
-  const community = (c: Omit<CommunityView, 'channels' | 'source' | 'createdAt' | 'joinRequests' | 'pendingInvites'> & Partial<Pick<CommunityView, 'joinRequests' | 'pendingInvites'>>): CommunityView => ({
-    joinRequests: [],
-    pendingInvites: [],
-    ...c,
-    channels: c.channelList.map(ch => ch.name),
-    createdAt: now - 120 * DAY,
-    source: 'demo',
-  });
-
-  const communities: CommunityView[] = [
-    community({
-      id: 'midnight-creators', title: 'Midnight Creators', tag: 'CREATIVE COLLECTIVE', category: 'Creative', iconSymbol: '✦', colorScheme: 'blue',
-      description: 'Music, art, ideas and late-night inspiration. Share works in progress and get real feedback.',
-      memberCount: 2416, ownerUid: 'alex', privacy: 'public',
-      channelList: channels([
-        { id: 'showcase', name: 'showcase', kind: 'media', description: 'Finished work: photos, video and audio.' },
-        { id: 'streams', name: 'live-streams', kind: 'streams', description: 'Creators going live.' },
-      ]),
-      members: members('alex', [[ME, 'admin'], ['maya', 'moderator'], ['riley', 'member'], ['sam', 'member'], ['nova', 'member']], 'midnight-creators'),
-      streamLinks: [
-        { id: 's1', platform: 'twitch', url: 'https://www.twitch.tv/', label: 'Zoe — Creative Thursdays' },
-        { id: 's2', platform: 'youtube', url: 'https://www.youtube.com/', label: 'Midnight Creators showcase replays' },
-      ],
-      rules: ['Be constructive with feedback.', 'Credit collaborators.', 'No spam or self-promo outside #showcase.'],
-      joinRequests: ['leo'],
-    }),
-    community({
-      id: 'gaming-realm', title: 'The Gaming Realm', tag: 'GAMING', category: 'Gaming', iconSymbol: '⌘', colorScheme: 'green',
-      description: 'Squad up, share clips and find your next team. All platforms welcome.',
-      memberCount: 1832, ownerUid: 'jordan', privacy: 'public',
-      channelList: channels([
-        { id: 'clips', name: 'clips', kind: 'media', description: 'Your best plays.' },
-        { id: 'lfg', name: 'looking-for-group', kind: 'text', description: 'Find teammates.' },
-        { id: 'streams', name: 'live-streams', kind: 'streams', description: 'Who is live right now.' },
-      ]),
-      members: members('jordan', [[ME, 'moderator'], ['zoe', 'admin'], ['kai', 'member'], ['theo', 'member']], 'gaming-realm'),
-      streamLinks: [
-        { id: 's1', platform: 'twitch', url: 'https://www.twitch.tv/', label: 'Zoe — Speedrun nights' },
-        { id: 's2', platform: 'tiktok', url: 'https://www.tiktok.com/', label: 'Jordan — daily clips' },
-      ],
-      rules: ['No cheating discussion.', 'Keep it respectful in voice and text.', 'Tag spoilers.'],
-    }),
-    community({
-      id: 'legends-unfiltered', title: 'Legends Unfiltered', tag: 'COMMUNITY', category: 'Community', iconSymbol: '◈', colorScheme: 'purple',
-      description: 'Real conversations. Real people. No judgment. A space to talk about life, goals and growth.',
-      memberCount: 986, ownerUid: ME, privacy: 'public',
-      channelList: channels([{ id: 'introductions', name: 'introductions', kind: 'text', description: 'Say hello.' }]),
-      members: members(ME, [['alex', 'admin'], ['maya', 'member'], ['jordan', 'member'], ['ivy', 'member'], ['mira', 'member']], 'legends-unfiltered'),
-      streamLinks: [{ id: 's1', platform: 'youtube', url: 'https://www.youtube.com/', label: 'Monthly community call' }],
-      rules: ['Respect everyone.', 'What is shared here stays here.', 'Ask before sharing screenshots.'],
-      joinRequests: ['theo', 'leo'],
-    }),
-    community({
-      id: 'neon-lens', title: 'Neon Lens Society', tag: 'PHOTOGRAPHY', category: 'Photography', iconSymbol: '◎', colorScheme: 'cyan',
-      description: 'Night photography, neon edits and filter experiments. Invite only.',
-      memberCount: 342, ownerUid: 'riley', privacy: 'private',
-      channelList: channels([{ id: 'edits', name: 'edits', kind: 'media', description: 'Before and after.' }]),
-      members: members('riley', [['nova', 'admin'], ['kai', 'member']], 'neon-lens'),
-      streamLinks: [],
-      rules: ['Original work only.', 'Share your settings when asked.'],
-      pendingInvites: [ME],
-    }),
-    community({
-      id: 'beat-lab', title: 'Beat Lab', tag: 'MUSIC', category: 'Music', iconSymbol: '♫', colorScheme: 'orange',
-      description: 'Producers, vocalists and beat makers trading loops and feedback.',
-      memberCount: 1207, ownerUid: 'maya', privacy: 'public',
-      channelList: channels([{ id: 'loops', name: 'loops', kind: 'media', description: 'Drop audio here.' }, { id: 'streams', name: 'live-streams', kind: 'streams', description: 'Studio sessions.' }]),
-      members: members('maya', [['dante', 'admin'], ['sam', 'moderator']], 'beat-lab'),
-      streamLinks: [{ id: 's1', platform: 'twitch', url: 'https://www.twitch.tv/', label: 'Maya — studio sessions' }],
-      rules: ['Tag samples.', 'Feedback must be specific.'],
-    }),
-    community({
-      id: 'skate-film', title: 'Skate & Film', tag: 'LIFESTYLE', category: 'Lifestyle', iconSymbol: '⬢', colorScheme: 'pink',
-      description: 'Skate edits, spots and camera talk. Request to join.',
-      memberCount: 418, ownerUid: 'kai', privacy: 'private',
-      channelList: channels([{ id: 'edits', name: 'edits', kind: 'media', description: 'Fresh footage.' }]),
-      members: members('kai', [['mira', 'member']], 'skate-film'),
-      streamLinks: [{ id: 's1', platform: 'tiktok', url: 'https://www.tiktok.com/', label: 'Kai — daily lines' }],
-      rules: ['Respect spots.', 'No bust spots in public channels.'],
-    }),
-  ];
-
-  const post = (id: string, communityId: string, channelId: string, author: string, ago: number, extra: Partial<CommunityPost>): CommunityPost => ({
-    id, communityId, channelId, authorId: author, createdAt: now - ago, reactions: {}, ...extra,
-  });
-  const loop = demoAudio('beat-loop', 8, 130);
-  const posts: CommunityPost[] = [
-    post('p1', 'midnight-creators', 'announcements', 'alex', 1 * DAY, { announcement: true, text: '🎉 Showcase Week starts Monday. Post your best work in #showcase — featured picks go on the community banner.' }),
-    post('p2', 'midnight-creators', 'general', 'maya', 3 * HOUR, { text: 'Who is up late working on something? Share a screenshot of your workspace.', reactions: { '🔥': ['riley', ME] } }),
-    post('p3', 'midnight-creators', 'showcase', 'riley', 5 * HOUR, { text: 'Night walk series, part 3.', attachment: { url: art('city', 52), kind: 'image', name: 'night-walk-3.svg', size: 58_000, mime: 'image/svg+xml' }, reactions: { '💙': ['maya', 'nova'] } }),
-    post('p4', 'midnight-creators', 'streams', 'alex', 6 * HOUR, { text: 'Zoe is live with a creative stream right now!', streamLink: { id: 'l1', platform: 'twitch', url: 'https://www.twitch.tv/', label: 'Zoe — Creative Thursdays' } }),
-    post('p5', 'gaming-realm', 'announcements', 'jordan', 2 * DAY, { announcement: true, text: 'Weekend tournament sign-ups are open in #looking-for-group. Teams of 3.' }),
-    post('p6', 'gaming-realm', 'clips', 'jordan', 2 * HOUR, { text: '1v3 clutch. No words.', attachment: { url: art('neon', 77), kind: 'image', name: 'clutch.svg', size: 63_000, mime: 'image/svg+xml' }, reactions: { '😮': ['zoe', 'kai', ME] } }),
-    post('p7', 'gaming-realm', 'lfg', 'theo', 4 * HOUR, { text: 'Need 2 for the retro speedrun relay Saturday. Anyone?' }),
-    post('p8', 'gaming-realm', 'general', 'zoe', 50 * MINUTE, { text: 'What are we all playing this weekend?' }),
-    post('p9', 'legends-unfiltered', 'announcements', ME, 3 * DAY, { announcement: true, text: 'Welcome to Legends Unfiltered. Read the rules, introduce yourself, and be kind.' }),
-    post('p10', 'legends-unfiltered', 'introductions', 'mira', 1 * DAY, { text: "Hi all! I'm Mira — I dance and post on TikTok every Friday 💃" }),
-    post('p11', 'legends-unfiltered', 'general', 'ivy', 8 * HOUR, { text: 'Small win today: finally finished the first chapter of my book.', reactions: { '👏': [ME, 'alex', 'maya'] } }),
-    post('p12', 'beat-lab', 'loops', 'dante', 6 * HOUR, { text: '130 BPM loop, free to flip', attachment: { url: loop.url, kind: 'audio', name: 'loop-130bpm.wav', size: loop.size, mime: 'audio/wav' } }),
-    post('p13', 'beat-lab', 'general', 'maya', 1 * DAY, { text: 'Feedback threads every Wednesday. Bring your roughest drafts.' }),
-    post('p14', 'neon-lens', 'edits', 'riley', 1 * DAY, { text: 'Blue Flame filter on harbor shots. Thoughts?', attachment: { url: art('flame', 90), kind: 'image', name: 'harbor-blue-flame.svg', size: 51_000, mime: 'image/svg+xml' } }),
-    post('p15', 'skate-film', 'edits', 'kai', 2 * DAY, { text: 'New spot edit dropping Friday.' }),
-  ];
+  const spaces = include.social ? createDemoCommunities(ME, now) : { communities: [], spaces: {}, channelMessages: {} };
 
   // ── Notifications ────────────────────────────────────────────────────────
   const notifications: AppNotification[] = [
@@ -416,8 +308,11 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
 
   if (!include.social) {
     // Live mode: never show sample people or content. Moments and Flames stream from Firestore;
-    // communities and notifications start empty (communities have no backend yet).
-    return { users: {}, friendIds, requests, conversations, messages, moments: [], flames: [], communities: [], posts: [], notifications: [] };
+    // communities stream from Firestore (liveCommunities.ts); notifications start empty.
+    return { users: {}, friendIds, requests, conversations, messages, moments: [], flames: [], communities: [], spaces: {}, channelMessages: {}, notifications: [] };
   }
-  return { users, friendIds, requests, conversations, messages, moments, flames, communities, posts, notifications };
+  return {
+    users, friendIds, requests, conversations, messages, moments, flames, notifications,
+    communities: spaces.communities, spaces: spaces.spaces, channelMessages: spaces.channelMessages,
+  };
 }

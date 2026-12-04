@@ -11,28 +11,27 @@
  *   (delivery, read receipts, typing, replies). It never runs in live mode.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BackendAdapter, Conversation, MediaKind, Message, MomentAudience, UploadOptions, UserProfile, CommunityRole } from '../types';
+import type { BackendAdapter, Conversation, MediaKind, Message, MomentAudience, UploadOptions, UserProfile } from '../types';
 import type {
   AppMode,
   AppNotification,
   AppUser,
   ChatConversation,
   ChatMessage,
-  CommunityChannel,
-  CommunityPost,
-  CommunityPrivacy,
+  CommunityMessage,
+  CommunitySpace,
   CommunityView,
   FlameStreak,
   FriendRequestView,
   NexusMoment,
-  StreamLink,
   UserSettings,
   UserStatus,
   AccentColor,
 } from '../models';
 import { createDemoWorld, defaultSettings, directoryUsers, DEMO_ME_UID } from './demoSeed';
 import { demoBackend } from '../services/demoBackend';
-import { loadLiveCommunities, loadLiveExtras, loadLiveSocial, type LiveCommunities } from '../services/adapter';
+import { loadLiveCommunities, loadLiveExtras, loadLiveSocial } from '../services/adapter';
+import { createCommunityActions } from './communityActions';
 import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid, utcDateKey } from '../lib/util';
 
@@ -52,7 +51,14 @@ export interface AppState {
   moments: NexusMoment[];
   flames: FlameStreak[];
   communities: CommunityView[];
-  posts: CommunityPost[];
+  /** Inside each community: the categories, channels and events the member may see. */
+  spaces: Record<string, CommunitySpace>;
+  /** `${communityId}/${channelId}` → the open channel's message window (oldest first). */
+  channelMessages: Record<string, CommunityMessage[]>;
+  /** `${communityId}/${channelId}` → latest few messages (live mode: unread markers and activity). */
+  channelHeads: Record<string, CommunityMessage[]>;
+  /** The channel currently on screen, if any. */
+  activeChannel: string | null;
   notifications: AppNotification[];
   settings: UserSettings;
   sync: { conversations: SyncState; friends: SyncState; communities: SyncState };
@@ -170,7 +176,10 @@ function initialState(user: UserProfile, mode: AppMode): AppState {
     moments: world.moments,
     flames: world.flames,
     communities: world.communities,
-    posts: world.posts,
+    spaces: world.spaces,
+    channelMessages: world.channelMessages,
+    channelHeads: {},
+    activeChannel: null,
     notifications: world.notifications,
     settings: loadSettings(),
     sync: mode === 'live' ? { conversations: 'loading', friends: 'loading', communities: 'loading' } : { conversations: 'ready', friends: 'ready', communities: 'ready' },
@@ -309,6 +318,7 @@ export function StoreProvider({
       .then(live => {
         if (disposed) return;
         unsubscribe = live.subscribeCommunities(
+          stateRef.current.me.uid,
           communities => actions.setLiveCommunities(communities),
           () => actions.setCommunitySync('error'),
         );
@@ -363,25 +373,7 @@ interface ActionDeps {
   reportError: (message: string) => void;
 }
 
-/** Readable text for a failed Firestore write. */
-function liveErrorText(err: unknown, action: string): string {
-  const code = (err as { code?: string })?.code;
-  if (code === 'permission-denied') return `${action}: you don't have permission. If this keeps happening, the latest firestore.rules may not be deployed yet.`;
-  if (code === 'unavailable') return `${action}: you appear to be offline.`;
-  return `${action}: ${err instanceof Error && err.message ? err.message : 'please try again.'}`;
-}
-
 function createActions({ get, set, adapter, mode, later, notify, reportError }: ActionDeps) {
-  /** Live mode: runs a Firestore write in the background and reports a failure. */
-  const liveWrite = (action: string, run: (live: LiveCommunities) => Promise<unknown>, rollback?: () => void) => {
-    const done = loadLiveCommunities()
-      .then(run)
-      .catch(err => { rollback?.(); reportError(liveErrorText(err, action)); });
-    return done;
-  };
-  /** Communities being created right now; their posts can't be read until the server has them. */
-  const creating = new Map<string, Promise<unknown>>();
-
   const pendingReplies = new Set<string>();
   const failedDrafts = new Map<string, MessageDraft>();
 
@@ -405,9 +397,6 @@ function createActions({ get, set, adapter, mode, later, notify, reportError }: 
         : c)),
     };
   });
-
-  const updateCommunity = (id: string, fn: (c: CommunityView) => CommunityView) =>
-    set(s => ({ ...s, communities: s.communities.map(c => (c.id === id ? fn(c) : c)) }));
 
   const pushNotification = (n: Omit<AppNotification, 'id' | 'createdAt' | 'read'>, prefKey?: keyof UserSettings['notifications']) => {
     if (prefKey && !get().settings.notifications[prefKey]) return;
@@ -478,6 +467,11 @@ function createActions({ get, set, adapter, mode, later, notify, reportError }: 
       }
     });
   }
+
+  const communityActions = createCommunityActions({
+    get, set, mode, later, reportError, pushNotification, localUpload, withAbort,
+    ensureProfiles: uids => api.ensureProfiles(uids),
+  });
 
   const api = {
     // ── Live sync (live mode only) ──────────────────────────────────────────
@@ -1046,246 +1040,8 @@ function createActions({ get, set, adapter, mode, later, notify, reportError }: 
       }
     },
 
-    // ── Communities (demo: local · live: Firestore, see liveCommunities.ts) ──
-    setLiveCommunities(communities: CommunityView[]) {
-      set(s => ({ ...s, communities, sync: { ...s.sync, communities: 'ready' } }));
-      api.ensureProfiles(communities.flatMap(c => [c.ownerUid, ...c.members.map(m => m.uid), ...c.joinRequests, ...c.pendingInvites])).catch(() => {});
-    },
-
-    setCommunitySync(value: SyncState) {
-      set(s => ({ ...s, sync: { ...s.sync, communities: value } }));
-    },
-
-    /** Live mode: streams one community's posts into state. Returns an unsubscribe function. */
-    watchCommunityPosts(communityId: string): () => void {
-      if (mode !== 'live') return () => {};
-      let disposed = false;
-      let unsubscribe = () => {};
-      // Wait for a community created in this session to reach the server: the posts rule reads
-      // the community document, so listening earlier would be refused.
-      Promise.all([loadLiveCommunities(), creating.get(communityId)])
-        .then(([live]) => {
-          if (disposed) return;
-          unsubscribe = live.subscribePosts(communityId, posts => {
-            set(s => ({ ...s, posts: [...posts, ...s.posts.filter(p => p.communityId !== communityId)] }));
-            api.ensureProfiles(posts.map(p => p.authorId)).catch(() => {});
-          });
-        })
-        .catch(() => {});
-      return () => { disposed = true; unsubscribe(); };
-    },
-
-    createCommunity(input: { title: string; description: string; category: string; privacy: CommunityPrivacy; iconSymbol: string; colorScheme: string }): string {
-      const me = get().me;
-      const title = input.title.trim();
-      if (title.length < 3) throw new Error('Community name must be at least 3 characters.');
-      if (get().communities.some(c => c.title.toLowerCase() === title.toLowerCase())) throw new Error('A community with that name already exists.');
-      const id = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'community'}-${uid().slice(0, 5)}`;
-      const channelList: CommunityChannel[] = [
-        { id: 'announcements', name: 'announcements', kind: 'announcements', description: 'Official updates.' },
-        { id: 'general', name: 'general', kind: 'text', description: 'Talk about anything.' },
-      ];
-      const community: CommunityView = {
-        id, title, description: input.description.trim(), tag: input.category.toUpperCase(), category: input.category,
-        iconSymbol: input.iconSymbol, colorScheme: input.colorScheme, memberCount: 1, channels: channelList.map(c => c.name),
-        channelList, createdAt: Date.now(), ownerUid: me.uid, privacy: input.privacy,
-        members: [{ communityId: id, uid: me.uid, role: 'owner', joinedAt: Date.now() }],
-        streamLinks: [], joinRequests: [], pendingInvites: [], rules: ['Be respectful.'], source: mode,
-      };
-      if (mode === 'live') {
-        set(s => ({ ...s, communities: [community, ...s.communities.filter(c => c.id !== id)] }));
-        const done = liveWrite('Could not create the community', c => c.createCommunity(id, {
-          title, description: community.description, category: input.category, privacy: input.privacy,
-          iconSymbol: input.iconSymbol, colorScheme: input.colorScheme, channelList, rules: community.rules,
-        }), () => set(s => ({ ...s, communities: s.communities.filter(c => c.id !== id) })));
-        creating.set(id, done);
-        done.finally(() => creating.delete(id));
-        return id;
-      }
-      const welcome: CommunityPost = {
-        id: uid('post'), communityId: id, channelId: 'announcements', authorId: me.uid, announcement: true,
-        text: `Welcome to ${title}! This community was just created.`, createdAt: Date.now(), reactions: {},
-      };
-      set(s => ({ ...s, communities: [community, ...s.communities], posts: [welcome, ...s.posts] }));
-      return id;
-    },
-
-    updateCommunity(id: string, updates: Partial<Pick<CommunityView, 'title' | 'description' | 'privacy' | 'category' | 'iconSymbol' | 'colorScheme' | 'rules' | 'streamLinks'>>) {
-      updateCommunity(id, c => ({ ...c, ...updates, tag: updates.category ? updates.category.toUpperCase() : c.tag }));
-      if (mode === 'live') liveWrite('Could not save the community', c => c.updateCommunity(id, updates));
-    },
-
-    deleteCommunity(id: string) {
-      set(s => ({ ...s, communities: s.communities.filter(c => c.id !== id), posts: s.posts.filter(p => p.communityId !== id) }));
-      if (mode === 'live') liveWrite('Could not delete the community', c => c.deleteCommunity(id));
-    },
-
-    joinCommunity(id: string): 'joined' | 'requested' {
-      const s = get();
-      const me = s.me.uid;
-      const c = s.communities.find(x => x.id === id);
-      if (!c) throw new Error('Community not found.');
-      if (c.members.some(m => m.uid === me)) return 'joined';
-      if (c.privacy === 'private' && !c.pendingInvites.includes(me)) {
-        updateCommunity(id, x => ({ ...x, joinRequests: Array.from(new Set([...x.joinRequests, me])) }));
-        if (mode === 'live') {
-          liveWrite('Could not send your request', l => l.setMyMembership(id, 'pending'));
-          return 'requested';
-        }
-        later(8000, () => {
-          const still = get().communities.find(x => x.id === id)?.joinRequests.includes(me);
-          if (!still) return;
-          updateCommunity(id, x => ({
-            ...x, joinRequests: x.joinRequests.filter(u => u !== me), memberCount: x.memberCount + 1,
-            members: [...x.members, { communityId: id, uid: me, role: 'member', joinedAt: Date.now() }],
-          }));
-          pushNotification({ kind: 'community_invite', title: `You're in! ${c.title} approved your request`, body: 'Say hello in #general.', actorId: c.ownerUid, route: `/communities/${id}` }, 'communityInvites');
-        });
-        return 'requested';
-      }
-      updateCommunity(id, x => ({
-        ...x, pendingInvites: x.pendingInvites.filter(u => u !== me), memberCount: x.memberCount + 1,
-        members: [...x.members, { communityId: id, uid: me, role: 'member', joinedAt: Date.now() }],
-      }));
-      if (mode === 'live') liveWrite('Could not join', l => l.setMyMembership(id, 'member'));
-      return 'joined';
-    },
-
-    cancelJoinRequest(id: string) {
-      const me = get().me.uid;
-      updateCommunity(id, c => ({ ...c, joinRequests: c.joinRequests.filter(u => u !== me) }));
-      if (mode === 'live') liveWrite('Could not withdraw your request', l => l.removeMyMembership(id));
-    },
-
-    leaveCommunity(id: string) {
-      const me = get().me.uid;
-      const c = get().communities.find(x => x.id === id);
-      if (c?.ownerUid === me) throw new Error('Owners cannot leave. Transfer ownership or delete the community.');
-      updateCommunity(id, x => ({ ...x, members: x.members.filter(m => m.uid !== me), memberCount: Math.max(0, x.memberCount - 1) }));
-      if (mode === 'live') liveWrite('Could not leave', l => l.removeMyMembership(id));
-    },
-
-    respondCommunityInvite(id: string, accept: boolean): void {
-      const me = get().me.uid;
-      if (accept) api.joinCommunity(id);
-      else {
-        updateCommunity(id, c => ({ ...c, pendingInvites: c.pendingInvites.filter(u => u !== me) }));
-        if (mode === 'live') liveWrite('Could not decline the invite', l => l.removeMyMembership(id));
-      }
-      set(s => ({
-        ...s,
-        notifications: s.notifications.map(n => (n.kind === 'community_invite' && n.refId === id ? { ...n, read: true, resolved: accept ? 'accepted' : 'declined' } : n)),
-      }));
-    },
-
-    inviteToCommunity(id: string, uids: string[]) {
-      const c = get().communities.find(x => x.id === id);
-      const fresh = uids.filter(u => !c?.members.some(m => m.uid === u));
-      updateCommunity(id, x => ({ ...x, pendingInvites: Array.from(new Set([...x.pendingInvites, ...fresh])) }));
-      if (mode === 'live' && fresh.length) liveWrite('Could not send invites', l => l.inviteMembers(id, fresh));
-    },
-
-    setMemberRole(id: string, memberId: string, role: CommunityRole) {
-      if (role === 'owner') throw new Error('Ownership transfer is not available yet.');
-      updateCommunity(id, c => ({ ...c, members: c.members.map(m => (m.uid === memberId ? { ...m, role } : m)) }));
-      if (mode === 'live') liveWrite('Could not change the role', l => l.setMemberRole(id, memberId, role));
-    },
-
-    removeMember(id: string, memberId: string) {
-      updateCommunity(id, c => ({ ...c, members: c.members.filter(m => m.uid !== memberId), memberCount: Math.max(0, c.memberCount - 1) }));
-      if (mode === 'live') liveWrite('Could not remove the member', l => l.removeMember(id, memberId));
-    },
-
-    resolveJoinRequest(id: string, memberId: string, approve: boolean) {
-      updateCommunity(id, c => ({
-        ...c,
-        joinRequests: c.joinRequests.filter(u => u !== memberId),
-        ...(approve ? { members: [...c.members, { communityId: id, uid: memberId, role: 'member' as const, joinedAt: Date.now() }], memberCount: c.memberCount + 1 } : {}),
-      }));
-      if (mode === 'live') {
-        liveWrite(approve ? 'Could not approve the request' : 'Could not decline the request',
-          l => (approve ? l.setMemberRole(id, memberId, 'member') : l.removeMember(id, memberId)));
-      }
-    },
-
-    addChannel(id: string, channel: Omit<CommunityChannel, 'id'>) {
-      const name = channel.name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
-      if (name.length < 2) throw new Error('Channel names need at least 2 letters or numbers.');
-      const c = get().communities.find(x => x.id === id);
-      if (c?.channelList.some(ch => ch.name === name)) throw new Error(`#${name} already exists.`);
-      const ch: CommunityChannel = { ...channel, name, id: `${name}-${uid().slice(0, 4)}` };
-      updateCommunity(id, x => ({ ...x, channelList: [...x.channelList, ch], channels: [...x.channels, ch.name] }));
-      if (mode === 'live' && c) liveWrite('Could not add the channel', l => l.updateCommunity(id, { channelList: [...c.channelList, ch] }));
-      return ch.id;
-    },
-
-    removeChannel(id: string, channelId: string) {
-      const c = get().communities.find(x => x.id === id);
-      updateCommunity(id, x => {
-        const channelList = x.channelList.filter(ch => ch.id !== channelId);
-        return { ...x, channelList, channels: channelList.map(ch => ch.name) };
-      });
-      set(s => ({ ...s, posts: s.posts.filter(p => !(p.communityId === id && p.channelId === channelId)) }));
-      if (mode === 'live' && c) liveWrite('Could not remove the channel', l => l.updateCommunity(id, { channelList: c.channelList.filter(ch => ch.id !== channelId) }));
-    },
-
-    async createPost(input: { communityId: string; channelId: string; text?: string; file?: File; streamLink?: StreamLink; announcement?: boolean }, controls?: UploadControls) {
-      const text = input.text?.trim();
-      if (!text && !input.file && !input.streamLink) throw new Error('Write something, attach media or add a stream link.');
-      let attachment: CommunityPost['attachment'];
-      let checkKind: MediaKind | undefined;
-      if (input.file) {
-        const check = validateMedia(input.file);
-        if (!check.ok) throw new Error(check.error);
-        checkKind = check.kind;
-      }
-      if (mode === 'live') {
-        const live = await loadLiveCommunities();
-        if (input.file && checkKind) {
-          const up = await withAbort(live.uploadCommunityMedia(input.communityId, input.file, { onProgress: controls?.onProgress, signal: controls?.signal } as UploadOptions), controls?.signal);
-          attachment = { url: up.url, kind: up.kind, name: input.file.name, size: input.file.size, mime: input.file.type };
-        }
-        try {
-          return await live.createPost({ communityId: input.communityId, channelId: input.channelId, text: text || undefined, attachment, streamLink: input.streamLink, announcement: input.announcement });
-        } catch (err) {
-          throw new Error(liveErrorText(err, 'Could not post'));
-        }
-      }
-      if (input.file && checkKind) {
-        const { url } = await localUpload(input.file, controls);
-        attachment = { url, kind: checkKind, name: input.file.name, size: input.file.size, mime: input.file.type };
-      }
-      const post: CommunityPost = {
-        id: uid('post'), communityId: input.communityId, channelId: input.channelId, authorId: get().me.uid,
-        text: text || undefined, attachment, streamLink: input.streamLink, announcement: input.announcement,
-        createdAt: Date.now(), reactions: {},
-      };
-      set(s => ({ ...s, posts: [post, ...s.posts] }));
-      return post.id;
-    },
-
-    deletePost(postId: string) {
-      const post = get().posts.find(p => p.id === postId);
-      set(s => ({ ...s, posts: s.posts.filter(p => p.id !== postId) }));
-      if (mode === 'live' && post) liveWrite('Could not delete the post', l => l.deletePost(post.communityId, postId));
-    },
-
-    togglePostReaction(postId: string, emoji: string) {
-      const me = get().me.uid;
-      const post = get().posts.find(p => p.id === postId);
-      set(s => ({
-        ...s,
-        posts: s.posts.map(p => {
-          if (p.id !== postId) return p;
-          const list = p.reactions[emoji] ?? [];
-          const next = list.includes(me) ? list.filter(u => u !== me) : [...list, me];
-          const reactions = { ...p.reactions, [emoji]: next };
-          if (!next.length) delete reactions[emoji];
-          return { ...p, reactions };
-        }),
-      }));
-      if (mode === 'live' && post) liveWrite('Could not react', l => l.togglePostReaction(post.communityId, postId, emoji));
-    },
+    // ── Communities (demo: local · live: Firestore) → see communityActions.ts ──
+    ...communityActions,
 
     // ── Notifications (no backend contract yet → local) ─────────────────────
     markNotificationRead(id: string) {

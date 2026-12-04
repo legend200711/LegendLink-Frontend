@@ -8,7 +8,8 @@ import { PeoplePicker } from '../components/PeoplePicker';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
 import { useStore, userOf } from '../state/store';
-import { myMoments, roleOf } from '../state/selectors';
+import { myMoments } from '../state/selectors';
+import { ROLE_LABEL, roleOf } from '../lib/communityAccess';
 import { appMode, loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
@@ -74,9 +75,10 @@ function ProfileOverview() {
   const activity = useMemo(() => {
     const items: { id: string; at: number; icon: ReactNode; text: string; route?: string }[] = [];
     state.moments.filter(m => m.ownerId === me.uid).forEach(m => items.push({ id: m.id, at: m.createdAt, icon: <Camera size={15} />, text: `Shared a ${m.mediaKind === 'image' ? 'photo' : m.mediaKind} Moment${m.caption ? ` — “${m.caption}”` : ''}`, route: '/moments/archive' }));
-    state.posts.filter(p => p.authorId === me.uid).forEach(p => {
-      const c = state.communities.find(x => x.id === p.communityId);
-      if (c) items.push({ id: p.id, at: p.createdAt, icon: <Crown size={15} />, text: `${p.announcement ? 'Announced' : 'Posted'} in ${c.title}`, route: `/communities/${c.id}/${p.channelId}` });
+    Object.values(state.channelMessages).flat().filter(m => m.authorId === me.uid).forEach(m => {
+      const c = state.communities.find(x => x.id === m.communityId);
+      const ch = state.spaces[m.communityId]?.channels.find(x => x.id === m.channelId);
+      if (c && ch) items.push({ id: m.id, at: m.createdAt, icon: <Crown size={15} />, text: `Posted in #${ch.name} · ${c.title}`, route: `/communities/${c.id}/channel/${ch.id}` });
     });
     state.communities.forEach(c => {
       const m = c.members.find(x => x.uid === me.uid);
@@ -178,7 +180,7 @@ function ProfileOverview() {
                   <a className="list-row" href={`#/communities/${c.id}`}>
                     <span className={cx('community-icon', `tone-${c.colorScheme}`)} aria-hidden="true">{c.iconSymbol}</span>
                     <span className="list-row-text"><b>{c.title}</b><small>{compactNumber(c.memberCount)} members</small></span>
-                    <Pill tone={roleOf(c, me.uid) === 'member' ? 'muted' : 'blue'}>{roleOf(c, me.uid)}</Pill>
+                    <Pill tone={roleOf(c, me.uid) === 'member' ? 'muted' : 'blue'}>{ROLE_LABEL[roleOf(c, me.uid) ?? 'member']}</Pill>
                   </a>
                 </li>
               ))}

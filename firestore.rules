@@ -225,101 +225,284 @@ service cloud.firestore {
 
     // ── Communities ───────────────────────────────────────────────────────────
     //
-    // communities/{id}                 community profile, channel list, rules, stream links
-    // communities/{id}/members/{uid}   role: owner | admin | moderator | member | pending | invited
-    // communities/{id}/posts/{postId}  channel posts
+    // Each community is its own space. Access is decided by role rank:
+    //   0 not a member · 1 member · 2 moderator · 3 admin · 4 owner
+    //
+    // communities/{cid}                                profile, privacy, permissions (min rank per action)
+    // communities/{cid}/members/{uid}                  role: owner | admin | moderator | member | pending | invited
+    // communities/{cid}/categories/{catId}             { name, position, viewRank }
+    // communities/{cid}/channels/{chId}                { name, kind, description, categoryId, position,
+    //                                                    ownViewRank, viewRank, sendRank }
+    // communities/{cid}/channels/{chId}/messages/{id}  { authorId, text?, attachment?, replyTo?, reactions, createdAt }
+    // communities/{cid}/events/{eventId}               { title, description, startsAt, endsAt?, location?, createdBy, going }
+    //
+    // A channel's viewRank is never lower than its category's. Members list
+    // channels and categories with `where('viewRank', '<=', myRank)`, so the
+    // backend, not the UI, keeps private channels hidden.
+
+    function communityPath(communityId) {
+      return /databases/$(database)/documents/communities/$(communityId);
+    }
 
     function community(communityId) {
-      return get(/databases/$(database)/documents/communities/$(communityId)).data;
+      return get(communityPath(communityId)).data;
     }
 
-    function myCommunityRole(communityId) {
-      return get(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)).data.role;
+    function memberPath(communityId, uid) {
+      return /databases/$(database)/documents/communities/$(communityId)/members/$(uid);
     }
 
-    function hasCommunityRow(communityId) {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid));
+    function roleRank(role) {
+      return {'owner': 4, 'admin': 3, 'moderator': 2, 'member': 1}.get(role, 0);
     }
 
-    function isCommunityMember(communityId) {
-      return hasCommunityRow(communityId)
-        && myCommunityRole(communityId) in ['owner', 'admin', 'moderator', 'member'];
+    // Rank of any user in a community (the owner is always 4).
+    function rankOf(communityId, uid) {
+      return community(communityId).ownerUid == uid ? 4
+        : exists(memberPath(communityId, uid)) ? roleRank(get(memberPath(communityId, uid)).data.role)
+        : 0;
     }
 
-    function isCommunityStaff(communityId) {
-      return isSignedIn() && (
-        community(communityId).ownerUid == request.auth.uid ||
-        (hasCommunityRow(communityId) && myCommunityRole(communityId) == 'admin')
-      );
+    function myRank(communityId) {
+      return isSignedIn() ? rankOf(communityId, request.auth.uid) : 0;
     }
 
-    function isCommunityModerator(communityId) {
-      return isCommunityStaff(communityId) ||
-        (hasCommunityRow(communityId) && myCommunityRole(communityId) == 'moderator');
+    function defaultPermission(name) {
+      return {
+        'editProfile': 3, 'manageChannels': 3, 'manageMembers': 3, 'invite': 1,
+        'createEvents': 2, 'moderateMessages': 2, 'uploadMedia': 1
+      }.get(name, 4);
+    }
+
+    // Lowest rank that holds a community-level permission.
+    function permissionRank(communityId, name) {
+      return community(communityId).get('permissions', {}).get(name, defaultPermission(name));
+    }
+
+    function hasPermission(communityId, name) {
+      return myRank(communityId) >= 1 && myRank(communityId) >= permissionRank(communityId, name);
+    }
+
+    function isRank(value) {
+      return value is int && value >= 1 && value <= 4;
+    }
+
+    function validPermissions(p) {
+      return p.keys().hasOnly(['editProfile', 'manageChannels', 'manageMembers', 'invite', 'createEvents', 'moderateMessages', 'uploadMedia'])
+        && (!('editProfile' in p) || isRank(p.editProfile))
+        && (!('manageChannels' in p) || isRank(p.manageChannels))
+        && (!('manageMembers' in p) || isRank(p.manageMembers))
+        && (!('invite' in p) || isRank(p.invite))
+        && (!('createEvents' in p) || isRank(p.createEvents))
+        && (!('moderateMessages' in p) || isRank(p.moderateMessages))
+        && (!('uploadMedia' in p) || isRank(p.uploadMedia));
+    }
+
+    function validCommunity(d) {
+      return d.title is string && d.title.size() >= 3 && d.title.size() <= 48
+        && d.privacy in ['public', 'private']
+        && validPermissions(d.get('permissions', {}));
+    }
+
+    function validCategory(d) {
+      return d.name is string && d.name.size() >= 1 && d.name.size() <= 32
+        && d.position is int
+        && isRank(d.viewRank);
+    }
+
+    function validChannel(communityId, d) {
+      return d.name is string && d.name.size() >= 2 && d.name.size() <= 32
+        && d.kind in ['text', 'announcements', 'media', 'streams']
+        && d.position is int
+        && d.categoryId is string
+        && isRank(d.ownViewRank) && isRank(d.viewRank) && isRank(d.sendRank)
+        && d.viewRank >= d.ownViewRank
+        && (d.categoryId == ''
+            || d.viewRank >= getAfter(/databases/$(database)/documents/communities/$(communityId)/categories/$(d.categoryId)).data.viewRank);
+    }
+
+    function channel(communityId, channelId) {
+      return get(/databases/$(database)/documents/communities/$(communityId)/channels/$(channelId)).data;
+    }
+
+    function canViewChannel(communityId, channelId) {
+      return isSignedIn() && myRank(communityId) >= 1 && myRank(communityId) >= channel(communityId, channelId).viewRank;
+    }
+
+    // Only the caller's uid may be added to or removed from this emoji's list.
+    function onlyMyReaction(before, after, emoji) {
+      let was = before.get(emoji, []).toSet();
+      let now = after.get(emoji, []).toSet();
+      return now.difference(was).union(was.difference(now)).hasOnly([request.auth.uid]);
+    }
+
+    // Reactions use the app's fixed set (REACTION_EMOJI in src/lib/communityAccess.ts),
+    // and each member can only add or remove their own.
+    function isOwnReaction(before, after) {
+      return after.diff(before).affectedKeys().hasOnly(['👍', '🔥', '💙', '😂', '😮', '🎉'])
+        && onlyMyReaction(before, after, '👍') && onlyMyReaction(before, after, '🔥')
+        && onlyMyReaction(before, after, '💙') && onlyMyReaction(before, after, '😂')
+        && onlyMyReaction(before, after, '😮') && onlyMyReaction(before, after, '🎉');
+    }
+
+    function validEvent(d) {
+      return d.title is string && d.title.size() >= 2 && d.title.size() <= 80
+        && d.startsAt is int
+        && d.going is list;
+    }
+
+    // An RSVP may only add or remove the caller's own uid.
+    function isOwnRsvp() {
+      let before = resource.data.going.toSet();
+      let after = request.resource.data.going.toSet();
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['going'])
+        && after.difference(before).union(before.difference(after)).hasOnly([request.auth.uid]);
     }
 
     match /communities/{communityId} {
+      // Profiles are discoverable; what is inside is not (see the subcollections).
       allow read: if isSignedIn();
 
       allow create: if isSignedIn()
         && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.title is string
-        && request.resource.data.title.size() >= 3;
+        && validCommunity(request.resource.data);
 
-      // Owner and admins may edit; nobody may change the owner.
-      allow update: if isCommunityStaff(communityId)
-        && request.resource.data.ownerUid == resource.data.ownerUid;
+      // Privacy and the permission table need an admin or the owner.
+      allow update: if hasPermission(communityId, 'editProfile')
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && validCommunity(request.resource.data)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['permissions', 'privacy'])
+            || myRank(communityId) >= 3);
 
-      allow delete: if isSignedIn()
-        && resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
 
       match /members/{uid} {
-        allow read: if isSignedIn();
+        // Your own row is always readable. A public community's member list is
+        // visible to everyone signed in; a private community's only to its members.
+        allow read: if isSignedIn() && (
+          uid == request.auth.uid
+          || community(communityId).privacy != 'private'
+          || myRank(communityId) >= 1
+        );
 
-        // Staff manage members (only the owner can create admins or another owner row).
-        // Anyone may join a public community, ask to join a private one ('pending'),
-        // or accept an invite ('invited' → 'member') for themselves.
-        allow create, update: if isSignedIn()
-          && request.resource.data.uid == uid
-          && (
-            (isCommunityStaff(communityId)
-              && (request.resource.data.role in ['moderator', 'member', 'pending', 'invited']
-                  || community(communityId).ownerUid == request.auth.uid))
-            ||
-            (request.auth.uid == uid && (
-              request.resource.data.role == 'pending'
-              || (request.resource.data.role == 'member'
-                  && (community(communityId).privacy != 'private'
-                      || (resource != null && resource.data.role == 'invited')))
-            ))
+        allow create: if isSignedIn() && request.resource.data.uid == uid && (
+          (request.auth.uid == uid && (
+            // The creator's own owner row.
+            (request.resource.data.role == 'owner' && community(communityId).ownerUid == uid)
+            // Join a public community.
+            || (request.resource.data.role == 'member' && community(communityId).privacy != 'private')
+            // Ask to join.
+            || request.resource.data.role == 'pending'
+          ))
+          // Invite someone.
+          || (request.auth.uid != uid && request.resource.data.role == 'invited' && hasPermission(communityId, 'invite'))
+        );
+
+        allow update: if isSignedIn() && request.resource.data.uid == uid && (
+          // Accept an invitation, or join a public community after asking.
+          (request.auth.uid == uid && request.resource.data.role == 'member'
+            && (resource.data.role == 'invited'
+                || (resource.data.role == 'pending' && community(communityId).privacy != 'private')))
+          // Approve a request or change a role: only below your own rank, never to owner.
+          || (request.auth.uid != uid
+              && hasPermission(communityId, 'manageMembers')
+              && roleRank(resource.data.role) < myRank(communityId)
+              && request.resource.data.role in ['admin', 'moderator', 'member']
+              && roleRank(request.resource.data.role) < myRank(communityId))
+        );
+
+        allow delete: if isSignedIn() && (
+          // Leave, withdraw a request or decline an invite. The owner's row goes only with the community.
+          (request.auth.uid == uid && (resource.data.role != 'owner' || !exists(communityPath(communityId))))
+          // Remove someone ranked below you, or decline their request.
+          || (request.auth.uid != uid && hasPermission(communityId, 'manageMembers')
+              && roleRank(resource.data.role) < myRank(communityId))
+          // Revoke an invitation.
+          || (request.auth.uid != uid && resource.data.role == 'invited' && hasPermission(communityId, 'invite'))
+        );
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isSignedIn() && resource.data.viewRank <= myRank(communityId);
+
+        allow create: if hasPermission(communityId, 'manageChannels')
+          && validCategory(request.resource.data)
+          && request.resource.data.viewRank <= myRank(communityId);
+
+        allow update: if hasPermission(communityId, 'manageChannels')
+          && validCategory(request.resource.data)
+          && resource.data.viewRank <= myRank(communityId)
+          && request.resource.data.viewRank <= myRank(communityId);
+
+        allow delete: if hasPermission(communityId, 'manageChannels')
+          && resource.data.viewRank <= myRank(communityId);
+      }
+
+      match /channels/{channelId} {
+        allow read: if isSignedIn() && resource.data.viewRank <= myRank(communityId);
+
+        allow create: if hasPermission(communityId, 'manageChannels')
+          && validChannel(communityId, request.resource.data)
+          && request.resource.data.viewRank <= myRank(communityId);
+
+        allow update: if hasPermission(communityId, 'manageChannels')
+          && validChannel(communityId, request.resource.data)
+          && resource.data.viewRank <= myRank(communityId)
+          && request.resource.data.viewRank <= myRank(communityId);
+
+        allow delete: if hasPermission(communityId, 'manageChannels')
+          && resource.data.viewRank <= myRank(communityId);
+
+        match /messages/{messageId} {
+          allow read: if canViewChannel(communityId, channelId);
+
+          allow create: if canViewChannel(communityId, channelId)
+            && myRank(communityId) >= channel(communityId, channelId).sendRank
+            && request.resource.data.authorId == request.auth.uid
+            && request.resource.data.reactions == {}
+            && request.resource.data.get('text', '') is string
+            && request.resource.data.get('text', '').size() <= 4000
+            && (!('attachment' in request.resource.data) || hasPermission(communityId, 'uploadMedia'));
+
+          // Reactions only, and only your own: add or remove your uid under one emoji.
+          allow update: if canViewChannel(communityId, channelId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            && isOwnReaction(resource.data.get('reactions', {}), request.resource.data.get('reactions', {}));
+
+          // Authors delete their own; moderators delete messages from lower ranks.
+          allow delete: if canViewChannel(communityId, channelId) && (
+            resource.data.authorId == request.auth.uid
+            || (hasPermission(communityId, 'moderateMessages')
+                && rankOf(communityId, resource.data.authorId) < myRank(communityId))
           );
-
-        // Members may remove themselves; staff may remove anyone except the owner.
-        allow delete: if isSignedIn() && (
-          request.auth.uid == uid ||
-          (isCommunityStaff(communityId) && uid != community(communityId).ownerUid)
-        );
+        }
       }
 
-      match /posts/{postId} {
-        // Public communities are readable by everyone signed in; private ones by members only.
+      match /events/{eventId} {
         allow read: if isSignedIn()
-          && (community(communityId).privacy != 'private' || isCommunityMember(communityId));
+          && (community(communityId).privacy != 'private' || myRank(communityId) >= 1);
 
-        // Members post as themselves; announcements are for staff.
-        allow create: if isCommunityMember(communityId)
-          && request.resource.data.authorId == request.auth.uid
-          && (request.resource.data.get('announcement', false) == false || isCommunityStaff(communityId));
+        allow create: if hasPermission(communityId, 'createEvents')
+          && request.resource.data.createdBy == request.auth.uid
+          && validEvent(request.resource.data)
+          && request.resource.data.going.size() <= 1;
 
-        // Members may react: only the reactions map may change.
-        allow update: if isCommunityMember(communityId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
-
-        allow delete: if isSignedIn() && (
-          resource.data.authorId == request.auth.uid || isCommunityModerator(communityId)
+        allow update: if isSignedIn() && (
+          (myRank(communityId) >= 1 && isOwnRsvp())
+          || ((resource.data.createdBy == request.auth.uid || myRank(communityId) >= 3)
+              && myRank(communityId) >= 1
+              && validEvent(request.resource.data)
+              && request.resource.data.createdBy == resource.data.createdBy)
         );
+
+        allow delete: if isSignedIn() && myRank(communityId) >= 1
+          && (resource.data.createdBy == request.auth.uid || myRank(communityId) >= 3);
       }
+    }
+
+    // "My communities": a collection-group query over member rows, own rows only.
+    match /{path=**}/members/{memberUid} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
     // ── Deny everything else ──────────────────────────────────────────────────

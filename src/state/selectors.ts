@@ -1,6 +1,5 @@
 import type { AppState } from './store';
-import type { CommunityView, FlameStreak, NexusMoment } from '../models';
-import type { CommunityRole } from '../types';
+import type { FlameStreak, NexusMoment } from '../models';
 import type { StoryGroup } from '../components/StoryViewer';
 import { msUntilUtcMidnight, utcDateKey } from '../lib/util';
 
@@ -104,20 +103,4 @@ export function suggestedUsers(state: AppState, limit = 4) {
 
 export function sortedConversations(state: AppState) {
   return [...state.conversations].sort((a, b) => b.updatedAt - a.updatedAt);
-}
-
-export function roleOf(c: CommunityView, uid: string): CommunityRole | null {
-  return c.members.find(m => m.uid === uid)?.role ?? null;
-}
-
-export const ROLE_RANK: Record<CommunityRole, number> = { owner: 4, admin: 3, moderator: 2, member: 1 };
-
-export function canManage(c: CommunityView, uid: string): boolean {
-  const r = roleOf(c, uid);
-  return r === 'owner' || r === 'admin';
-}
-
-export function canModerate(c: CommunityView, uid: string): boolean {
-  const r = roleOf(c, uid);
-  return r === 'owner' || r === 'admin' || r === 'moderator';
 }

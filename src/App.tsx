@@ -164,7 +164,7 @@ function Shell() {
           {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
           {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
           {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
-          {page === 'Communities'   && <CommunitiesPage communityId={segments[1]} channelId={segments[2]} />}
+          {page === 'Communities'   && <CommunitiesPage segments={segments.slice(1)} />}
           {page === 'Notifications' && <NotificationsPage />}
           {page === 'Profile'       && <ProfilePage section={segments[1]} />}
           {page === 'Settings'      && <ProfilePage section={segments[1]} />}

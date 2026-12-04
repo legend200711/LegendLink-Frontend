@@ -12,6 +12,8 @@ import { PeoplePicker } from './PeoplePicker';
 import { DemoBadge, EmptyState, ProgressBar, Segmented } from './ui';
 import { useToast } from './feedback';
 import { isAbort, useStore } from '../state/store';
+import { visibleStructure } from '../state/communitySelectors';
+import { can, canPost, rankOf } from '../lib/communityAccess';
 import { normalizeMediaFile, validateMedia } from '../lib/media';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, formatBytes } from '../lib/util';
@@ -87,10 +89,16 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
     return Array.from(ids).map(id => state.users[id]).filter(Boolean);
   }, [state.friendIds, state.conversations, state.users, state.me.uid]);
   const groups = state.conversations.filter(c => c.kind === 'group');
-  const myCommunities = state.communities.filter(c => c.members.some(m => m.uid === state.me.uid));
+  const myCommunities = state.communities.filter(c => c.members.some(m => m.uid === state.me.uid) && can(c, state.me.uid, 'uploadMedia'));
   const community = myCommunities.find(c => c.id === communityId);
-  const myRole = community?.members.find(m => m.uid === state.me.uid)?.role;
-  const channels = community?.channelList.filter(ch => ch.kind !== 'announcements' || myRole === 'owner' || myRole === 'admin') ?? [];
+  const myRank = community ? rankOf(community, state.me.uid) : 0;
+  const channels = useMemo(
+    () => (community ? visibleStructure(state, community).channels.filter(ch => canPost(community, state.me.uid, ch)) : []),
+    [community, state],
+  );
+
+  // Live mode: load the chosen community's channels.
+  useEffect(() => (community ? actions.watchSpace(community.id, myRank) : undefined), [actions, community?.id, myRank]);
 
   useEffect(() => {
     if (community && !channels.some(c => c.id === channelId)) {
@@ -151,8 +159,8 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
         await actions.publishMoment({ file, caption, audience, selectedUids }, controls);
         setDoneRoute('/moments/archive');
       } else {
-        await actions.createPost({ communityId, channelId, text: caption, file }, controls);
-        setDoneRoute(`/communities/${communityId}/${channelId}`);
+        await actions.sendChannelMessage(communityId, channelId, { text: caption, file }, controls);
+        setDoneRoute(`/communities/${communityId}/channel/${channelId}`);
       }
       setProgress(100);
       setStep('done');
