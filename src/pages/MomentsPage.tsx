@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Archive, AudioLines, Camera, Clock, Eye, Lock, Plus, Settings, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
 import type { NexusMoment } from '../models';
-import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, TabPanel, Tabs } from '../components/ui';
+import { Avatar, EmptyState, PageHeader, Panel, Pill, TabPanel, Tabs } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
 import { useStore, userOf } from '../state/store';
@@ -10,7 +10,7 @@ import { navigate } from '../lib/router';
 import { countdown, cx, timeAgo, timeAgoLong } from '../lib/util';
 
 export function MomentsPage({ tab: routeTab }: { tab?: string }) {
-  const { state, actions, mode } = useStore();
+  const { state, actions } = useStore();
   const { openShare, openStories } = useOverlays();
   const toast = useToast();
   const confirm = useConfirm();
@@ -33,11 +33,9 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="24-HOUR SHARING"
         title="Nexus Moments"
-        badge={mode === 'demo' ? <DemoBadge hint="Demo mode: Moments are simulated locally." /> : undefined}
-        subtitle="Photos, videos and audio that disappear after 24 hours. You choose who sees each one."
-        actions={<button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Share a Moment</button>}
+        subtitle="Disappear after 24 hours."
+        actions={<button type="button" className="btn btn-primary btn-sm" onClick={share}><Plus size={15} aria-hidden="true" /> New</button>}
       />
       <Tabs idBase="moments" label="Moments views" value={tab} onChange={t => navigate(t === 'feed' ? '/moments' : '/moments/archive', { replace: true })} tabs={[
         { value: 'feed', label: 'Your circle', count: groups.filter(g => hasUnseen(state, g)).length },

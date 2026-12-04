@@ -224,25 +224,100 @@ service cloud.firestore {
     }
 
     // ── Communities ───────────────────────────────────────────────────────────
+    //
+    // communities/{id}                 community profile, channel list, rules, stream links
+    // communities/{id}/members/{uid}   role: owner | admin | moderator | member | pending | invited
+    // communities/{id}/posts/{postId}  channel posts
+
+    function community(communityId) {
+      return get(/databases/$(database)/documents/communities/$(communityId)).data;
+    }
+
+    function myCommunityRole(communityId) {
+      return get(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function hasCommunityRow(communityId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid));
+    }
+
+    function isCommunityMember(communityId) {
+      return hasCommunityRow(communityId)
+        && myCommunityRole(communityId) in ['owner', 'admin', 'moderator', 'member'];
+    }
+
+    function isCommunityStaff(communityId) {
+      return isSignedIn() && (
+        community(communityId).ownerUid == request.auth.uid ||
+        (hasCommunityRow(communityId) && myCommunityRole(communityId) == 'admin')
+      );
+    }
+
+    function isCommunityModerator(communityId) {
+      return isCommunityStaff(communityId) ||
+        (hasCommunityRow(communityId) && myCommunityRole(communityId) == 'moderator');
+    }
 
     match /communities/{communityId} {
       allow read: if isSignedIn();
 
       allow create: if isSignedIn()
-        && request.resource.data.ownerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3;
 
-      allow update: if isSignedIn()
-        && resource.data.ownerUid == request.auth.uid;
+      // Owner and admins may edit; nobody may change the owner.
+      allow update: if isCommunityStaff(communityId)
+        && request.resource.data.ownerUid == resource.data.ownerUid;
 
       allow delete: if isSignedIn()
         && resource.data.ownerUid == request.auth.uid;
 
       match /members/{uid} {
         allow read: if isSignedIn();
-        // Owner may add/remove members; members may remove themselves.
-        allow write: if isSignedIn() && (
-          get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid == request.auth.uid ||
-          request.auth.uid == uid
+
+        // Staff manage members (only the owner can create admins or another owner row).
+        // Anyone may join a public community, ask to join a private one ('pending'),
+        // or accept an invite ('invited' → 'member') for themselves.
+        allow create, update: if isSignedIn()
+          && request.resource.data.uid == uid
+          && (
+            (isCommunityStaff(communityId)
+              && (request.resource.data.role in ['moderator', 'member', 'pending', 'invited']
+                  || community(communityId).ownerUid == request.auth.uid))
+            ||
+            (request.auth.uid == uid && (
+              request.resource.data.role == 'pending'
+              || (request.resource.data.role == 'member'
+                  && (community(communityId).privacy != 'private'
+                      || (resource != null && resource.data.role == 'invited')))
+            ))
+          );
+
+        // Members may remove themselves; staff may remove anyone except the owner.
+        allow delete: if isSignedIn() && (
+          request.auth.uid == uid ||
+          (isCommunityStaff(communityId) && uid != community(communityId).ownerUid)
+        );
+      }
+
+      match /posts/{postId} {
+        // Public communities are readable by everyone signed in; private ones by members only.
+        allow read: if isSignedIn()
+          && (community(communityId).privacy != 'private' || isCommunityMember(communityId));
+
+        // Members post as themselves; announcements are for staff.
+        allow create: if isCommunityMember(communityId)
+          && request.resource.data.authorId == request.auth.uid
+          && (request.resource.data.get('announcement', false) == false || isCommunityStaff(communityId));
+
+        // Members may react: only the reactions map may change.
+        allow update: if isCommunityMember(communityId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
+
+        allow delete: if isSignedIn() && (
+          resource.data.authorId == request.auth.uid || isCommunityModerator(communityId)
         );
       }
     }

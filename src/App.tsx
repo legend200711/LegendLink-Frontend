@@ -5,8 +5,8 @@ import type { AppNotification } from './models';
 import { appMode, loadBackend } from './services/adapter';
 import { StoreProvider, useStore } from './state/store';
 import { ConfirmProvider, ToastProvider, useToast } from './components/feedback';
-import { OverlayProvider, useOverlays } from './components/overlays';
-import { MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
+import { OverlayProvider } from './components/overlays';
+import { BottomNav, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
 import { Spinner } from './components/ui';
 import { isModalOpen } from './components/Modal';
 import { AuthScreen } from './pages/AuthScreen';
@@ -89,7 +89,7 @@ function Boot() {
   if (!user) return <AuthScreen adapter={adapter} mode={appMode} onAuthenticated={setUser} />;
 
   return (
-    <StoreProvider key={user.uid} user={user} adapter={adapter} mode={appMode} onIncoming={onIncoming}>
+    <StoreProvider key={user.uid} user={user} adapter={adapter} mode={appMode} onIncoming={onIncoming} onError={message => toast(message, 'error')}>
       <OverlayProvider>
         <Shell />
       </OverlayProvider>
@@ -103,11 +103,9 @@ function Shell() {
   const segments = useRoute();
   const page = pageFromSegments(segments);
   const { state, mode } = useStore();
-  const { openShare } = useOverlays();
   const online = useOnline();
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(() => {
     try { return sessionStorage.getItem(DEMO_BANNER_KEY) === '1'; } catch { return false; }
   });
@@ -133,7 +131,7 @@ function Shell() {
   }, [state.settings.appearance]);
 
   // Title + focus management on page change (screen readers land on the new page).
-  const label = NAV_ITEMS.find(n => n.page === page)?.label ?? 'LegendLink';
+  const label = page === 'Notifications' ? 'Notifications' : NAV_ITEMS.find(n => n.page === page)?.label ?? 'LegendLink';
   useEffect(() => {
     document.title = `${label} · LegendLink`;
     if (firstRender.current) { firstRender.current = false; return; }
@@ -141,9 +139,6 @@ function Shell() {
     if (!isModalOpen()) mainRef.current?.focus({ preventScroll: true });
   }, [page, label]);
 
-  const create = () => openShare();
-  const openMenu = () => setDrawerOpen(true);
-  const closeMenu = () => setDrawerOpen(false);
   const dismissBanner = () => {
     setBannerHidden(true);
     try { sessionStorage.setItem(DEMO_BANNER_KEY, '1'); } catch { /* ignore */ }
@@ -152,17 +147,16 @@ function Shell() {
   return (
     <div className="app">
       <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>Skip to content</button>
-      <Sidebar page={page} onCreate={create} />
-      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} />
+      <Sidebar page={page} />
       <div className="main-col">
-        <Topbar page={page} onCreate={create} onMenuOpen={openMenu} />
+        <Topbar page={page} />
         {!online && (
           <div className="offline-banner" role="status"><WifiOff size={15} aria-hidden="true" /> You’re offline. You can browse, but sending and uploading are paused until you reconnect.</div>
         )}
         {mode === 'demo' && !bannerHidden && (
           <div className="demo-banner" role="note">
             <Sparkles size={15} aria-hidden="true" />
-            <span><b>Demo mode.</b> No backend is connected — people, messages and uploads are simulated in this browser and reset when you sign out.</span>
+            <span><b>Demo mode</b> · sample people and messages, reset when you sign out.</span>
             <button type="button" className="icon-btn" onClick={dismissBanner} aria-label="Dismiss demo notice"><X size={15} /></button>
           </div>
         )}
@@ -175,7 +169,7 @@ function Shell() {
           {page === 'Profile'       && <ProfilePage section={segments[1]} />}
           {page === 'Settings'      && <ProfilePage section={segments[1]} />}
         </main>
-        <footer className="app-footer"><span>© 2026 LEGENDLINK · BY SHADOW NEXUS</span><span>CONNECT. SHARE. BECOME LEGENDARY.</span></footer>
+        <BottomNav page={page} />
       </div>
     </div>
   );

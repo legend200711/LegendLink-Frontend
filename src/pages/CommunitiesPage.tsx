@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Clock, Crown, Globe, Hash, Lock, Mail, Plus, Users } from 'lucide-react';
 import type { CommunityPrivacy, CommunityView } from '../models';
-import { DemoBadge, EmptyState, PageHeader, Pill, SearchField, Segmented, TabPanel, Tabs } from '../components/ui';
+import { EmptyState, PageHeader, Pill, SearchField, Segmented, Spinner, TabPanel, Tabs } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/feedback';
 import { CommunityDetail } from './CommunityDetail';
@@ -17,24 +17,13 @@ export const COLORS = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan'];
 type Tab = 'discover' | 'joined' | 'invites';
 
 export function CommunitiesPage({ communityId, channelId }: { communityId?: string; channelId?: string }) {
-  const { state, mode } = useStore();
-  if (mode === 'live') {
-    // Communities have no backend yet (no Firestore rules for channels or posts), so live mode
-    // shows an honest "coming soon" state instead of locally simulated communities.
-    return (
-      <div className="page">
-        <PageHeader eyebrow="BECOMING LEGENDS" title="Find your people" subtitle="Communities built around the things that bring us together." />
-        <EmptyState
-          icon={<Crown size={26} />}
-          title="Communities are coming soon"
-          body="Becoming Legends communities will open here once their backend is ready. Until then, share with friends in Messages and Moments."
-          action={<a className="btn btn-ghost" href="#/moments">Go to Moments</a>}
-        />
-      </div>
-    );
-  }
+  const { state } = useStore();
+  const sync = state.sync.communities;
   if (communityId) {
     const community = state.communities.find(c => c.id === communityId);
+    if (!community && sync === 'loading') {
+      return <div className="page"><div className="center-pad"><Spinner size={24} label="Loading community" /></div></div>;
+    }
     if (!community) {
       return (
         <div className="page">
@@ -87,11 +76,8 @@ function Discovery() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="BECOMING LEGENDS"
-        title="Find your people"
-        badge={<DemoBadge hint="Communities have no backend contract yet. Everything here is simulated locally." />}
-        subtitle="Communities built around the things that bring us together."
-        actions={<button type="button" className="btn btn-primary" onClick={() => setCreateOpen(true)}><Plus size={16} aria-hidden="true" /> Create community</button>}
+        title="Communities"
+        actions={<button type="button" className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}><Plus size={15} aria-hidden="true" /> Create</button>}
       />
       <Tabs idBase="communities" label="Community lists" value={tab} onChange={setTab} tabs={[
         { value: 'discover', label: 'Discover' },
@@ -107,7 +93,11 @@ function Discovery() {
             ))}
           </div>
         </div>
-        {list.length ? (
+        {state.sync.communities === 'loading' && !list.length ? (
+          <div className="center-pad"><Spinner size={22} label="Loading communities" /></div>
+        ) : state.sync.communities === 'error' && !state.communities.length ? (
+          <EmptyState icon={<Crown size={24} />} title="Couldn’t load communities" body="Check your connection and try again." action={<button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>Retry</button>} />
+        ) : list.length ? (
           <div className="community-grid">
             {list.map(c => {
               const role = roleOf(c, me);

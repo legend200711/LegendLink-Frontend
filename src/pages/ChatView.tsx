@@ -249,7 +249,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
       )}
 
       <div className="chat-stream" ref={streamRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
-        <div className="chat-privacy"><Shield size={13} aria-hidden="true" /> {conversation.source === 'live' ? 'Messages are visible only to conversation members.' : 'Demo conversation — messages stay in this browser.'}</div>
+        {conversation.source === 'live' && <div className="chat-privacy"><Shield size={13} aria-hidden="true" /> Messages are visible only to conversation members.</div>}
         {messages.length === 0 && (
           <div className="chat-empty">
             {other ? <Avatar user={other} size="xl" /> : <GroupAvatar conversation={conversation} members={members} size="xl" />}

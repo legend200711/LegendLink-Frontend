@@ -9,7 +9,7 @@
  *    media are never written to the offline cache.
  *  - blob:/data: media URLs are never seen by the service worker.
  */
-const BUILD_ID = 'mx8b6q5c';
+const BUILD_ID = 'mx8ca9h6';
 const CACHE = `legendlink-shell-${BUILD_ID}`;
 const STATIC = [
   './',

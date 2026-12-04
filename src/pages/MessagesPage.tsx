@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BellOff, Camera, MessageCircle, MessageSquarePlus, Plus, Search, Shield, Users } from 'lucide-react';
-import { Avatar, CountBadge, DemoBadge, EmptyState, GroupAvatar, Segmented, Spinner } from '../components/ui';
+import { BellOff, MessageCircle, MessageSquarePlus, Plus, Search, Users } from 'lucide-react';
+import { Avatar, CountBadge, EmptyState, GroupAvatar, Segmented, Spinner } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { PeoplePicker } from '../components/PeoplePicker';
 import { useToast } from '../components/feedback';
 import { ChatView, highlight } from './ChatView';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
-import { sortedConversations, storyGroups, hasUnseen, onlineFriends } from '../state/selectors';
+import { sortedConversations, storyGroups, hasUnseen } from '../state/selectors';
 import type { AppUser } from '../models';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, timeAgo } from '../lib/util';
@@ -15,7 +15,7 @@ import { useOverlays } from '../components/overlays';
 type Filter = 'all' | 'unread' | 'groups';
 
 export function MessagesPage({ conversationId }: { conversationId?: string }) {
-  const { state, actions, mode } = useStore();
+  const { state, actions } = useStore();
   const { openShare, openStories } = useOverlays();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -61,7 +61,6 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
   // Stories data for the rail
   const groups = useMemo(() => storyGroups(state), [state]);
   const myMoments = state.moments.filter(m => m.ownerId === me && m.expiresAt > Date.now());
-  const online = onlineFriends(state);
 
   return (
     <div className={cx('messages-page', active && 'has-active')}>
@@ -100,27 +99,19 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
           </div>
         </div>
 
-        {/* Online friends strip */}
-        {online.length > 0 && !q && (
-          <div className="inbox-online-strip">
-            <span className="online-label">Online now</span>
-            <div className="online-mini-rail">
-              {online.slice(0, 8).map(u => (
-                <button key={u.uid} type="button" className="online-mini" onClick={() => navigate(`/friends`)}>
-                  <Avatar user={u} size="sm" showStatus />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Search + filter */}
         <div className="convo-toolbar">
-          <label className="search-field">
-            <span className="sr-only">Search conversations and messages</span>
-            <Search size={15} aria-hidden="true" />
-            <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search…" />
-          </label>
+          <div className="convo-search-row">
+            <label className="search-field">
+              <span className="sr-only">Search conversations and messages</span>
+              <Search size={15} aria-hidden="true" />
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" />
+            </label>
+            {/* Desktop new-chat button (the floating button below is the phone equivalent; only one shows). */}
+            <button type="button" className="icon-btn convo-new" onClick={() => setNewOpen(true)} aria-label="New conversation" title="New conversation">
+              <MessageSquarePlus size={20} aria-hidden="true" />
+            </button>
+          </div>
           <Segmented<Filter> size="sm" label="Filter" value={filter} onChange={setFilter} options={[
             { value: 'all', label: 'All' },
             { value: 'unread', label: unreadTotal ? `Unread (${unreadTotal})` : 'Unread' },
@@ -155,7 +146,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
           {!loading && conversations.length === 0 && (
             <EmptyState compact icon={<MessageCircle size={20} />}
               title={q ? 'No conversations match' : filter === 'unread' ? 'No unread conversations' : filter === 'groups' ? 'No group conversations' : 'No conversations yet'}
-              body={q ? undefined : 'Start one with the + button.'}
+              body={q ? undefined : 'Tap the new-chat button to start one.'}
             />
           )}
 
@@ -174,11 +165,6 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
               })}
             </div>
           )}
-        </div>
-
-        <div className="convo-foot">
-          <Shield size={12} aria-hidden="true" />
-          {mode === 'demo' ? <><span>Demo conversations</span> <DemoBadge /></> : 'Your conversations are private'}
         </div>
 
         {/* FAB — New conversation */}

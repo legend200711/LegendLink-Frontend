@@ -48,6 +48,17 @@ export function loadLiveSocial(): Promise<LiveSocial> {
   return socialPromise;
 }
 
+/** Live Becoming Legends communities on Firestore (see liveCommunities.ts). Live mode only. */
+export type LiveCommunities = typeof import('./liveCommunities');
+
+let communitiesPromise: Promise<LiveCommunities> | null = null;
+
+export function loadLiveCommunities(): Promise<LiveCommunities> {
+  if (appMode !== 'live') return Promise.reject(new Error('Live services are not configured.'));
+  communitiesPromise ??= import('./liveCommunities');
+  return communitiesPromise;
+}
+
 /**
  * Functions that exist in IBM Bob's service modules but are not yet on the
  * `BackendAdapter` contract. Live mode only. Each one is listed under

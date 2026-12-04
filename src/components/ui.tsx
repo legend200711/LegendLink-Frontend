@@ -66,14 +66,17 @@ export function Spinner({ size = 18, label = 'Loading' }: { size?: number; label
 
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
-export function PageHeader({ eyebrow, title, subtitle, actions, badge }: { eyebrow?: string; title: string; subtitle?: string; actions?: ReactNode; badge?: ReactNode }) {
+/**
+ * Page heading. The title bar already shows the page name, so the heading is visually hidden
+ * (kept for screen readers) and only the subtitle and actions show, in one compact row.
+ * `eyebrow` and `badge` are accepted for older callers and ignored.
+ */
+export function PageHeader({ title, subtitle, actions }: { eyebrow?: string; title: string; subtitle?: string; actions?: ReactNode; badge?: ReactNode }) {
+  if (!subtitle && !actions) return <h1 className="sr-only">{title}</h1>;
   return (
     <header className="page-header">
-      <div className="page-header-text">
-        {eyebrow && <div className="eyebrow"><span aria-hidden="true" />{eyebrow}</div>}
-        <h1>{title} {badge}</h1>
-        {subtitle && <p>{subtitle}</p>}
-      </div>
+      <h1 className="sr-only">{title}</h1>
+      {subtitle && <p className="page-header-sub">{subtitle}</p>}
       {actions && <div className="page-header-actions">{actions}</div>}
     </header>
   );

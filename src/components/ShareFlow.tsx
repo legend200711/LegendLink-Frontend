@@ -65,7 +65,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
     setDoneRoute('');
     setAudience(startAudience());
     setSelectedUids(state.settings.moments.defaultSelected);
-    setTargetKind(mode === 'live' && (t?.kind === 'group' || t?.kind === 'community') ? 'direct' : t?.kind ?? 'direct');
+    setTargetKind(mode === 'live' && t?.kind === 'group' ? 'direct' : t?.kind ?? 'direct');
     setDirectId(t?.kind === 'direct' && t.userId ? [t.userId] : []);
     setGroupId(t?.kind === 'group' && t.conversationId ? [t.conversationId] : []);
     setCommunityId(t?.kind === 'community' && t.communityId ? t.communityId : '');
@@ -129,7 +129,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
     return community ? `${community.title} · #${channels.find(c => c.id === channelId)?.name ?? ''}` : 'a community';
   })();
 
-  const isLiveDestination = mode === 'live' && (targetKind === 'direct' || targetKind === 'moment');
+  const isLiveDestination = mode === 'live' && targetKind !== 'group';
 
   async function submit() {
     if (!file || !ready) return;
@@ -266,7 +266,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
                   { value: 'group' as const, label: 'Group', icon: <Users size={14} aria-hidden="true" /> },
                   { value: 'moment' as const, label: 'Moment', icon: <Camera size={14} aria-hidden="true" /> },
                   { value: 'community' as const, label: 'Community', icon: <Globe size={14} aria-hidden="true" /> },
-                ].filter(o => mode !== 'live' || o.value === 'direct' || o.value === 'moment')}
+                ].filter(o => mode !== 'live' || o.value !== 'group')}
               />
             </div>
 

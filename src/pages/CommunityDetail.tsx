@@ -1,11 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft, Check, Clock, Crown, ExternalLink, Globe, Hash, Image as ImageIcon, Link2, Lock, LogOut, Mail, Megaphone, Paperclip,
   Plus, Radio, Settings, Shield, Trash2, UserMinus, UserPlus, Users, X,
 } from 'lucide-react';
 import type { CommunityRole, MediaKind } from '../types';
 import type { ChannelKind, CommunityChannel, CommunityPost, CommunityPrivacy, CommunityView, StreamLink, StreamPlatform } from '../models';
-import { Avatar, DemoBadge, EmptyState, Panel, Pill, ProgressBar, SearchField, Segmented, TabPanel, Tabs } from '../components/ui';
+import { Avatar, EmptyState, Panel, Pill, ProgressBar, SearchField, Segmented, TabPanel, Tabs } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { FilePreview, MediaPickerButton, MediaView } from '../components/Media';
 import { PeoplePicker } from '../components/PeoplePicker';
@@ -64,7 +64,6 @@ export function CommunityDetail({ community, channelId }: { community: Community
   const { state, actions } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
-  const { openShare } = useOverlays();
   const me = state.me.uid;
   const role = roleOf(community, me);
   const isMember = Boolean(role);
@@ -75,6 +74,9 @@ export function CommunityDetail({ community, channelId }: { community: Community
   const [tab, setTab] = useState<DetailTab>('channels');
   const [inviteOpen, setInviteOpen] = useState(false);
   const channel = community.channelList.find(c => c.id === channelId) ?? community.channelList.find(c => c.id === 'general') ?? community.channelList[0];
+
+  // Live mode: stream this community's posts while it's open (private ones only once you're a member).
+  useEffect(() => (locked ? undefined : actions.watchCommunityPosts(community.id)), [actions, community.id, locked]);
 
   const join = () => {
     try {
@@ -115,7 +117,6 @@ export function CommunityDetail({ community, channelId }: { community: Community
             <Pill tone="muted">{community.privacy === 'private' ? <><Lock size={11} aria-hidden="true" /> Private</> : <><Globe size={11} aria-hidden="true" /> Public</>}</Pill>
             <Pill tone="muted">{community.category}</Pill>
             {role && <Pill tone="blue"><Crown size={11} aria-hidden="true" /> {role}</Pill>}
-            <DemoBadge />
           </div>
           <h1>{community.title}</h1>
           <p>{community.description}</p>
@@ -132,8 +133,7 @@ export function CommunityDetail({ community, channelId }: { community: Community
           )}
           {isMember && (
             <>
-              <button type="button" className="btn btn-primary" onClick={() => openShare({ target: { kind: 'community', communityId: community.id, channelId: channel?.kind === 'announcements' && !manager ? undefined : channel?.id } })}><ImageIcon size={15} aria-hidden="true" /> Share media</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setInviteOpen(true)}><UserPlus size={15} aria-hidden="true" /> Invite</button>
+              <button type="button" className="btn btn-primary" onClick={() => setInviteOpen(true)}><UserPlus size={15} aria-hidden="true" /> Invite</button>
               {role !== 'owner' && <button type="button" className="btn btn-ghost danger-text" onClick={leave}><LogOut size={15} aria-hidden="true" /> Leave</button>}
             </>
           )}

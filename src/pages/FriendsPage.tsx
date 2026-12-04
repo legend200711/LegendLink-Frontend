@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Flame, History, Hourglass, ImagePlus, Inbox, MessageCircle, Search, ShieldCheck, TriangleAlert, Trophy, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import type { AppUser, FlameStreak } from '../models';
-import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, ProgressBar, SearchField, Segmented, Spinner, TabPanel, Tabs, statusLabel } from '../components/ui';
+import { Avatar, EmptyState, PageHeader, Panel, Pill, ProgressBar, SearchField, Segmented, Spinner, TabPanel, Tabs, statusLabel } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
@@ -52,12 +52,12 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="YOUR PEOPLE" title="Friends" subtitle={`${state.friendIds.length} friends · ${onlineCount} online now`} actions={<button type="button" className="btn btn-primary" onClick={() => setTab('find')}><UserPlus size={16} aria-hidden="true" /> Find people</button>} />
+      <PageHeader title="Friends" subtitle={`${state.friendIds.length} friends · ${onlineCount} online`} />
       <Tabs idBase="friends" label="Friends sections" value={tab} onChange={setTab} tabs={[
         { value: 'friends', label: 'Friends', count: undefined },
-        { value: 'flames', label: 'Legend Flames', count: undefined },
+        { value: 'flames', label: 'Flames', count: undefined },
         { value: 'requests', label: 'Requests', count: incoming.length },
-        { value: 'find', label: 'Find people' },
+        { value: 'find', label: 'Add' },
       ]} />
       <TabPanel idBase="friends" value={tab}>
         {tab === 'friends' && (
@@ -146,7 +146,7 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
 /* ── Legend Flames tab (embedded from FlamesPage) ────────────────────────── */
 
 function FlamesTab() {
-  const { state, mode } = useStore();
+  const { state } = useStore();
   const { openShare } = useOverlays();
   const [filter, setFilter] = useState<'all' | 'needs' | 'risk' | 'out'>('all');
   const [historyFor, setHistoryFor] = useState<FlameStreak | null>(null);
@@ -175,7 +175,6 @@ function FlamesTab() {
         <div className="stat-tile static"><span className="stat-icon tone-orange" aria-hidden="true"><Flame size={18} /></span><small>Active flames</small><b>{active.length}</b><em>{out.length ? `${out.length} burned out` : 'None lost'}</em></div>
         <div className="stat-tile static"><span className="stat-icon tone-blue" aria-hidden="true"><Trophy size={18} /></span><small>Longest current</small><b>{longest}</b><em>days</em></div>
         <div className="stat-tile static"><span className="stat-icon tone-red" aria-hidden="true"><TriangleAlert size={18} /></span><small>At risk today</small><b>{atRisk.length}</b><em>{needsYou.length} need your media</em></div>
-        {mode === 'demo' && <div className="stat-tile static"><span className="stat-icon tone-muted" aria-hidden="true"><DemoBadge /></span><small>Demo</small><b>Local</b><em>Simulated data</em></div>}
       </div>
 
       <div className={cx('cycle-banner', msLeft < 6 * 3_600_000 && atRisk.length > 0 && 'urgent')} role="status">
