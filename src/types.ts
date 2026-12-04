@@ -1,8 +1,8 @@
-// Frontend navigation destinations. Extended (additively) in the frontend
-// completion phase — original members are unchanged.
+// Frontend navigation destinations.
+// Five primary destinations + Notifications (topbar bell) + Settings (inside Profile).
 export type Page =
-  | 'Home' | 'Messages' | 'Moments' | 'Flames' | 'Communities' | 'Profile'
-  | 'Friends' | 'FilterStudio' | 'Notifications' | 'Settings';
+  | 'Messages' | 'Moments' | 'Friends' | 'Communities' | 'Profile'
+  | 'Notifications' | 'Settings';
 export type MediaKind = 'image' | 'video' | 'audio';
 export type PresenceStatus = 'online' | 'offline';
 export type FriendRequestStatus = 'pending' | 'accepted' | 'rejected';

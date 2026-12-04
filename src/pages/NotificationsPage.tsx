@@ -103,7 +103,7 @@ export function NotificationsPage() {
           { value: 'social', label: 'Social' },
           { value: 'activity', label: 'Activity' },
         ]} />
-        <a className="link-btn" href="#/settings/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
+        <a className="link-btn" href="#/profile/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
       </div>
 
       {groups.length ? groups.map(g => (

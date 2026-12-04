@@ -1,13 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Bell, Camera, CircleUserRound, Crown, Flame, MessageCircle, Plus, Settings, Users, WandSparkles,
-  Sparkles,
+  Bell, Crown, Menu, MessageCircle, Sparkles, Users, CircleUserRound, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { Page } from '../types';
 import type { AppMode, UserStatus } from '../models';
 import { Avatar, CountBadge } from './ui';
-import { Modal } from './Modal';
 import { useStore } from '../state/store';
 import { PAGE_PATHS, navigate } from '../lib/router';
 import { cx, msUntilUtcMidnight, utcDateKey } from '../lib/util';
@@ -19,28 +17,18 @@ export interface NavItem {
   hint: string;
 }
 
+/**
+ * Single source of truth for primary navigation — exactly 5 destinations,
+ * same on every device.  Desktop sidebar and mobile drawer both render this list.
+ * Secondary features (Flames, FilterStudio, Notifications, Settings) are
+ * accessed from within their natural homes, not from primary nav.
+ */
 export const NAV_ITEMS: NavItem[] = [
-  { page: 'Messages', label: 'Chats', icon: MessageCircle, hint: 'Private and group conversations' },
-  { page: 'Moments', label: 'Moments', icon: Sparkles, hint: 'Nexus Moments — 24 hours' },
-  { page: 'Friends', label: 'Friends', icon: Users, hint: 'Your people and requests' },
-  { page: 'Communities', label: 'Legends', icon: Crown, hint: 'Becoming Legends communities' },
-  { page: 'Profile', label: 'Profile', icon: CircleUserRound, hint: 'Your legendary identity' },
-  // Secondary pages (accessible via sidebar / more menu)
-  { page: 'Home', label: 'Dashboard', icon: Sparkles, hint: 'Activity dashboard' },
-  { page: 'Flames', label: 'Flames', icon: Flame, hint: 'Daily streaks with friends' },
-  { page: 'FilterStudio', label: 'Filter Studio', icon: WandSparkles, hint: 'Photo filters' },
-  { page: 'Notifications', label: 'Notifications', icon: Bell, hint: 'Activity and alerts' },
-  { page: 'Settings', label: 'Settings', icon: Settings, hint: 'Privacy, notifications and theme' },
-];
-
-// Primary 5 nav items for bottom nav
-const PRIMARY_NAV: Page[] = ['Messages', 'Moments', 'Friends', 'Communities', 'Profile'];
-
-const SIDEBAR_SECTIONS: { label: string; pages: Page[] }[] = [
-  { label: 'Communicate', pages: ['Messages', 'Friends', 'Moments'] },
-  { label: 'Connect', pages: ['Communities', 'Flames'] },
-  { label: 'Create', pages: ['FilterStudio', 'Notifications'] },
-  { label: 'You', pages: ['Profile', 'Settings'] },
+  { page: 'Messages',    label: 'Chats',          icon: MessageCircle,   hint: 'Private and group conversations' },
+  { page: 'Moments',     label: 'Moments',         icon: Sparkles,        hint: 'Nexus Moments — 24 hours' },
+  { page: 'Friends',     label: 'Friends',         icon: Users,           hint: 'Friends, requests and Legend Flames' },
+  { page: 'Communities', label: 'Communities',     icon: Crown,           hint: 'Becoming Legends communities' },
+  { page: 'Profile',     label: 'Profile',         icon: CircleUserRound, hint: 'Your profile and settings' },
 ];
 
 export function useNavBadges(): Partial<Record<Page, number>> {
@@ -48,16 +36,20 @@ export function useNavBadges(): Partial<Record<Page, number>> {
   const me = state.me.uid;
   const today = utcDateKey();
   const urgent = msUntilUtcMidnight() < 6 * 3_600_000;
+  const flamesAtRisk = urgent
+    ? state.flames.filter(f => f.streakCount > 0 && f.contributions[me] !== today && !f.pendingValidation).length
+    : 0;
+  const pendingRequests = state.requests.filter(r => r.status === 'pending' && r.toUid === me).length;
   return {
-    Messages: state.conversations.reduce((n, c) => n + (c.muted ? 0 : c.unreadCount), 0),
-    Friends: state.requests.filter(r => r.status === 'pending' && r.toUid === me).length,
+    Messages:      state.conversations.reduce((n, c) => n + (c.muted ? 0 : c.unreadCount), 0),
+    // Friends badge shows pending requests + urgent flames combined
+    Friends:       pendingRequests + flamesAtRisk,
     Notifications: state.notifications.filter(n => !n.read).length,
-    Flames: urgent ? state.flames.filter(f => f.streakCount > 0 && f.contributions[me] !== today && !f.pendingValidation).length : 0,
   };
 }
 
-/** Pages whose backend isn't ready yet: in live mode they get a "Soon" tag in the navigation. */
-const COMING_SOON: Page[] = ['Communities'];
+/** Pages whose backend isn't ready yet — show a "Soon" tag in live mode. */
+const COMING_SOON: Page[] = ['Communities' as Page];
 const isComingSoon = (page: Page, mode: AppMode) => mode === 'live' && COMING_SOON.includes(page);
 
 function SoonTag() {
@@ -65,10 +57,9 @@ function SoonTag() {
 }
 
 const BADGE_LABEL: Partial<Record<Page, string>> = {
-  Messages: 'unread messages',
-  Friends: 'friend requests',
+  Messages:      'unread messages',
+  Friends:       'pending items',
   Notifications: 'unread notifications',
-  Flames: 'flames at risk',
 };
 
 export function Brand({ compact }: { compact?: boolean }) {
@@ -80,39 +71,32 @@ export function Brand({ compact }: { compact?: boolean }) {
   );
 }
 
-export function Sidebar({ page, onCreate }: { page: Page; onCreate: () => void }) {
+/* ── Desktop persistent sidebar ───────────────────────────────────────────── */
+
+export function Sidebar({ page, onCreate: _onCreate }: { page: Page; onCreate: () => void }) {
   const { state, actions, mode } = useStore();
   const badges = useNavBadges();
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <Brand />
-      <button type="button" className="btn btn-primary sidebar-create" onClick={onCreate}>
-        <Camera size={17} aria-hidden="true" /><span>New Message</span>
-      </button>
       <nav aria-label="Primary">
-        {SIDEBAR_SECTIONS.map(section => (
-          <div className="nav-section" key={section.label}>
-            <div className="nav-heading">{section.label}</div>
-            {section.pages.map(p => {
-              const item = NAV_ITEMS.find(n => n.page === p)!;
-              const soon = isComingSoon(p, mode);
-              return (
-                <a
-                  key={p}
-                  href={`#${PAGE_PATHS[item.page]}`}
-                  className={cx('nav-item', page === p && 'active')}
-                  aria-current={page === p ? 'page' : undefined}
-                  title={soon ? `${item.hint} — coming soon` : item.hint}
-                >
-                  <item.icon size={19} aria-hidden="true" />
-                  <span className="nav-label">{item.label}</span>
-                  {soon && <SoonTag />}
-                  {badges[p] ? <CountBadge count={badges[p]!} label={`${badges[p]} ${BADGE_LABEL[p] ?? 'new'}`} /> : null}
-                </a>
-              );
-            })}
-          </div>
-        ))}
+        {NAV_ITEMS.map(item => {
+          const soon = isComingSoon(item.page, mode);
+          return (
+            <a
+              key={item.page}
+              href={`#${PAGE_PATHS[item.page]}`}
+              className={cx('nav-item', page === item.page && 'active')}
+              aria-current={page === item.page ? 'page' : undefined}
+              title={soon ? `${item.hint} — coming soon` : item.hint}
+            >
+              <item.icon size={19} aria-hidden="true" />
+              <span className="nav-label">{item.label}</span>
+              {soon && <SoonTag />}
+              {badges[item.page] ? <CountBadge count={badges[item.page]!} label={`${badges[item.page]} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : null}
+            </a>
+          );
+        })}
       </nav>
       <div className="sidebar-foot">
         <div className="status-card">
@@ -139,75 +123,138 @@ export function Sidebar({ page, onCreate }: { page: Page; onCreate: () => void }
   );
 }
 
-export function BottomNav({ page, onCreate }: { page: Page; onCreate: () => void }) {
-  const { mode } = useStore();
+/* ── Mobile slide-out drawer ──────────────────────────────────────────────── */
+
+export function MobileDrawer({ page, open, onClose }: { page: Page; open: boolean; onClose: () => void }) {
+  const { state, actions, mode } = useStore();
   const badges = useNavBadges();
-  const [more, setMore] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
 
-  const primaryItems = PRIMARY_NAV.map(p => NAV_ITEMS.find(n => n.page === p)!);
-  // Insert camera button between Friends and Communities
-  const leftItems = primaryItems.slice(0, 2);  // Messages, Moments
-  const rightItems = primaryItems.slice(2);     // Friends, Communities, Profile
+  // Lock body scroll when drawer is open.
+  useEffect(() => {
+    if (open) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => { document.body.style.overflow = ''; };
+  }, [open]);
 
-  const secondaryPages = NAV_ITEMS.filter(n => !PRIMARY_NAV.includes(n.page));
-  const secondaryBadge = secondaryPages.reduce((n, item) => n + (badges[item.page] ?? 0), 0);
+  // Close on Escape key.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  // Focus the drawer when it opens.
+  useEffect(() => {
+    if (open) drawerRef.current?.focus();
+  }, [open]);
+
+  // Touch / swipe-to-close support (swipe left).
+  const touchStartX = useRef(0);
+  const handleTouchStart = (e: React.TouchEvent) => { touchStartX.current = e.touches[0].clientX; };
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const dx = touchStartX.current - e.changedTouches[0].clientX;
+    if (dx > 60) onClose(); // swiped left 60px → close
+  };
+
+  if (!open) return null;
 
   return (
-    <>
-      <nav className="bottom-nav" aria-label="Primary">
-        {leftItems.map(item => (
-          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} soon={isComingSoon(item.page, mode)} />
-        ))}
-        <div className="bottom-create-wrap">
-          <button type="button" className="bottom-create-btn" onClick={onCreate} aria-label="Share media or create a Moment">
-            <span aria-hidden="true"><Camera size={22} /></span>
+    <div className="drawer-root" role="dialog" aria-modal="true" aria-label="Navigation menu">
+      {/* Backdrop — tap to close */}
+      <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />
+
+      {/* Drawer panel */}
+      <nav
+        ref={drawerRef}
+        className="drawer"
+        tabIndex={-1}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        aria-label="Primary"
+      >
+        <div className="drawer-head">
+          <Brand />
+          <button type="button" className="icon-btn drawer-close" onClick={onClose} aria-label="Close menu">
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
-        {rightItems.map(item => (
-          <BottomButton key={item.page} item={item} active={page === item.page} badge={badges[item.page]} soon={isComingSoon(item.page, mode)} />
-        ))}
-      </nav>
-      {more && (
-        <Modal open={more} onClose={() => setMore(false)} title="More" variant="sheet" size="sm">
-          <div className="more-grid">
-            {secondaryPages.map(n => (
-              <a key={n.page} href={`#${PAGE_PATHS[n.page]}`} className={cx('more-item', page === n.page && 'active')} aria-current={page === n.page ? 'page' : undefined} onClick={() => setMore(false)}>
-                <span className="more-icon"><n.icon size={22} aria-hidden="true" />{badges[n.page] ? <CountBadge count={badges[n.page] ?? 0} label={`${badges[n.page]} ${BADGE_LABEL[n.page] ?? 'new'}`} /> : null}</span>
-                <b>{n.label}</b>
-                <small>{n.hint}</small>
+
+        <div className="drawer-nav">
+          {NAV_ITEMS.map(item => {
+            const soon = isComingSoon(item.page, mode);
+            return (
+              <a
+                key={item.page}
+                href={`#${PAGE_PATHS[item.page]}`}
+                className={cx('drawer-item', page === item.page && 'active')}
+                aria-current={page === item.page ? 'page' : undefined}
+                onClick={onClose}
+              >
+                <span className="drawer-icon">
+                  <item.icon size={21} aria-hidden="true" />
+                  {badges[item.page] ? <CountBadge count={badges[item.page]!} label={`${badges[item.page]} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : null}
+                </span>
+                <span className="drawer-label">{item.label}</span>
+                {soon && <SoonTag />}
               </a>
-            ))}
+            );
+          })}
+        </div>
+
+        <div className="drawer-foot">
+          <div className="status-card">
+            <Avatar user={state.me} size="sm" showStatus />
+            <div className="status-text">
+              <b>{state.me.displayName}</b>
+              <label>
+                <span className="sr-only">Your status</span>
+                <select value={state.me.status} onChange={e => actions.setStatus(e.target.value as UserStatus)}>
+                  <option value="online">Online</option>
+                  <option value="away">Away</option>
+                  <option value="busy">Do not disturb</option>
+                  <option value="offline">Appear offline</option>
+                </select>
+              </label>
+            </div>
           </div>
-        </Modal>
-      )}
-    </>
+          <div className="mode-chip" title={mode === 'demo' ? 'No backend connected.' : 'Connected to the LegendLink backend.'}>
+            <span className={cx('mode-dot', mode)} aria-hidden="true" />
+            {mode === 'demo' ? 'Demo mode' : 'Live backend'} · v2.0
+          </div>
+        </div>
+      </nav>
+    </div>
   );
 }
 
-function BottomButton({ item, active, badge, soon }: { item: NavItem; active: boolean; badge?: number; soon?: boolean }) {
-  return (
-    <a href={`#${PAGE_PATHS[item.page]}`} className={cx('bottom-item', active && 'active')} aria-current={active ? 'page' : undefined}>
-      <span className="bottom-icon">
-        <item.icon size={21} aria-hidden="true" />
-        {badge ? <CountBadge count={badge} label={`${badge} ${BADGE_LABEL[item.page] ?? 'new'}`} /> : soon ? <SoonTag /> : null}
-      </span>
-      <span>{item.label}</span>
-    </a>
-  );
-}
+/* ── Topbar (mobile header with hamburger) ───────────────────────────────── */
 
-export function Topbar({ page, onCreate }: { page: Page; onCreate: () => void }) {
+export function Topbar({ page, onCreate, onMenuOpen }: { page: Page; onCreate: () => void; onMenuOpen: () => void }) {
   const { state } = useStore();
   const badges = useNavBadges();
   const item = NAV_ITEMS.find(n => n.page === page)!;
   const unread = badges.Notifications ?? 0;
-
-  // On Messages page, show LegendLink brand; on others show page name
   const isMessages = page === 'Messages';
 
   return (
     <header className="topbar">
       <div className="topbar-left">
+        {/* Hamburger — only visible on mobile (hidden via CSS on tablet+) */}
+        <button
+          type="button"
+          className="icon-btn topbar-hamburger"
+          onClick={onMenuOpen}
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+        >
+          <Menu size={22} aria-hidden="true" />
+        </button>
+
         {isMessages ? (
           <span className="topbar-brand"><Brand compact /></span>
         ) : (
@@ -233,4 +280,10 @@ export function Topbar({ page, onCreate }: { page: Page; onCreate: () => void })
       </div>
     </header>
   );
+}
+
+/* ── Kept for any existing import that references BottomNav ──────────────── */
+/** @deprecated — replaced by MobileDrawer. No longer rendered. */
+export function BottomNav(_props: { page: Page; onCreate: () => void }) {
+  return null;
 }

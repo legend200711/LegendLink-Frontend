@@ -6,20 +6,16 @@ import { appMode, loadBackend } from './services/adapter';
 import { StoreProvider, useStore } from './state/store';
 import { ConfirmProvider, ToastProvider, useToast } from './components/feedback';
 import { OverlayProvider, useOverlays } from './components/overlays';
-import { BottomNav, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
+import { MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
 import { Spinner } from './components/ui';
 import { isModalOpen } from './components/Modal';
 import { AuthScreen } from './pages/AuthScreen';
-import { HomePage } from './pages/HomePage';
 import { MessagesPage } from './pages/MessagesPage';
 import { FriendsPage } from './pages/FriendsPage';
 import { MomentsPage } from './pages/MomentsPage';
-import { FlamesPage } from './pages/FlamesPage';
 import { CommunitiesPage } from './pages/CommunitiesPage';
-import { FilterStudioPage } from './pages/FilterStudioPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { SettingsPage } from './pages/SettingsPage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
 import { useOnline } from './lib/pwa';
 import { errorMessage } from './lib/util';
@@ -111,6 +107,7 @@ function Shell() {
   const online = useOnline();
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(() => {
     try { return sessionStorage.getItem(DEMO_BANNER_KEY) === '1'; } catch { return false; }
   });
@@ -118,7 +115,11 @@ function Shell() {
   // Default route — messenger-first: land on Chats.
   useEffect(() => {
     if (!segments.length) navigate('/messages', { replace: true });
-  }, [segments.length]);
+    // Legacy routes: redirect Flames → Friends/flames, FilterStudio → messages, Home → messages
+    if (segments[0] === 'flames') navigate('/friends/flames', { replace: true });
+    if (segments[0] === 'studio') navigate('/messages', { replace: true });
+    if (segments[0] === 'home') navigate('/messages', { replace: true });
+  }, [segments.length, segments[0]]);
 
   // Theme preferences.
   useEffect(() => {
@@ -141,6 +142,8 @@ function Shell() {
   }, [page, label]);
 
   const create = () => openShare();
+  const openMenu = () => setDrawerOpen(true);
+  const closeMenu = () => setDrawerOpen(false);
   const dismissBanner = () => {
     setBannerHidden(true);
     try { sessionStorage.setItem(DEMO_BANNER_KEY, '1'); } catch { /* ignore */ }
@@ -150,8 +153,9 @@ function Shell() {
     <div className="app">
       <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>Skip to content</button>
       <Sidebar page={page} onCreate={create} />
+      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} />
       <div className="main-col">
-        <Topbar page={page} onCreate={create} />
+        <Topbar page={page} onCreate={create} onMenuOpen={openMenu} />
         {!online && (
           <div className="offline-banner" role="status"><WifiOff size={15} aria-hidden="true" /> You’re offline. You can browse, but sending and uploading are paused until you reconnect.</div>
         )}
@@ -163,20 +167,16 @@ function Shell() {
           </div>
         )}
         <main id="main" ref={mainRef} tabIndex={-1} className="main" aria-label={label}>
-          {page === 'Home' && <HomePage />}
-          {page === 'Messages' && <MessagesPage conversationId={segments[1]} />}
-          {page === 'Friends' && <FriendsPage tab={segments[1]} />}
-          {page === 'Moments' && <MomentsPage tab={segments[1]} />}
-          {page === 'Flames' && <FlamesPage />}
-          {page === 'Communities' && <CommunitiesPage communityId={segments[1]} channelId={segments[2]} />}
-          {page === 'FilterStudio' && <FilterStudioPage />}
+          {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
+          {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
+          {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
+          {page === 'Communities'   && <CommunitiesPage communityId={segments[1]} channelId={segments[2]} />}
           {page === 'Notifications' && <NotificationsPage />}
-          {page === 'Profile' && <ProfilePage />}
-          {page === 'Settings' && <SettingsPage section={segments[1]} />}
+          {page === 'Profile'       && <ProfilePage section={segments[1]} />}
+          {page === 'Settings'      && <ProfilePage section={segments[1]} />}
         </main>
         <footer className="app-footer"><span>© 2026 LEGENDLINK · BY SHADOW NEXUS</span><span>CONNECT. SHARE. BECOME LEGENDARY.</span></footer>
       </div>
-      <BottomNav page={page} onCreate={create} />
     </div>
   );
 }

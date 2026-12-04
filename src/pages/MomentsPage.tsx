@@ -90,7 +90,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
           </div>
         ) : (
           <div className="stack">
-            <Panel title="Active now" subtitle={mine.active.length ? `${mine.active.length} live · expire 24 hours after posting` : undefined} action={<a className="link-btn" href="#/settings/moments"><Settings size={14} aria-hidden="true" /> Audience defaults</a>}>
+            <Panel title="Active now" subtitle={mine.active.length ? `${mine.active.length} live · expire 24 hours after posting` : undefined} action={<a className="link-btn" href="#/profile/moments"><Settings size={14} aria-hidden="true" /> Audience defaults</a>}>
               {mine.active.length ? (
                 <div className="moment-grid">
                   {mine.active.map((m, i) => <OwnMomentCard key={m.id} m={m} onOpen={() => openMine(mine.active, i)} onDelete={() => remove(m)} />)}

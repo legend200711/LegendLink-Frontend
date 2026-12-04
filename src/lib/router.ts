@@ -33,20 +33,17 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 }
 
 export const PAGE_PATHS: Record<Page, string> = {
-  Home: '/home',
-  Messages: '/messages',
-  Friends: '/friends',
-  Moments: '/moments',
-  Flames: '/flames',
-  Communities: '/communities',
-  FilterStudio: '/studio',
+  Messages:      '/messages',
+  Moments:       '/moments',
+  Friends:       '/friends',
+  Communities:   '/communities',
+  Profile:       '/profile',
   Notifications: '/notifications',
-  Profile: '/profile',
-  Settings: '/settings',
+  Settings:      '/settings',
 };
 
 export function pageFromSegments(segments: string[]): Page {
-  const first = segments[0] ?? 'home';
+  const first = segments[0] ?? 'messages';
   const match = (Object.entries(PAGE_PATHS) as [Page, string][]).find(([, p]) => p === `/${first}`);
-  return match ? match[0] : 'Home';
+  return match ? match[0] : 'Messages';
 }
