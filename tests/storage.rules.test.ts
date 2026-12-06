@@ -1,5 +1,5 @@
 /**
- * LegendLink — Storage Security Rules Test Suite
+ * Legends Hangout — Storage Security Rules Test Suite
  *
  * Uses @firebase/rules-unit-testing v3 against the local Storage emulator.
  *

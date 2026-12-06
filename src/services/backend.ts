@@ -1,5 +1,5 @@
 /**
- * LegendLink backend adapter — Firebase implementation.
+ * Legends Hangout backend adapter — Firebase implementation.
  *
  * This module is the single integration boundary between the React frontend
  * and all Firebase services. UI components must not import Firebase SDK

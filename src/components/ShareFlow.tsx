@@ -337,7 +337,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
 
             <p className="share-note">
               {isLiveDestination
-                ? 'Uploads securely to LegendLink storage.'
+                ? 'Uploads securely to Legends Hangout storage.'
                 : mode === 'live'
                   ? <><DemoBadge label="Local preview" hint="This destination has no backend contract yet." /> Stays on this device until the backend is connected.</>
                   : <><DemoBadge /> Upload is simulated in this browser.</>}

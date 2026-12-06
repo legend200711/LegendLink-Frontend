@@ -205,7 +205,7 @@ function ProfileOverview() {
         </Panel>
 
         {/* Settings section — inline in Profile */}
-        <Panel title={<><Settings size={16} aria-hidden="true" /> Settings</>} subtitle="Customize your LegendLink experience" className="span-2">
+        <Panel title={<><Settings size={16} aria-hidden="true" /> Settings</>} subtitle="Customize your Legends Hangout experience" className="span-2">
           <nav className="settings-nav" aria-label="Settings sections">
             {SETTINGS_SECTIONS.map(s => (
               <a key={s.id} href={`#/profile/${s.id}`} className="settings-link" aria-label={`${s.label} — ${s.hint}`}>
@@ -268,7 +268,7 @@ function ProfileSection() {
   };
 
   return (
-    <Panel title="Edit profile" subtitle={mode === 'live' ? 'Name, bio and photo save to your LegendLink account.' : 'Demo profile — saved in this browser.'}>
+    <Panel title="Edit profile" subtitle={mode === 'live' ? 'Name, bio and photo save to your Legends Hangout account.' : 'Demo profile — saved in this browser.'}>
       <form className="stack" onSubmit={save}>
         <div className="avatar-editor">
           <Avatar user={me} size="xl" />
@@ -369,7 +369,7 @@ function NotificationsSection() {
   const update = useSettingsUpdate();
   const n = state.settings.notifications;
   return (
-    <Panel title="Notifications" subtitle="Choose what LegendLink tells you about.">
+    <Panel title="Notifications" subtitle="Choose what Legends Hangout tells you about.">
       <div className="toggle-group">
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
@@ -448,7 +448,7 @@ function AccountSection() {
   };
 
   const signOut = async () => {
-    const ok = await confirm({ title: 'Sign out of LegendLink?', body: mode === 'demo' ? 'Your demo session ends. Demo messages and uploads reset next time.' : "You'll need your email and password to sign back in.", confirmLabel: 'Sign out', tone: 'danger' });
+    const ok = await confirm({ title: 'Sign out of Legends Hangout?', body: mode === 'demo' ? 'Your demo session ends. Demo messages and uploads reset next time.' : "You'll need your email and password to sign back in.", confirmLabel: 'Sign out', tone: 'danger' });
     if (!ok) return;
     try { await actions.signOut(); } catch (err) { toast(errorMessage(err, 'Sign out failed.'), 'error'); }
   };
@@ -486,14 +486,14 @@ function InstallSection() {
   const platform = platformHint();
   const install = async () => {
     const outcome = await promptInstall();
-    if (outcome === 'accepted') toast('LegendLink is being installed.');
+    if (outcome === 'accepted') toast('Legends Hangout is being installed.');
     else if (outcome === 'dismissed') toast('Install cancelled.', 'info');
   };
   return (
     <div className="stack">
-      <Panel title="Install LegendLink" subtitle="Add LegendLink to your home screen for a full-screen app-like experience.">
+      <Panel title="Install Legends Hangout" subtitle="Add Legends Hangout to your home screen for a full-screen app-like experience.">
         {installed ? (
-          <p className="good-text"><CircleCheck size={16} aria-hidden="true" /> LegendLink is installed on this device.</p>
+          <p className="good-text"><CircleCheck size={16} aria-hidden="true" /> Legends Hangout is installed on this device.</p>
         ) : canInstall ? (
           <button type="button" className="btn btn-primary" onClick={install}><Download size={16} aria-hidden="true" /> Install app</button>
         ) : (
@@ -510,14 +510,14 @@ function InstallSection() {
           </div>
           <div className={cx('install-card', platform === 'desktop' && 'highlight')}>
             <Monitor size={18} aria-hidden="true" /><b>Desktop (Chrome / Edge)</b>
-            <ol><li>Click the install icon in the address bar.</li><li>Or open browser menu → <b>Install LegendLink</b>.</li></ol>
+            <ol><li>Click the install icon in the address bar.</li><li>Or open browser menu → <b>Install Legends Hangout</b>.</li></ol>
           </div>
         </div>
       </Panel>
-      <Panel title="Offline" subtitle="How LegendLink behaves without a connection">
+      <Panel title="Offline" subtitle="How Legends Hangout behaves without a connection">
         <p className="settings-status">{online ? <><Wifi size={16} aria-hidden="true" /> You're online.</> : <><WifiOff size={16} aria-hidden="true" /> You're offline.</>}</p>
         <ul className="rules">
-          <li>The app shell is cached so LegendLink opens without a connection.</li>
+          <li>The app shell is cached so Legends Hangout opens without a connection.</li>
           <li>Private messages, uploaded media and account data are <b>never</b> stored in the offline cache.</li>
           <li>Sending messages and uploading media need a connection.</li>
         </ul>
@@ -544,7 +544,7 @@ function AboutSection() {
     { feature: 'Privacy and notification preferences (server-side)', live: false },
   ];
   return (
-    <Panel title="About LegendLink" subtitle="by Shadow Nexus · Connect. Share. Become Legendary.">
+    <Panel title="About Legends Hangout" subtitle="Where Legends Connect.">
       <dl className="kv">
         <div><dt>Version</dt><dd>2.0.0 (frontend)</dd></div>
         <div><dt>Mode</dt><dd>{mode === 'live' ? 'Live — connected to Firebase' : 'Demo — simulated locally'}</dd></div>

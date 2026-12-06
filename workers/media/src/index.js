@@ -1,12 +1,12 @@
 /**
- * LegendLink media Worker — Cloudflare R2 storage for photos, video and audio.
+ * Legends Hangout media Worker — Cloudflare R2 storage for photos, video and audio.
  *
  *   POST /upload?folder=media|moments|avatars&name=<file name>
  *        Authorization: Bearer <Firebase ID token>   Content-Type: <file MIME type>   body: file bytes
  *        → 201 { url, key, kind }
  *   GET  /m/<key>   → the file (Range requests supported, for video seeking)
  *
- * Mirrors IBM Bob's storage.rules: only signed-in LegendLink users can upload, only into their own
+ * Mirrors IBM Bob's storage.rules: only signed-in Legends Hangout users can upload, only into their own
  * folder, only the allowed media types and sizes. Keys contain a random UUID, so a file URL works
  * like a Firebase Storage download URL: anyone holding the link can view the file.
  */
@@ -53,7 +53,7 @@ export default {
         if (request.method !== 'GET' && request.method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');
         return await serve(request, url, env);
       }
-      if (url.pathname === '/') return new Response('LegendLink media service', { headers: { 'Content-Type': 'text/plain' } });
+      if (url.pathname === '/') return new Response('Legends Hangout media service', { headers: { 'Content-Type': 'text/plain' } });
       throw new HttpError(404, 'Not found.');
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 500;

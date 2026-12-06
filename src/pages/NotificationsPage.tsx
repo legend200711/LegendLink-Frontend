@@ -14,7 +14,7 @@ const KIND_META: Record<NotificationKind, { icon: typeof Bell; tone: string; lab
   community_invite: { icon: Crown, tone: 'purple', label: 'Community' },
   moment: { icon: Camera, tone: 'cyan', label: 'Moment' },
   flame_warning: { icon: Flame, tone: 'orange', label: 'Flame warning' },
-  system: { icon: BellRing, tone: 'blue', label: 'LegendLink' },
+  system: { icon: BellRing, tone: 'blue', label: 'Legends Hangout' },
 };
 
 export function NotificationIcon({ kind }: { kind: NotificationKind }) {

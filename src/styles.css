@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LegendLink — Messenger-First Design System v2.0
+   Legends Hangout — Messenger-First Design System v2.0
    Midnight black · Electric blue · Neon green.
    Mobile-first. Themes: midnight · abyss · nebula.
    Accents: electric (blue) · neon (green). No flashing, restrained motion.
@@ -311,12 +311,13 @@ input[type='range']:disabled { opacity: 0.4; }
 /* ── Brand mark ──────────────────────────────────────────────────────────── */
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark { position: relative; display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(145deg, #0b2e52, #071624); border: 1px solid rgba(63, 169, 255, 0.5); box-shadow: 0 0 20px rgba(28, 120, 230, 0.16); }
-.brand-mark span { font: 700 1.4rem var(--font-display); color: #6cc0ff; line-height: 1; }
+.brand-mark span { font: 700 1.02rem var(--font-display); color: #6cc0ff; line-height: 1; letter-spacing: -0.02em; }
 .brand-mark i { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
 .brand-mark-lg { width: 60px; height: 60px; border-radius: 18px; }
-.brand-mark-lg span { font-size: 2.2rem; }
+.brand-mark-lg span { font-size: 1.6rem; }
 .brand-text strong { display: block; font: 700 1rem var(--font-display); letter-spacing: 0.12em; }
 .brand-text strong span { color: #4fb2ff; }
+.brand-text small, .auth-brand small { white-space: nowrap; }
 .brand-text small { display: block; font-size: 0.54rem; letter-spacing: 0.2em; color: var(--muted); margin-top: 2px; }
 
 /* ── Topbar ──────────────────────────────────────────────────────────────── */

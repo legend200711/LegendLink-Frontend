@@ -134,7 +134,7 @@ export function FilterStudioPage() {
     try {
       const { blob, width, height } = await exportFiltered(img, filter, intensity / 100);
       const base = source.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40) || 'photo';
-      const file = new File([blob], `${base}-legendlink-${filter}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+      const file = new File([blob], `${base}-legends-hangout-${filter}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
       const result = { file, url: URL.createObjectURL(blob), width, height };
       setExported(result);
       toast(`Exported ${width}×${height} · ${formatBytes(blob.size)}.`);
@@ -171,7 +171,7 @@ export function FilterStudioPage() {
     if (!result) return;
     try {
       if (!navigator.canShare?.({ files: [result.file] })) { toast('Your device can’t share files from the browser. Use Save instead.', 'info'); return; }
-      await navigator.share({ files: [result.file], title: 'LegendLink edit' });
+      await navigator.share({ files: [result.file], title: 'Legends Hangout edit' });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       toast('Sharing was not completed.', 'error');

@@ -1,5 +1,5 @@
 /**
- * LegendLink — Firestore Security Rules Test Suite
+ * Legends Hangout — Firestore Security Rules Test Suite
  *
  * Uses @firebase/rules-unit-testing v3 against the local Firestore emulator.
  *

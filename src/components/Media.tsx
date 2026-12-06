@@ -7,7 +7,7 @@ import { cx, formatBytes } from '../lib/util';
 
 /**
  * The universal media picker. Selects EXISTING files from the device
- * (photos, videos, audio) — users never have to create media in LegendLink.
+ * (photos, videos, audio) — users never have to create media in Legends Hangout.
  */
 export function MediaPickerButton({
   onPick,

@@ -131,7 +131,7 @@ export function FlamesPage() {
           <li><b>Media only.</b> Text messages and reactions don’t count. Moments don’t count — flames are between two people.</li>
           <li><b>Fair by design.</b> Duplicate uploads and one-sided activity never inflate a streak.</li>
         </ol>
-        <div className="notice"><ShieldCheck size={18} aria-hidden="true" /><span><b>Server-validated.</b> Your contribution shows “awaiting validation” until the LegendLink backend confirms it. The app never increases a streak on its own.</span></div>
+        <div className="notice"><ShieldCheck size={18} aria-hidden="true" /><span><b>Server-validated.</b> Your contribution shows “awaiting validation” until the Legends Hangout backend confirms it. The app never increases a streak on its own.</span></div>
       </Panel>
 
       {historyFor && <FlameHistory flame={historyFor} onClose={() => setHistoryFor(null)} />}

@@ -69,8 +69,8 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
     <div className="auth-screen">
       <section className="auth-hero" aria-hidden="true">
         <div className="auth-hero-inner">
-          <span className="brand-mark brand-mark-lg"><span>L</span><i /></span>
-          <h2>Connect beyond<br /><span>the ordinary.</span></h2>
+          <span className="brand-mark brand-mark-lg"><span>LH</span><i /></span>
+          <h2>Where Legends<br /><span>Connect.</span></h2>
           <p>Your people. Your moments. Your community. All in one place.</p>
           <ul>
             <li><MessageCircle size={16} /> Private and group messaging</li>
@@ -78,15 +78,15 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
             <li><Flame size={16} /> Legend Flames with your closest friends</li>
             <li><Crown size={16} /> Becoming Legends communities{mode === 'live' && ' (coming soon)'}</li>
           </ul>
-          <small>CONNECT. SHARE. BECOME LEGENDARY.</small>
+          <small>WHERE LEGENDS CONNECT.</small>
         </div>
       </section>
 
       <main className="auth-main">
         <div className="auth-card">
           <div className="auth-brand">
-            <span className="brand-mark" aria-hidden="true"><span>L</span><i /></span>
-            <div><strong>LEGEND<span>LINK</span></strong><small>BY SHADOW NEXUS</small></div>
+            <span className="brand-mark" aria-hidden="true"><span>LH</span><i /></span>
+            <div><strong>LEGENDS <span>HANGOUT</span></strong><small>WHERE LEGENDS CONNECT.</small></div>
           </div>
 
           {mode === 'demo' && (
@@ -121,7 +121,7 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
 
           {view === 'register' && (
             <>
-              <h1 className="auth-title">Join LegendLink.</h1>
+              <h1 className="auth-title">Join Legends Hangout.</h1>
               <p className="auth-sub">Create your legendary identity.</p>
               <form onSubmit={register} className="auth-form">
                 <label className="field"><span>Display name</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your name" required autoComplete="name" /></label>
@@ -162,7 +162,7 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
             </>
           )}
         </div>
-        <p className="auth-foot">© 2026 LegendLink · by Shadow Nexus</p>
+        <p className="auth-foot">© 2026 Legends Hangout · Where Legends Connect.</p>
       </main>
     </div>
   );

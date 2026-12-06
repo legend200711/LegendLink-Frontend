@@ -1,4 +1,4 @@
-# Builds LegendLink and publishes dist/ to GitHub Pages.
+# Builds Legends Hangout and publishes dist/ to GitHub Pages.
 #
 # One-time setup: repo Settings → Pages → Build and deployment → Source: "GitHub Actions".
 # (With "Deploy from a branch", Pages serves the unbuilt index.html, which shows a black screen.)

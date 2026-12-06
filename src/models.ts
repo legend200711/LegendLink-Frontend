@@ -1,5 +1,5 @@
 /**
- * LegendLink frontend view models.
+ * Legends Hangout frontend view models.
  *
  * These types EXTEND the backend contract types in `src/types.ts` (which are
  * owned jointly with IBM Bob's backend and must stay stable). Every extension

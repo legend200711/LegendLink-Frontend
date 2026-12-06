@@ -1,5 +1,5 @@
 /**
- * LegendLink DEMO adapter — a local, in-browser implementation of the
+ * Legends Hangout DEMO adapter — a local, in-browser implementation of the
  * `BackendAdapter` contract in `src/types.ts`.
  *
  * Used automatically when no Firebase configuration is present (or when

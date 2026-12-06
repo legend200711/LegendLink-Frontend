@@ -1,4 +1,4 @@
-# LegendLink Frontend Status
+# Legends Hangout Frontend Status
 
 _Last updated: 2026-12-03 — see `FRONTEND_COMPLETION_REPORT.md` for full detail._
 

@@ -1,5 +1,5 @@
 /**
- * LegendLink Conversations Service
+ * Legends Hangout Conversations Service
  * Manages direct-message conversation documents in Firestore.
  *
  * Data layout:

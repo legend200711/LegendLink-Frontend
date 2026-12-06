@@ -1,5 +1,5 @@
 /**
- * LegendLink Messages Service
+ * Legends Hangout Messages Service
  * Handles all message operations in Firestore.
  *
  * Data layout:

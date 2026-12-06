@@ -1,5 +1,5 @@
 /*
- * LegendLink service worker — offline APP SHELL only.
+ * Legends Hangout service worker — offline APP SHELL only.
  *
  * Privacy rules:
  *  - Only same-origin GET requests for the app shell (index.html, hashed
@@ -9,7 +9,7 @@
  *    media are never written to the offline cache.
  *  - blob:/data: media URLs are never seen by the service worker.
  */
-const BUILD_ID = 'mx8b6q5c';
+const BUILD_ID = 'mxb4xlw7';
 const CACHE = `legendlink-shell-${BUILD_ID}`;
 const STATIC = [
   './',

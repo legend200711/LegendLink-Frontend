@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Bell, Crown, Menu, MessageCircle, Sparkles, Users, CircleUserRound, X,
+  Bell, Crown, Menu, MessageCircle, Plus, Sparkles, Users, CircleUserRound, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { Page } from '../types';
@@ -64,9 +64,9 @@ const BADGE_LABEL: Partial<Record<Page, string>> = {
 
 export function Brand({ compact }: { compact?: boolean }) {
   return (
-    <a href="#/messages" className={cx('brand', compact && 'compact')} aria-label="LegendLink home">
-      <span className="brand-mark" aria-hidden="true"><span>L</span><i /></span>
-      {!compact && <span className="brand-text"><strong>LEGEND<span>LINK</span></strong><small>BY SHADOW NEXUS</small></span>}
+    <a href="#/messages" className={cx('brand', compact && 'compact')} aria-label="Legends Hangout home">
+      <span className="brand-mark" aria-hidden="true"><span>LH</span><i /></span>
+      {!compact && <span className="brand-text"><strong>LEGENDS <span>HANGOUT</span></strong><small>WHERE LEGENDS CONNECT.</small></span>}
     </a>
   );
 }
@@ -114,7 +114,7 @@ export function Sidebar({ page, onCreate: _onCreate }: { page: Page; onCreate: (
             </label>
           </div>
         </div>
-        <div className="mode-chip" title={mode === 'demo' ? 'No backend connected. All data is simulated locally.' : 'Connected to the LegendLink backend.'}>
+        <div className="mode-chip" title={mode === 'demo' ? 'No backend connected. All data is simulated locally.' : 'Connected to the Legends Hangout backend.'}>
           <span className={cx('mode-dot', mode)} aria-hidden="true" />
           {mode === 'demo' ? 'Demo mode' : 'Live backend'} · v2.0
         </div>
@@ -222,7 +222,7 @@ export function MobileDrawer({ page, open, onClose }: { page: Page; open: boolea
               </label>
             </div>
           </div>
-          <div className="mode-chip" title={mode === 'demo' ? 'No backend connected.' : 'Connected to the LegendLink backend.'}>
+          <div className="mode-chip" title={mode === 'demo' ? 'No backend connected.' : 'Connected to the Legends Hangout backend.'}>
             <span className={cx('mode-dot', mode)} aria-hidden="true" />
             {mode === 'demo' ? 'Demo mode' : 'Live backend'} · v2.0
           </div>
@@ -237,7 +237,7 @@ export function MobileDrawer({ page, open, onClose }: { page: Page; open: boolea
 export function Topbar({ page, onCreate, onMenuOpen }: { page: Page; onCreate: () => void; onMenuOpen: () => void }) {
   const { state } = useStore();
   const badges = useNavBadges();
-  const item = NAV_ITEMS.find(n => n.page === page)!;
+  const item = NAV_ITEMS.find(n => n.page === page);
   const unread = badges.Notifications ?? 0;
   const isMessages = page === 'Messages';
 
@@ -260,7 +260,7 @@ export function Topbar({ page, onCreate, onMenuOpen }: { page: Page; onCreate: (
         ) : (
           <>
             <span className="topbar-brand"><Brand compact /></span>
-            <div className="crumb"><span>LEGENDLINK</span><b aria-hidden="true">/</b>{item.label.toUpperCase()}</div>
+            <div className="crumb"><span>LEGENDS HANGOUT</span><b aria-hidden="true">/</b>{(item?.label ?? page).toUpperCase()}</div>
           </>
         )}
       </div>

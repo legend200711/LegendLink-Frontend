@@ -1,9 +1,11 @@
-# LegendLink Frontend
+# Legends Hangout Frontend
 
-**LegendLink — by Shadow Nexus**
-*Connect. Share. Become Legendary.*
+**LEGENDS HANGOUT**
+*Where Legends Connect.*
 
-The independently built LegendLink web app: a mobile-first, installable Progressive Web App (React 18, TypeScript, Vite). It is separate from Shadow Nexus Social.
+The independently built Legends Hangout web app: a mobile-first, installable Progressive Web App (React 18, TypeScript, Vite). It is separate from Shadow Nexus Social and does not use that project's Firebase resources.
+
+> **Brand:** Legends Hangout (formerly LegendLink). Internal identifiers such as the package name, `legendlink.*` localStorage keys, the service-worker cache prefix, the Cloudflare Worker/Pages project names and the repository name were intentionally left unchanged so existing installs, sessions and deployments keep working.
 
 ## Run locally
 
@@ -37,8 +39,8 @@ The Worker checks the uploader's Firebase ID token and enforces the `storage.rul
 
 The app picks its mode automatically when it starts:
 
-- **Demo mode.** Used when there is no `.env.local` with Firebase keys. LegendLink runs entirely in the browser using a local demo adapter (`src/services/demoBackend.ts`) and sample data. Sign in with any email and a password of 6 or more characters, or tap **Enter the demo**. A banner and "Demo data" badges make clear that nothing is connected.
-- **Live mode.** Used when `.env.local` contains the LegendLink Firebase keys (see `.env.example`). The app loads IBM Bob's Firebase adapter (`src/services/backend.ts`) on demand. Live mode never shows sample people or content:
+- **Demo mode.** Used when there is no `.env.local` with Firebase keys. Legends Hangout runs entirely in the browser using a local demo adapter (`src/services/demoBackend.ts`) and sample data. Sign in with any email and a password of 6 or more characters, or tap **Enter the demo**. A banner and "Demo data" badges make clear that nothing is connected.
+- **Live mode.** Used when `.env.local` contains the Legends Hangout Firebase keys (see `.env.example`). The app loads IBM Bob's Firebase adapter (`src/services/backend.ts`) on demand. Live mode never shows sample people or content:
   - **Nexus Moments** and **Legend Flames** run on Firestore through `src/services/liveSocial.ts`, within Bob's existing rules and indexes. Moments can be shared with friends or kept private. The "custom audience" option is hidden because the rules can't restrict it. Only the owner can update a Moment, so reactions are sent to the owner as direct-message replies. Flame streaks are computed by the clients; `streakCount` counts completed days and `currentStreak` is the streak shown.
   - **Communities** show "coming soon". They need Firestore rules for channels and posts first.
   - **Notifications** list real events from this session, such as new messages, but aren't stored on a server.

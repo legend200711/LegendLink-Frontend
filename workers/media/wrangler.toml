@@ -1,4 +1,4 @@
-# LegendLink media Worker (Cloudflare R2). Separate from the Pages config in the repo root.
+# Legends Hangout media Worker (Cloudflare R2). Separate from the Pages config in the repo root.
 # Deploy from this folder:  npx wrangler@4.164.0 deploy
 name = "legendlink-media"
 main = "src/index.js"

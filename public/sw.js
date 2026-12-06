@@ -1,5 +1,5 @@
 /*
- * LegendLink service worker — offline APP SHELL only.
+ * Legends Hangout service worker — offline APP SHELL only.
  *
  * Privacy rules:
  *  - Only same-origin GET requests for the app shell (index.html, hashed

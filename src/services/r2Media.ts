@@ -1,7 +1,7 @@
 /**
  * Cloudflare R2 media uploads (frontend-owned).
  *
- * Used in live mode when `VITE_MEDIA_API_URL` points at the LegendLink media Worker
+ * Used in live mode when `VITE_MEDIA_API_URL` points at the Legends Hangout media Worker
  * (`workers/media`). The Worker verifies the caller's Firebase ID token, applies the same
  * type/size rules as storage.rules and stores the file in R2. IBM Bob's Firebase Storage
  * service (`storageService.ts`) is left unchanged and is used when no media URL is set.

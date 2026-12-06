@@ -405,7 +405,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
     { id: 'n6', kind: 'moment', title: 'Alex Morgan viewed your Moment', body: '“Blue flame energy” · 4 views', createdAt: now - 4 * HOUR, read: true, actorId: 'alex', route: '/moments/archive' },
     { id: 'n7', kind: 'friend_request', title: 'Dante Cruz sent you a friend request', body: 'Beat maker from the east side.', createdAt: now - 1 * DAY, read: true, actorId: 'dante', route: '/friends/requests', refId: 'req_dante' },
     { id: 'n8', kind: 'reaction', title: 'Maya Rivers reacted 🔥 to your message', body: '“I did! That chorus is unreal.”', createdAt: now - 20 * MINUTE, read: true, actorId: 'maya', route: `/messages/${dmId(ME, 'maya')}` },
-    { id: 'n9', kind: 'system', title: 'Welcome to LegendLink', body: 'Connect. Share. Become Legendary. Start by sharing your first Nexus Moment.', createdAt: now - 3 * DAY, read: true, route: '/moments' },
+    { id: 'n9', kind: 'system', title: 'Welcome to Legends Hangout', body: 'Where Legends Connect. Start by sharing your first Nexus Moment.', createdAt: now - 3 * DAY, read: true, route: '/moments' },
   ];
   if (!include.social) {
     // In live mode, social notifications would come from the backend; keep only feature previews.

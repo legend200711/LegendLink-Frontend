@@ -1,5 +1,5 @@
 /**
- * LegendLink Friends Service
+ * Legends Hangout Friends Service
  * Manages friend requests and friend lists in Firestore.
  *
  * Data layout:

@@ -1,5 +1,5 @@
 /**
- * LegendLink Firebase initialization.
+ * Legends Hangout Firebase initialization.
  * Exports singleton instances of Auth, Firestore, and Storage.
  * All service modules import from here — never call initializeApp elsewhere.
  */

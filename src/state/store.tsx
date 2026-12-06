@@ -1,5 +1,5 @@
 /**
- * LegendLink application store.
+ * Legends Hangout application store.
  *
  * - Operations covered by the `BackendAdapter` contract (auth, profile,
  *   friends, DM conversations, messages, reactions, read receipts, typing,
@@ -100,7 +100,7 @@ export function toAppUser(p: UserProfile, source: AppUser['source'], existing?: 
 }
 
 export function unknownUser(id: string): AppUser {
-  return { uid: id, username: 'unknown', displayName: 'LegendLink member', color: colorFor(id), status: 'offline', source: 'live' };
+  return { uid: id, username: 'unknown', displayName: 'Legends Hangout member', color: colorFor(id), status: 'offline', source: 'live' };
 }
 
 function loadSettings(): UserSettings {

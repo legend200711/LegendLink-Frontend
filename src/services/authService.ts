@@ -1,5 +1,5 @@
 /**
- * LegendLink Auth Service
+ * Legends Hangout Auth Service
  * Wraps Firebase Authentication.
  * Registration also provisions a Firestore user profile and reserves the username.
  */

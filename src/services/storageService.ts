@@ -1,5 +1,5 @@
 /**
- * LegendLink Storage Service
+ * Legends Hangout Storage Service
  * Handles media uploads to Firebase Storage.
  *
  * Storage paths:

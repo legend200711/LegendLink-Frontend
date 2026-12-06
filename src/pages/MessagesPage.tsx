@@ -195,7 +195,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
           <EmptyState icon={<MessageCircle size={26} />} title="Conversation not found" body="It may have been removed." action={<a className="btn btn-ghost" href="#/messages">Back to messages</a>} />
         ) : (
           <div className="chat-placeholder">
-            <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>L</span><i /></span>
+            <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>LH</span><i /></span>
             <h2>Every conversation has a story.</h2>
             <p className="muted">Select a conversation or start a new one.</p>
             <button type="button" className="btn btn-primary" onClick={() => setNewOpen(true)}>
@@ -281,7 +281,7 @@ function NewConversation({ onClose }: { onClose: () => void }) {
         {tab === 'direct' ? (
           <>
             <label className="search-field">
-              <span className="sr-only">Search all LegendLink users</span>
+              <span className="sr-only">Search all Legends Hangout users</span>
               <Search size={16} aria-hidden="true" />
               <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or @username" />
             </label>

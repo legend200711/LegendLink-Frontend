@@ -1,5 +1,5 @@
 /**
- * LegendLink Profile Service
+ * Legends Hangout Profile Service
  * Reads and updates user profiles in Firestore.
  */
 import {

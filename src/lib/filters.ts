@@ -1,5 +1,5 @@
 /**
- * LegendLink Filter Studio — client-side photo processing engine.
+ * Legends Hangout Filter Studio — client-side photo processing engine.
  *
  * Every filter is a real per-pixel transform over canvas ImageData (colour
  * grading, gradient maps, split toning, bloom, vignette, grain, chromatic

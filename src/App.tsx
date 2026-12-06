@@ -55,7 +55,7 @@ function Boot() {
       })
       .catch(err => {
         if (cancelled) return;
-        setBootError(errorMessage(err, 'LegendLink could not connect to its backend.'));
+        setBootError(errorMessage(err, 'Legends Hangout could not connect to its backend.'));
         setResolved(true);
       });
     return () => { cancelled = true; unsubscribe(); };
@@ -68,8 +68,8 @@ function Boot() {
   if (bootError) {
     return (
       <div className="boot-screen" role="alert">
-        <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>L</span><i /></span>
-        <h1>Can’t reach the Nexus</h1>
+        <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>LH</span><i /></span>
+        <h1>Can’t reach Legends Hangout</h1>
         <p>{bootError}</p>
         <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>
       </div>
@@ -79,9 +79,9 @@ function Boot() {
   if (!resolved || !adapter) {
     return (
       <div className="boot-screen" aria-busy="true">
-        <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>L</span><i /></span>
+        <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>LH</span><i /></span>
         <Spinner size={26} label="Connecting" />
-        <p>Connecting to the Nexus…</p>
+        <p>Connecting to Legends Hangout…</p>
       </div>
     );
   }
@@ -133,9 +133,9 @@ function Shell() {
   }, [state.settings.appearance]);
 
   // Title + focus management on page change (screen readers land on the new page).
-  const label = NAV_ITEMS.find(n => n.page === page)?.label ?? 'LegendLink';
+  const label = NAV_ITEMS.find(n => n.page === page)?.label ?? 'Legends Hangout';
   useEffect(() => {
-    document.title = `${label} · LegendLink`;
+    document.title = `${label} · Legends Hangout`;
     if (firstRender.current) { firstRender.current = false; return; }
     window.scrollTo(0, 0);
     if (!isModalOpen()) mainRef.current?.focus({ preventScroll: true });
@@ -175,7 +175,7 @@ function Shell() {
           {page === 'Profile'       && <ProfilePage section={segments[1]} />}
           {page === 'Settings'      && <ProfilePage section={segments[1]} />}
         </main>
-        <footer className="app-footer"><span>© 2026 LEGENDLINK · BY SHADOW NEXUS</span><span>CONNECT. SHARE. BECOME LEGENDARY.</span></footer>
+        <footer className="app-footer"><span>© 2026 LEGENDS HANGOUT</span><span>WHERE LEGENDS CONNECT.</span></footer>
       </div>
     </div>
   );
