@@ -296,3 +296,135 @@ export interface ProposedBackendExtensions {
   getSettings(): Promise<UserSettings>;
   updateSettings(updates: Partial<UserSettings>): Promise<void>;
 }
+
+// ─── Legends Hangout social layer (Firestore, live mode) ─────────────────────
+// Stored under the paths documented in src/services/liveHangout.ts.
+
+export type PostAudience = 'public' | 'friends';
+
+export interface HomePost {
+  id: string;
+  authorId: string;
+  text?: string;
+  mediaUrl?: string;
+  mediaKind?: MediaKind;
+  audience: PostAudience;
+  createdAt: number;
+  reactions: Record<string, string[]>;
+  commentCount: number;
+}
+
+export interface PostComment {
+  id: string;
+  authorId: string;
+  text: string;
+  createdAt: number;
+}
+
+export type SavedKind = 'post' | 'message' | 'community-message';
+
+export interface SavedItem {
+  id: string;
+  kind: SavedKind;
+  authorId: string;
+  text?: string;
+  mediaUrl?: string;
+  mediaKind?: MediaKind;
+  /** Where the item was saved from, e.g. a community name or "Home feed". */
+  context: string;
+  route: string;
+  createdAt: number;
+  savedAt: number;
+}
+
+export type HangoutRole = 'owner' | 'admin' | 'moderator' | 'member';
+export type HangoutChannelKind = 'text' | 'announcements' | 'media';
+
+export interface HangoutCommunity {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  privacy: CommunityPrivacy;
+  ownerUid: string;
+  avatarUrl?: string;
+  bannerUrl?: string;
+  rules: string[];
+  createdAt: number;
+}
+
+export interface HangoutMember {
+  uid: string;
+  role: HangoutRole;
+  joinedAt: number;
+}
+
+export interface HangoutChannel {
+  id: string;
+  name: string;
+  kind: HangoutChannelKind;
+  description: string;
+  position: number;
+  createdAt: number;
+}
+
+export interface ChannelMessage {
+  id: string;
+  channelId: string;
+  authorId: string;
+  text?: string;
+  mediaUrl?: string;
+  mediaKind?: MediaKind;
+  replyToId?: string;
+  createdAt: number;
+  editedAt?: number;
+  reactions: Record<string, string[]>;
+}
+
+export interface CommunityEvent {
+  id: string;
+  title: string;
+  description: string;
+  location: string;
+  startsAt: number;
+  createdBy: string;
+  createdAt: number;
+  goingIds: string[];
+}
+
+export interface CommunityMediaItem {
+  id: string;
+  url: string;
+  kind: MediaKind;
+  authorId: string;
+  channelId: string;
+  createdAt: number;
+}
+
+export interface JoinRequest {
+  uid: string;
+  createdAt: number;
+}
+
+export interface CommunityInvite {
+  communityId: string;
+  communityTitle: string;
+  fromUid: string;
+  createdAt: number;
+}
+
+export type HangoutNotificationKind =
+  | 'reaction' | 'reply' | 'mention' | 'comment'
+  | 'community_invite' | 'community_announcement' | 'community_event' | 'community_join'
+  | 'friend_accepted';
+
+export interface HangoutNotification {
+  id: string;
+  kind: HangoutNotificationKind;
+  fromUid: string;
+  title: string;
+  body: string;
+  route?: string;
+  createdAt: number;
+  read: boolean;
+}

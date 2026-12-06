@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
-import { Archive, AudioLines, Camera, Clock, Eye, Lock, Plus, Settings, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Archive, AudioLines, Type, Camera, Clock, Eye, Lock, Plus, Settings, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
 import type { NexusMoment } from '../models';
 import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, TabPanel, Tabs } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
+import { TextMomentModal } from '../components/TextMoment';
 import { useStore, userOf } from '../state/store';
 import { hasUnseen, myMoments, storyGroups } from '../state/selectors';
 import { navigate } from '../lib/router';
@@ -18,8 +19,9 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
   const groups = useMemo(() => storyGroups(state), [state]);
   const mine = myMoments(state);
   const me = state.me;
+  const [textOpen, setTextOpen] = useState(false);
 
-  const share = () => openShare({ target: { kind: 'moment' }, title: 'New Nexus Moment' });
+  const share = () => openShare({ target: { kind: 'moment' }, title: 'New Moment' });
 
   const remove = async (m: NexusMoment) => {
     const ok = await confirm({ title: 'Delete this Moment?', body: m.expiresAt > Date.now() ? 'It will disappear for everyone who can see it and from your archive.' : 'It will be permanently removed from your archive.', confirmLabel: 'Delete', tone: 'danger' });
@@ -34,10 +36,10 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
     <div className="page">
       <PageHeader
         eyebrow="24-HOUR SHARING"
-        title="Nexus Moments"
+        title="Moments"
         badge={mode === 'demo' ? <DemoBadge hint="Demo mode: Moments are simulated locally." /> : undefined}
-        subtitle="Photos, videos and audio that disappear after 24 hours. You choose who sees each one."
-        actions={<button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Share a Moment</button>}
+        subtitle="Photos, videos and text that disappear after 24 hours. You choose who sees each one."
+        actions={<div className="btn-row"><button type="button" className="btn btn-ghost" onClick={() => setTextOpen(true)}><Type size={16} aria-hidden="true" /> Text Moment</button><button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Photo or video</button></div>}
       />
       <Tabs idBase="moments" label="Moments views" value={tab} onChange={t => navigate(t === 'feed' ? '/moments' : '/moments/archive', { replace: true })} tabs={[
         { value: 'feed', label: 'Your circle', count: groups.filter(g => hasUnseen(state, g)).length },
@@ -90,7 +92,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
           </div>
         ) : (
           <div className="stack">
-            <Panel title="Active now" subtitle={mine.active.length ? `${mine.active.length} live · expire 24 hours after posting` : undefined} action={<a className="link-btn" href="#/profile/moments"><Settings size={14} aria-hidden="true" /> Audience defaults</a>}>
+            <Panel title="Active now" subtitle={mine.active.length ? `${mine.active.length} live · expire 24 hours after posting` : undefined} action={<a className="link-btn" href="#/settings/moments"><Settings size={14} aria-hidden="true" /> Audience defaults</a>}>
               {mine.active.length ? (
                 <div className="moment-grid">
                   {mine.active.map((m, i) => <OwnMomentCard key={m.id} m={m} onOpen={() => openMine(mine.active, i)} onDelete={() => remove(m)} />)}
@@ -109,6 +111,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
           </div>
         )}
       </TabPanel>
+      <TextMomentModal open={textOpen} onClose={() => setTextOpen(false)} />
     </div>
   );
 }

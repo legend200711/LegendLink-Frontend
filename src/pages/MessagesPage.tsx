@@ -68,7 +68,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
       {/* LEFT PANE — Inbox */}
       <aside className="convo-pane" aria-label="Conversations">
 
-        {/* Story strip — Nexus Moments */}
+        {/* Story strip — Moments */}
         <div className="inbox-stories">
           <div className="story-rail">
             {/* Add Moment button */}
@@ -77,7 +77,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
               className="story-chip add"
               onClick={() => myMoments.length
                 ? openStories([{ ownerId: me, moments: [...myMoments].reverse() }], 0)
-                : openShare({ target: { kind: 'moment' }, title: 'New Nexus Moment' })}
+                : openShare({ target: { kind: 'moment' }, title: 'New Moment' })}
             >
               <span className={cx('story-ring', myMoments.length ? 'seen mine' : 'empty')}>
                 <Avatar user={state.me} size="md" />
@@ -251,13 +251,20 @@ function NewConversation({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const createGroup = () => {
+  const createGroup = async () => {
     if (name.trim().length < 2) { toast('Give your group a name (at least 2 characters).', 'error'); return; }
     if (members.length < 2) { toast('Choose at least 2 friends for a group.', 'error'); return; }
-    const id = actions.createGroup(name, members);
-    onClose();
-    navigate(`/messages/${id}`);
-    toast(`${name.trim()} created.`);
+    setBusy(true);
+    try {
+      const id = await actions.createGroup(name, members);
+      onClose();
+      navigate(`/messages/${id}`);
+      toast(`${name.trim()} created.`);
+    } catch (err) {
+      toast(errorMessage(err, 'Could not create the group.'), 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const pool = results ?? friends;
@@ -271,7 +278,7 @@ function NewConversation({ onClose }: { onClose: () => void }) {
       variant="sheet"
       footer={tab === 'direct'
         ? <button type="button" className="btn btn-primary" onClick={startDirect} disabled={!selected[0] || busy}><MessageCircle size={16} aria-hidden="true" /> Start chat</button>
-        : <button type="button" className="btn btn-primary" onClick={createGroup} disabled={!caps.groups || members.length < 2 || name.trim().length < 2}><Users size={16} aria-hidden="true" /> Create group</button>}
+        : <button type="button" className="btn btn-primary" onClick={createGroup} disabled={busy || !caps.groups || members.length < 2 || name.trim().length < 2}><Users size={16} aria-hidden="true" /> Create group</button>}
     >
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'direct'} className={cx('tab', tab === 'direct' && 'active')} onClick={() => setTab('direct')}>Direct message</button>

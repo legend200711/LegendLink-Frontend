@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Bell, BellRing, Camera, Check, CheckCheck, Crown, Flame, Heart, MessageCircle, Settings, Trash2, UserPlus, X } from 'lucide-react';
-import type { AppNotification, NotificationKind } from '../models';
-import { DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented } from '../components/ui';
+import { AtSign, Bell, BellRing, CalendarDays, Camera, Check, CheckCheck, Crown, Flame, Heart, Megaphone, MessageCircle, MessageSquareReply, Settings, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import type { AppNotification, HangoutNotificationKind, NotificationKind } from '../models';
+import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented, Spinner } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
-import { useStore } from '../state/store';
+import { loadHangout, useStore, userOf } from '../state/store';
+import { notificationAllowed, useHangout } from '../state/hangout';
 import { navigate } from '../lib/router';
 import { cx, dayLabel, errorMessage, timeAgo } from '../lib/util';
 
@@ -24,7 +25,7 @@ export function NotificationIcon({ kind }: { kind: NotificationKind }) {
 
 type Filter = 'all' | 'unread' | 'social' | 'activity';
 
-export function NotificationsPage() {
+function DemoNotifications() {
   const { state, actions, mode } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
@@ -103,7 +104,7 @@ export function NotificationsPage() {
           { value: 'social', label: 'Social' },
           { value: 'activity', label: 'Activity' },
         ]} />
-        <a className="link-btn" href="#/profile/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
+        <a className="link-btn" href="#/settings/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
       </div>
 
       {groups.length ? groups.map(g => (
@@ -144,6 +145,187 @@ export function NotificationsPage() {
         </Panel>
       )) : (
         <EmptyState icon={<Bell size={26} />} title={filter === 'unread' ? 'No unread notifications' : 'No notifications'} body="New messages, friend requests, reactions, invitations, Moment activity and flame warnings will appear here." />
+      )}
+    </div>
+  );
+}
+
+
+export function NotificationsPage() {
+  const { mode } = useStore();
+  return mode === 'live' ? <LiveNotifications /> : <DemoNotifications />;
+}
+
+const LIVE_META: Record<HangoutNotificationKind | 'message' | 'friend_request', { icon: typeof Bell; label: string; group: 'social' | 'community' | 'activity' }> = {
+  message: { icon: MessageCircle, label: 'Message', group: 'social' },
+  friend_request: { icon: UserPlus, label: 'Friend request', group: 'social' },
+  friend_accepted: { icon: UserCheck, label: 'Friend', group: 'social' },
+  reaction: { icon: Heart, label: 'Reaction', group: 'activity' },
+  reply: { icon: MessageSquareReply, label: 'Reply', group: 'activity' },
+  comment: { icon: MessageSquareReply, label: 'Comment', group: 'activity' },
+  mention: { icon: AtSign, label: 'Mention', group: 'activity' },
+  community_invite: { icon: Crown, label: 'Community invite', group: 'community' },
+  community_announcement: { icon: Megaphone, label: 'Announcement', group: 'community' },
+  community_event: { icon: CalendarDays, label: 'Event', group: 'community' },
+  community_join: { icon: UserPlus, label: 'Community', group: 'community' },
+};
+
+interface Row {
+  key: string;
+  kind: keyof typeof LIVE_META;
+  fromUid?: string;
+  title: string;
+  body: string;
+  route?: string;
+  createdAt: number;
+  read: boolean;
+  storedId?: string;
+  requestId?: string;
+  communityId?: string;
+  conversationId?: string;
+}
+
+type LiveFilter = 'all' | 'unread' | 'social' | 'community' | 'activity';
+
+function LiveNotifications() {
+  const { state, actions } = useStore();
+  const hang = useHangout();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [filter, setFilter] = useState<LiveFilter>('all');
+  const [busy, setBusy] = useState('');
+  const me = state.me.uid;
+  const blocked = new Set(state.blockedIds);
+
+  const rows: Row[] = [
+    ...hang.notifications.filter(n => !blocked.has(n.fromUid)).map<Row>(n => ({
+      key: `n:${n.id}`, kind: n.kind, fromUid: n.fromUid, title: n.title, body: n.body, route: n.route, createdAt: n.createdAt, read: n.read, storedId: n.id,
+    })),
+    ...state.requests.filter(r => r.toUid === me && r.status === 'pending' && !blocked.has(r.fromUid)).map<Row>(r => ({
+      key: `r:${r.id}`, kind: 'friend_request', fromUid: r.fromUid, title: `${userOf(state, r.fromUid).displayName} sent you a friend request`,
+      body: `@${userOf(state, r.fromUid).username}`, route: '/friends/requests', createdAt: r.createdAt, read: false, requestId: r.id,
+    })),
+    ...hang.invites.map<Row>(i => ({
+      key: `i:${i.communityId}`, kind: 'community_invite', fromUid: i.fromUid, title: `Invitation to ${i.communityTitle}`,
+      body: `${userOf(state, i.fromUid).displayName} invited you to join.`, route: `/communities/${i.communityId}`, createdAt: i.createdAt, read: false, communityId: i.communityId,
+    })),
+    ...state.conversations.filter(c => c.unreadCount > 0 && !c.muted).map<Row>(c => {
+      const other = c.participantIds.find(p => p !== me);
+      const name = c.kind === 'group' ? (c.name || c.title || 'Group chat') : userOf(state, other ?? '').displayName;
+      return {
+        key: `c:${c.id}`, kind: 'message', fromUid: c.kind === 'group' ? undefined : other, title: `${c.unreadCount} new ${c.unreadCount === 1 ? 'message' : 'messages'} from ${name}`,
+        body: c.preview || '', route: `/messages/${c.id}`, createdAt: c.updatedAt, read: false, conversationId: c.id,
+      };
+    }),
+  ].filter(r => notificationAllowed(r.kind, state.settings.notifications)).sort((a, b) => b.createdAt - a.createdAt);
+
+  const visible = rows.filter(r => filter === 'all' || (filter === 'unread' ? !r.read : LIVE_META[r.kind].group === filter));
+  const unread = rows.filter(r => !r.read).length;
+  const storedIds = hang.notifications.map(n => n.id);
+  const unreadStored = hang.notifications.filter(n => !n.read).map(n => n.id);
+
+  const groups = visible.reduce<{ label: string; items: Row[] }[]>((acc, n) => {
+    const label = dayLabel(n.createdAt);
+    const last = acc[acc.length - 1];
+    if (last && last.label === label) last.items.push(n);
+    else acc.push({ label, items: [n] });
+    return acc;
+  }, []);
+
+  const run = async (key: string, fn: () => Promise<unknown>, ok?: string, fail = 'Something went wrong.') => {
+    setBusy(key);
+    try { await fn(); if (ok) toast(ok); } catch (err) { toast(errorMessage(err, fail), 'error'); } finally { setBusy(''); }
+  };
+
+  const open = (r: Row) => {
+    if (r.storedId && !r.read) loadHangout().then(h => h.markNotificationRead(r.storedId!)).catch(() => {});
+    if (r.route) navigate(r.route);
+  };
+
+  const respondInvite = (r: Row, accept: boolean) => run(r.key, async () => {
+    const h = await loadHangout();
+    if (accept) { await h.joinCommunity(r.communityId!); hang.setMyRole(r.communityId!, 'member'); navigate(`/communities/${r.communityId}`); }
+    else await h.declineInvite(r.communityId!);
+  }, accept ? 'Welcome to the community!' : 'Invitation declined.', 'This invitation is no longer available.');
+
+  const clearAll = async () => {
+    const ok = await confirm({ title: 'Clear notifications?', body: 'This deletes your activity notifications. Pending friend requests, invitations and unread messages stay until you act on them.', confirmLabel: 'Clear', tone: 'danger' });
+    if (ok) run('clear', async () => (await loadHangout()).clearNotifications(storedIds), 'Notifications cleared.');
+  };
+
+  return (
+    <div className="page">
+      <PageHeader
+        eyebrow="ACTIVITY"
+        title="Notifications"
+        subtitle={unread ? `${unread} unread` : 'You’re all caught up.'}
+        actions={(
+          <div className="btn-row">
+            <button type="button" className="btn btn-ghost" disabled={!unreadStored.length || busy === 'all'} onClick={() => run('all', async () => (await loadHangout()).markAllNotificationsRead(unreadStored), 'Marked as read.')}><CheckCheck size={16} aria-hidden="true" /> Mark all read</button>
+            <button type="button" className="btn btn-ghost danger-text" disabled={!storedIds.length || busy === 'clear'} onClick={clearAll}><Trash2 size={16} aria-hidden="true" /> Clear</button>
+          </div>
+        )}
+      />
+      <div className="toolbar">
+        <Segmented<LiveFilter> label="Filter notifications" value={filter} onChange={setFilter} options={[
+          { value: 'all', label: 'All' },
+          { value: 'unread', label: `Unread${unread ? ` (${unread})` : ''}` },
+          { value: 'social', label: 'Social' },
+          { value: 'community', label: 'Communities' },
+          { value: 'activity', label: 'Activity' },
+        ]} />
+        <a className="link-btn" href="#/settings/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
+      </div>
+      {groups.length ? groups.map(g => (
+        <Panel key={g.label} title={g.label}>
+          <ul className="notif-list">
+            {g.items.map(r => {
+              const meta = LIVE_META[r.kind];
+              const from = r.fromUid ? userOf(state, r.fromUid) : null;
+              return (
+                <li key={r.key} className={cx('notif', !r.read && 'unread')}>
+                  <button type="button" className="notif-main" onClick={() => open(r)}>
+                    <span className="notif-avatar">
+                      {from ? <Avatar user={from} size="sm" /> : <span className="notif-icon tone-blue" aria-hidden="true"><meta.icon size={16} /></span>}
+                      {from && <span className="notif-kind" aria-hidden="true"><meta.icon size={11} /></span>}
+                    </span>
+                    <span className="notif-text">
+                      <b>{r.title}</b>
+                      {r.body && <small>{r.body}</small>}
+                      <span className="notif-meta">{meta.label} · {timeAgo(r.createdAt)}{!r.read && <span className="sr-only"> · unread</span>}</span>
+                    </span>
+                    {!r.read && <i className="unread-dot" aria-hidden="true" />}
+                  </button>
+                  <div className="notif-actions">
+                    {busy === r.key && <Spinner size={14} label="Working" />}
+                    {r.requestId && (
+                      <>
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.key} onClick={() => run(r.key, () => actions.respondFriendRequest(r.requestId!, true), 'Friend request accepted.', 'This request is no longer available.')}><Check size={14} aria-hidden="true" /> Accept</button>
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.key} onClick={() => run(r.key, () => actions.respondFriendRequest(r.requestId!, false), 'Friend request declined.', 'This request is no longer available.')}><X size={14} aria-hidden="true" /> Decline</button>
+                      </>
+                    )}
+                    {r.communityId && (
+                      <>
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.key} onClick={() => respondInvite(r, true)}><Check size={14} aria-hidden="true" /> Join</button>
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.key} onClick={() => respondInvite(r, false)}><X size={14} aria-hidden="true" /> Decline</button>
+                      </>
+                    )}
+                    {r.conversationId && <button type="button" className="btn btn-ghost btn-sm" onClick={() => open(r)}><MessageCircle size={14} aria-hidden="true" /> Open</button>}
+                    {r.storedId && (
+                      <button type="button" className="icon-btn" disabled={busy === r.key}
+                        onClick={() => run(r.key, async () => { const h = await loadHangout(); return r.read ? h.deleteNotification(r.storedId!) : h.markNotificationRead(r.storedId!); })}
+                        aria-label={r.read ? `Delete: ${r.title}` : `Mark as read: ${r.title}`} title={r.read ? 'Delete' : 'Mark as read'}>
+                        {r.read ? <X size={15} /> : <Check size={15} />}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )) : (
+        <EmptyState icon={<Bell size={26} />} title={filter === 'all' ? 'No notifications yet' : 'Nothing here'} body="Messages, friend requests, community invites, announcements, events, reactions, replies and mentions show up here." />
       )}
     </div>
   );

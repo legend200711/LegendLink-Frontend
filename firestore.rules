@@ -162,8 +162,10 @@ service cloud.firestore {
 
     match /conversations/{conversationId} {
       // Only participants may read the conversation document.
+      // Reading a conversation that doesn't exist yet is allowed (it reveals nothing):
+      // starting a new DM first checks whether the deterministic DM id exists.
       allow read: if isSignedIn()
-        && request.auth.uid in resource.data.participantIds;
+        && (resource == null || request.auth.uid in resource.data.participantIds);
 
       // Allow creating a DM conversation between exactly two users,
       // one of whom must be the caller.

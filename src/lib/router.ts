@@ -33,17 +33,25 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 }
 
 export const PAGE_PATHS: Record<Page, string> = {
+  Home:          '/home',
   Messages:      '/messages',
-  Moments:       '/moments',
   Friends:       '/friends',
+  Moments:       '/moments',
   Communities:   '/communities',
-  Profile:       '/profile',
   Notifications: '/notifications',
+  Saved:         '/saved',
+  Profile:       '/profile',
   Settings:      '/settings',
 };
 
+/** Extra route prefixes that belong to a page: /people/<uid> is someone's profile. */
+const ALIASES: Record<string, Page> = { people: 'Profile' };
+
 export function pageFromSegments(segments: string[]): Page {
-  const first = segments[0] ?? 'messages';
+  const first = segments[0] ?? 'home';
+  if (ALIASES[first]) return ALIASES[first];
   const match = (Object.entries(PAGE_PATHS) as [Page, string][]).find(([, p]) => p === `/${first}`);
-  return match ? match[0] : 'Messages';
+  return match ? match[0] : 'Home';
 }
+
+export const profilePath = (uid: string, me?: string) => (uid === me ? '/profile' : `/people/${encodeURIComponent(uid)}`);

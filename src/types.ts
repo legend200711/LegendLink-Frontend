@@ -1,8 +1,7 @@
 // Frontend navigation destinations.
-// Five primary destinations + Notifications (topbar bell) + Settings (inside Profile).
 export type Page =
-  | 'Messages' | 'Moments' | 'Friends' | 'Communities' | 'Profile'
-  | 'Notifications' | 'Settings';
+  | 'Home' | 'Messages' | 'Friends' | 'Moments' | 'Communities'
+  | 'Notifications' | 'Saved' | 'Profile' | 'Settings';
 export type MediaKind = 'image' | 'video' | 'audio';
 export type PresenceStatus = 'online' | 'offline';
 export type FriendRequestStatus = 'pending' | 'accepted' | 'rejected';

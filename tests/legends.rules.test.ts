@@ -37,6 +37,12 @@ describe('group conversations', () => {
     await assertFails(setDoc(doc(as('a'), 'conversations', 'g1'), { ...group, createdBy: 'b' }));
     await assertFails(setDoc(doc(as('a'), 'conversations', 'g1'), { ...group, adminIds: ['a', 'b'] }));
   });
+  test('starting a new DM: reading a not-yet-existing conversation is allowed, others’ chats are not', async () => {
+    await assertSucceeds(getDoc(doc(as('a'), 'conversations', 'a_b')));
+    await seed('conversations/b_c', { participantIds: ['b', 'c'], preview: '', updatedAt: 0, unreadCount: 0, title: '' });
+    await assertFails(getDoc(doc(as('a'), 'conversations', 'b_c')));
+    await assertSucceeds(getDoc(doc(as('b'), 'conversations', 'b_c')));
+  });
   test('direct chats still require exactly two people', async () => {
     await assertFails(setDoc(doc(as('a'), 'conversations', 'd1'), { participantIds: ['a', 'b', 'c'], title: '', preview: '', updatedAt: 0, unreadCount: 0 }));
   });

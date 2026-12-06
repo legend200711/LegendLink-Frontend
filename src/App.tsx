@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, WifiOff, X } from 'lucide-react';
-import type { BackendAdapter, UserProfile } from './types';
+import type { BackendAdapter, Page, UserProfile } from './types';
 import type { AppNotification } from './models';
 import { appMode, loadBackend } from './services/adapter';
 import { StoreProvider, useStore } from './state/store';
 import { ConfirmProvider, ToastProvider, useToast } from './components/feedback';
 import { OverlayProvider, useOverlays } from './components/overlays';
-import { MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
+import { BottomNav, MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
+import { RightRail } from './components/RightRail';
+import { HangoutProvider } from './state/hangout';
+import { HomePage } from './pages/HomePage';
+import { SavedPage } from './pages/SavedPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { Spinner } from './components/ui';
 import { isModalOpen } from './components/Modal';
 import { AuthScreen } from './pages/AuthScreen';
@@ -18,7 +23,7 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
 import { useOnline } from './lib/pwa';
-import { errorMessage } from './lib/util';
+import { cx, errorMessage } from './lib/util';
 import { STORAGE_KEYS } from './lib/storageKeys';
 
 export default function App() {
@@ -81,8 +86,10 @@ function Boot() {
     return (
       <div className="boot-screen" aria-busy="true">
         <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>LH</span><i /></span>
-        <Spinner size={26} label="Connecting" />
-        <p>Connecting to Legends Hangout…</p>
+        <span className="boot-ring" aria-hidden="true" />
+        <Spinner size={22} label="Connecting" />
+        <p>Entering Legends Hangout…</p>
+        <small>WHERE LEGENDS CONNECT.</small>
       </div>
     );
   }
@@ -91,14 +98,19 @@ function Boot() {
 
   return (
     <StoreProvider key={user.uid} user={user} adapter={adapter} mode={appMode} onIncoming={onIncoming}>
-      <OverlayProvider>
-        <Shell />
-      </OverlayProvider>
+      <HangoutProvider>
+        <OverlayProvider>
+          <Shell />
+        </OverlayProvider>
+      </HangoutProvider>
     </StoreProvider>
   );
 }
 
 const DEMO_BANNER_KEY = STORAGE_KEYS.demoBannerDismissed;
+
+/** Pages that use the full width (no right rail): messaging and community spaces. */
+const FULL_BLEED: Page[] = ['Messages'];
 
 function Shell() {
   const segments = useRoute();
@@ -113,14 +125,14 @@ function Shell() {
     try { return sessionStorage.getItem(DEMO_BANNER_KEY) === '1'; } catch { return false; }
   });
 
-  // Default route — messenger-first: land on Chats.
+  // Default + legacy routes.
   useEffect(() => {
-    if (!segments.length) navigate('/messages', { replace: true });
-    // Legacy routes: redirect Flames → Friends/flames, FilterStudio → messages, Home → messages
+    if (!segments.length) navigate('/home', { replace: true });
     if (segments[0] === 'flames') navigate('/friends/flames', { replace: true });
-    if (segments[0] === 'studio') navigate('/messages', { replace: true });
-    if (segments[0] === 'home') navigate('/messages', { replace: true });
-  }, [segments.length, segments[0]]);
+    if (segments[0] === 'studio') navigate('/home', { replace: true });
+    // Old "profile/<settings section>" links now live under /settings.
+    if (segments[0] === 'profile' && segments[1]) navigate(`/settings/${segments[1]}`, { replace: true });
+  }, [segments.length, segments[0], segments[1]]);
 
   // Theme preferences.
   useEffect(() => {
@@ -130,10 +142,10 @@ function Shell() {
     root.dataset.accent = a.accent;
     root.dataset.motion = a.reduceMotion ? 'reduced' : 'full';
     root.dataset.text = a.largeText ? 'large' : 'standard';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', a.theme === 'abyss' ? '#000000' : a.theme === 'nebula' ? '#0c0a1d' : '#05080f');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', a.theme === 'abyss' ? '#000000' : a.theme === 'nebula' ? '#060a1c' : '#050914');
   }, [state.settings.appearance]);
 
-  // Title + focus management on page change (screen readers land on the new page).
+  const inCommunity = page === 'Communities' && !!segments[1];
   const label = NAV_ITEMS.find(n => n.page === page)?.label ?? 'Legends Hangout';
   useEffect(() => {
     document.title = `${label} · Legends Hangout`;
@@ -143,41 +155,47 @@ function Shell() {
   }, [page, label]);
 
   const create = () => openShare();
-  const openMenu = () => setDrawerOpen(true);
   const closeMenu = () => setDrawerOpen(false);
   const dismissBanner = () => {
     setBannerHidden(true);
     try { sessionStorage.setItem(DEMO_BANNER_KEY, '1'); } catch { /* ignore */ }
   };
+  const showRail = !FULL_BLEED.includes(page) && !inCommunity;
 
   return (
-    <div className="app">
+    <div className={cx('app', `page-${page.toLowerCase()}`, showRail && 'with-rail')}>
       <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>Skip to content</button>
       <Sidebar page={page} onCreate={create} />
-      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} />
+      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} onCreate={create} />
       <div className="main-col">
-        <Topbar page={page} onCreate={create} onMenuOpen={openMenu} />
+        <Topbar page={page} title={label} onMenuOpen={() => setDrawerOpen(true)} onSearch={() => navigate('/friends/find')} />
         {!online && (
           <div className="offline-banner" role="status"><WifiOff size={15} aria-hidden="true" /> You’re offline. You can browse, but sending and uploading are paused until you reconnect.</div>
         )}
         {mode === 'demo' && !bannerHidden && (
           <div className="demo-banner" role="note">
             <Sparkles size={15} aria-hidden="true" />
-            <span><b>Demo mode.</b> No backend is connected — people, messages and uploads are simulated in this browser and reset when you sign out.</span>
+            <span><b>Demo mode.</b> No backend is connected, so this preview uses sample people stored only in this browser. Connect Firebase to use Legends Hangout for real.</span>
             <button type="button" className="icon-btn" onClick={dismissBanner} aria-label="Dismiss demo notice"><X size={15} /></button>
           </div>
         )}
         <main id="main" ref={mainRef} tabIndex={-1} className="main" aria-label={label}>
-          {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
-          {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
-          {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
-          {page === 'Communities'   && <CommunitiesPage communityId={segments[1]} channelId={segments[2]} />}
-          {page === 'Notifications' && <NotificationsPage />}
-          {page === 'Profile'       && <ProfilePage section={segments[1]} />}
-          {page === 'Settings'      && <ProfilePage section={segments[1]} />}
+          <div className="page-transition" key={`${page}:${segments[1] ?? ''}`}>
+            {page === 'Home'          && <HomePage />}
+            {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
+            {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
+            {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
+            {page === 'Communities'   && <CommunitiesPage communityId={segments[1]} section={segments[2]} channelId={segments[3]} />}
+            {page === 'Notifications' && <NotificationsPage />}
+            {page === 'Saved'         && <SavedPage />}
+            {page === 'Profile'       && <ProfilePage uid={segments[0] === 'people' ? segments[1] : undefined} />}
+            {page === 'Settings'      && <SettingsPage section={segments[1]} />}
+          </div>
         </main>
         <footer className="app-footer"><span>© 2026 LEGENDS HANGOUT</span><span>WHERE LEGENDS CONNECT.</span></footer>
       </div>
+      {showRail && <RightRail />}
+      <BottomNav page={page} />
     </div>
   );
 }

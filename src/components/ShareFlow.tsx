@@ -1,6 +1,6 @@
 /**
  * Universal Media Sharing — one flow for every destination:
- * private message, group conversation, Nexus Moments, Becoming Legends community.
+ * private message, group conversation, Moments, community.
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Camera, CircleAlert, CircleCheck, Globe, ImagePlus, Lock, MessageCircle, RotateCcw, Upload, Users, UserRoundCheck } from 'lucide-react';
@@ -125,7 +125,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
   const destinationName = (() => {
     if (targetKind === 'direct') return directId[0] ? state.users[directId[0]]?.displayName ?? 'friend' : 'a friend';
     if (targetKind === 'group') return groups.find(g => g.id === groupId[0])?.name ?? 'a group';
-    if (targetKind === 'moment') return 'Nexus Moments';
+    if (targetKind === 'moment') return 'Moments';
     return community ? `${community.title} · #${channels.find(c => c.id === channelId)?.name ?? ''}` : 'a community';
   })();
 

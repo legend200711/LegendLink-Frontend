@@ -5,7 +5,8 @@ import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, ProgressBar, Se
 import { Modal } from '../components/Modal';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
-import { useStore, userOf } from '../state/store';
+import { toAppUser, useStore, userOf } from '../state/store';
+import { useHangout } from '../state/hangout';
 import { flameInfo, suggestedUsers, TIER_LABEL } from '../state/selectors';
 import { navigate } from '../lib/router';
 import { countdown, cx, errorMessage, msUntilUtcMidnight, timeAgo, timeAgoLong } from '../lib/util';
@@ -338,10 +339,16 @@ function FindPeople({ onOpen }: { onOpen: (uid: string) => void }) {
     }
   };
 
-  const list = results ?? suggestedUsers(state, 8);
+  const hang = useHangout();
+  const excluded = new Set([me, ...state.friendIds, ...state.blockedIds]);
+  state.requests.filter(r => r.status === 'pending').forEach(r => { excluded.add(r.fromUid); excluded.add(r.toUid); });
+  const suggestions = hang.available
+    ? hang.suggestions.filter(p => !excluded.has(p.uid)).slice(0, 12).map(p => toAppUser(p, 'live', state.users[p.uid]))
+    : suggestedUsers(state, 8);
+  const list = (results ?? suggestions).filter(u => !state.blockedIds.includes(u.uid));
 
   return (
-    <Panel title={results ? 'Search results' : 'Suggested for you'} subtitle={results ? undefined : 'People you may know'}>
+    <Panel title={results ? 'Search results' : 'Suggested for you'} subtitle={results ? undefined : hang.available ? 'Newest members of Legends Hangout' : 'People you may know'}>
       <SearchField value={query} onChange={setQuery} placeholder="Search by name or @username" label="Search users" autoFocus />
       {loading && <div className="list-loading"><Spinner label="Searching" /> Searching…</div>}
       {!loading && (

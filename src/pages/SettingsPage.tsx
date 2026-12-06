@@ -1,30 +1,36 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Bell, Camera, Download, Info, KeyRound, Lock, LogOut, Monitor, Palette, Shield, Smartphone, UserRound, Users, UserRoundCheck,
-  Wifi, WifiOff, CircleCheck, ChevronRight,
+  Wifi, WifiOff, CircleCheck, ChevronRight, MessageCircle, Crown, Ban, ExternalLink,
 } from 'lucide-react';
 import type { MomentAudience } from '../types';
 import type { AccentName, ThemeName, UserSettings } from '../models';
-import { Avatar, DemoBadge, PageHeader, Panel, Pill, Segmented, Spinner, Toggle } from '../components/ui';
+import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented, Spinner, Toggle } from '../components/ui';
 import { MediaPickerButton } from '../components/Media';
 import { PeoplePicker } from '../components/PeoplePicker';
 import { useConfirm, useToast } from '../components/feedback';
-import { useStore } from '../state/store';
+import { loadHangout, useStore, userOf } from '../state/store';
+import { useHangout } from '../state/hangout';
+import { ROLE_LABEL, CommunityAvatar } from './communityUi';
 import { appMode } from '../services/adapter';
 import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
 
-type Section = 'profile' | 'privacy' | 'moments' | 'notifications' | 'appearance' | 'account' | 'install' | 'about';
+type Section = 'profile' | 'account' | 'privacy' | 'messaging' | 'notifications' | 'moments' | 'communities' | 'appearance' | 'security' | 'blocked' | 'install' | 'about';
 
 const SECTIONS: { id: Section; label: string; icon: typeof Bell; hint: string }[] = [
-  { id: 'profile', label: 'Edit profile', icon: UserRound, hint: 'Name, bio and photos' },
-  { id: 'privacy', label: 'Privacy & safety', icon: Shield, hint: 'Who can reach you' },
-  { id: 'moments', label: 'Moment defaults', icon: Camera, hint: 'Default audience' },
+  { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Name, bio and photos' },
+  { id: 'account', label: 'Account', icon: KeyRound, hint: 'Details and sign out' },
+  { id: 'privacy', label: 'Privacy', icon: Shield, hint: 'Who can reach you' },
+  { id: 'messaging', label: 'Messaging', icon: MessageCircle, hint: 'Receipts and typing' },
   { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'What you hear about' },
-  { id: 'appearance', label: 'Theme', icon: Palette, hint: 'Look and feel' },
-  { id: 'account', label: 'Account', icon: KeyRound, hint: 'Password and sign out' },
+  { id: 'moments', label: 'Moments', icon: Camera, hint: 'Default audience' },
+  { id: 'communities', label: 'Communities', icon: Crown, hint: 'Your spaces and invites' },
+  { id: 'appearance', label: 'Appearance', icon: Palette, hint: 'Theme and text' },
+  { id: 'security', label: 'Security', icon: Lock, hint: 'Password reset' },
+  { id: 'blocked', label: 'Blocked users', icon: Ban, hint: 'People you blocked' },
   { id: 'install', label: 'Install app', icon: Download, hint: 'Add to home screen' },
   { id: 'about', label: 'About', icon: Info, hint: 'Version and connection' },
 ];
@@ -52,6 +58,10 @@ export function SettingsPage({ section: routeSection }: { section?: string }) {
           {section === 'notifications' && <NotificationsSection />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'account' && <AccountSection />}
+          {section === 'messaging' && <MessagingSection />}
+          {section === 'communities' && <CommunityPrefsSection />}
+          {section === 'security' && <SecuritySection />}
+          {section === 'blocked' && <BlockedSection />}
           {section === 'install' && <InstallSection />}
           {section === 'about' && <AboutSection />}
         </div>
@@ -142,9 +152,6 @@ function PrivacySection() {
   return (
     <Panel title="Privacy & safety" subtitle="Control who can reach you and what they see.">
       <div className="stack">
-        <div className="field"><span>Who can message you</span>
-          <Segmented label="Who can message you" value={p.messagesFrom} onChange={v => update('privacy', { messagesFrom: v })} options={[{ value: 'everyone', label: 'Everyone' }, { value: 'friends', label: 'Friends only' }]} />
-        </div>
         <label className="field"><span>Who can send you friend requests</span>
           <select value={p.friendRequestsFrom} onChange={e => update('privacy', { friendRequestsFrom: e.target.value as typeof p.friendRequestsFrom })}>
             <option value="everyone">Everyone</option>
@@ -157,8 +164,6 @@ function PrivacySection() {
         </div>
         <div className="toggle-group">
           <Toggle checked={p.showOnlineStatus} onChange={v => update('privacy', { showOnlineStatus: v })} label="Show when I’m online" description="Friends see your online status and last active time." />
-          <Toggle checked={p.readReceipts} onChange={v => update('privacy', { readReceipts: v })} label="Read receipts" description="Let people know when you’ve read their messages. Turning this off also hides theirs." />
-          <Toggle checked={p.typingIndicators} onChange={v => update('privacy', { typingIndicators: v })} label="Typing indicators" description="Show others when you’re typing." />
         </div>
         <DeviceNote />
       </div>
@@ -174,7 +179,7 @@ function MomentsSection() {
   const m = state.settings.moments;
   const friends = state.friendIds.map(id => state.users[id]).filter(Boolean);
   return (
-    <Panel title="Moment defaults" subtitle="Pre-selected every time you share a Nexus Moment. You can change it per Moment.">
+    <Panel title="Moment defaults" subtitle="Pre-selected every time you share a Moment. You can change it per Moment.">
       <div className="stack">
         <div className="field"><span>Default audience</span>
           <Segmented<MomentAudience> label="Default audience" value={m.defaultAudience} onChange={v => update('moments', { defaultAudience: v })} options={[
@@ -210,9 +215,9 @@ function NotificationsSection() {
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
         <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description="Reactions to your messages and Moments." />
-        <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Community invitations" description={mode === 'live' ? 'Coming soon with Becoming Legends communities.' : 'Invites and join approvals.'} disabled={mode === 'live'} />
+        <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Communities" description="Invitations, announcements, events and join activity." />
         <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />
-        <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame warnings" description="When a Legend Flame is about to go out." />
+        {mode === 'demo' && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame warnings" description="When a Legend Flame is about to go out." />}
       </div>
       <DeviceNote>In-app notifications only. Push notifications need Firebase Cloud Messaging, which isn’t set up yet.</DeviceNote>
     </Panel>
@@ -247,7 +252,7 @@ function AppearanceSection() {
         <div className="field"><span>Accent</span>
           <Segmented<AccentName> label="Accent color" value={a.accent} onChange={v => update('appearance', { accent: v })} options={[
             { value: 'electric', label: 'Electric blue', icon: <span className="accent-dot blue" aria-hidden="true" /> },
-            { value: 'neon', label: 'Neon green', icon: <span className="accent-dot green" aria-hidden="true" /> },
+            { value: 'neon', label: 'Ice blue', icon: <span className="accent-dot ice" aria-hidden="true" /> },
           ]} />
         </div>
         <div className="toggle-group">
@@ -302,12 +307,6 @@ function AccountSection() {
           <div><dt>Member since</dt><dd>{state.me.createdAt ? new Date(state.me.createdAt).toLocaleDateString() : '—'}</dd></div>
           <div><dt>Connection</dt><dd>{mode === 'live' ? <Pill tone="green">Live backend</Pill> : <DemoBadge label="Demo mode" />}</dd></div>
         </dl>
-      </Panel>
-      <Panel title="Change password" subtitle="We’ll email you a secure link to set a new password.">
-        <form className="inline-form" onSubmit={reset}>
-          <label className="field grow"><span>Account email</span><input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@email.com" autoComplete="email" /></label>
-          <button type="submit" className="btn btn-ghost" disabled={sending}>{sending && <Spinner size={14} label="Sending" />} Send reset link</button>
-        </form>
       </Panel>
       <Panel title="Sign out" className="danger-panel">
         <p className="muted">End this session on this device.</p>
@@ -376,12 +375,14 @@ function AboutSection() {
     { feature: 'Friends and friend requests', live: true },
     { feature: 'Direct messages, replies, reactions, typing, read receipts', live: true },
     { feature: 'Photo, video and audio uploads in direct messages', live: true },
-    { feature: 'Group conversations, edit and delete messages', live: false },
-    { feature: 'Nexus Moments (friends or only me)', live: true },
+    { feature: 'Group conversations (create, rename, members, admins, leave)', live: true },
+    { feature: 'Edit and delete direct messages', live: false },
+    { feature: 'Moments: photo, video and text (friends or only me)', live: true },
+    { feature: 'Home feed: posts, reactions, comments', live: true },
+    { feature: 'Communities: channels, roles, events, media, invitations', live: true },
+    { feature: 'Notifications, saved items, blocked users', live: true },
     { feature: 'Legend Flames', live: true },
-    { feature: 'Becoming Legends communities', live: false },
-    { feature: 'Notifications', live: false },
-    { feature: 'Privacy and notification preferences (server-side)', live: false },
+    { feature: 'Privacy and notification preferences (stored on this device)', live: false },
   ];
   return (
     <Panel title="About Legends Hangout" subtitle="Where Legends Connect.">
@@ -400,6 +401,137 @@ function AboutSection() {
         </tbody>
       </table>
       <button type="button" className="link-btn" onClick={() => navigate('/settings/install')}>Install instructions <ChevronRight size={14} aria-hidden="true" /></button>
+    </Panel>
+  );
+}
+
+
+// ─── Messaging ────────────────────────────────────────────────────────────────
+
+function MessagingSection() {
+  const { state } = useStore();
+  const update = useSettingsUpdate();
+  const p = state.settings.privacy;
+  return (
+    <Panel title="Messaging" subtitle="How conversations behave for you.">
+      <div className="stack">
+        <div className="field"><span>Who can message you</span>
+          <Segmented label="Who can message you" value={p.messagesFrom} onChange={v => update('privacy', { messagesFrom: v })} options={[{ value: 'everyone', label: 'Everyone' }, { value: 'friends', label: 'Friends only' }]} />
+        </div>
+        <div className="toggle-group">
+          <Toggle checked={p.readReceipts} onChange={v => update('privacy', { readReceipts: v })} label="Read receipts" description="Let people know when you’ve read their messages. Turning this off also hides theirs." />
+          <Toggle checked={p.typingIndicators} onChange={v => update('privacy', { typingIndicators: v })} label="Typing indicators" description="Show others when you’re typing." />
+          <Toggle checked={p.showOnlineStatus} onChange={v => update('privacy', { showOnlineStatus: v })} label="Online status" description="Show the green dot and “active now” to people you chat with." />
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+// ─── Communities ──────────────────────────────────────────────────────────────
+
+function CommunityPrefsSection() {
+  const { state } = useStore();
+  const hang = useHangout();
+  const update = useSettingsUpdate();
+  const mine = hang.communities.filter(c => hang.myRoles[c.id]);
+  return (
+    <div className="stack">
+      <Panel title="Community notifications">
+        <div className="toggle-group">
+          <Toggle checked={state.settings.notifications.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Community activity" description="Invitations, announcements, events and join requests." />
+        </div>
+      </Panel>
+      <Panel title="Your communities" subtitle="Open one to manage your membership, or its settings if you’re staff.">
+        {!hang.available ? <p className="muted">Communities need the live connection.</p> : mine.length ? (
+          <ul className="list-card">
+            {mine.map(c => (
+              <li key={c.id} className="list-row">
+                <CommunityAvatar community={c} size="sm" />
+                <span className="list-text"><b>{c.title}</b><small>{ROLE_LABEL[hang.myRoles[c.id]]} · {hang.memberCounts[c.id] ?? 0} members</small></span>
+                <a className="btn btn-ghost btn-sm" href={`#/communities/${c.id}`}><ExternalLink size={14} aria-hidden="true" /> Open</a>
+                {(hang.myRoles[c.id] === 'owner' || hang.myRoles[c.id] === 'admin') && <a className="btn btn-ghost btn-sm" href={`#/communities/${c.id}/settings`}>Manage</a>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted">You haven’t joined a community yet. <a href="#/communities">Discover communities</a>.</p>}
+      </Panel>
+    </div>
+  );
+}
+
+// ─── Security ─────────────────────────────────────────────────────────────────
+
+function SecuritySection() {
+  const { mode } = useStore();
+  const toast = useToast();
+  const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
+  const reset = async (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    try {
+      const adapter = await loadBackend();
+      await adapter.resetPassword(email);
+      toast(mode === 'demo' ? 'Demo mode: no email sent. In the live app a reset link goes to this address.' : 'Password reset email sent.');
+      setEmail('');
+    } catch (err) {
+      toast(errorMessage(err, 'Could not send the reset email.'), 'error');
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div className="stack">
+      <Panel title="Change password" subtitle="We’ll email you a secure link to set a new password.">
+        <form className="inline-form" onSubmit={reset}>
+          <label className="field grow"><span>Account email</span><input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@email.com" autoComplete="email" /></label>
+          <button type="submit" className="btn btn-ghost" disabled={sending}>{sending && <Spinner size={14} label="Sending" />} Send reset link</button>
+        </form>
+      </Panel>
+      <Panel title="Protecting your account">
+        <ul className="plain-list">
+          <li>Sign-in is handled by Firebase Authentication; your password is never stored by Legends Hangout.</li>
+          <li>Messages, posts and communities are protected by server-side security rules: only the people allowed can read them.</li>
+          <li>Signed in on a shared device? Sign out from <a href="#/settings/account">Account</a> when you’re done.</li>
+        </ul>
+      </Panel>
+    </div>
+  );
+}
+
+// ─── Blocked users ────────────────────────────────────────────────────────────
+
+function BlockedSection() {
+  const { state, mode, actions } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState('');
+  const key = state.blockedIds.join(',');
+  useEffect(() => { if (key) actions.ensureProfiles(key.split(',')).catch(() => {}); }, [key, actions]);
+  if (mode !== 'live') {
+    return <Panel title="Blocked users"><p className="muted">Blocking needs the live connection.</p></Panel>;
+  }
+  const unblock = async (uid: string) => {
+    setBusy(uid);
+    try { await (await loadHangout()).unblockUser(uid); toast('Unblocked.'); }
+    catch (err) { toast(errorMessage(err, 'Could not unblock.'), 'error'); } finally { setBusy(''); }
+  };
+  return (
+    <Panel title="Blocked users" subtitle="Blocked people are hidden from your feed, suggestions and notifications. Block someone from their profile.">
+      {state.blockedIds.length ? (
+        <ul className="list-card">
+          {state.blockedIds.map(uid => {
+            const u = userOf(state, uid);
+            return (
+              <li key={uid} className="list-row">
+                <Avatar user={u} size="sm" />
+                <span className="list-text"><b>{u.displayName}</b><small>@{u.username}</small></span>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy === uid} onClick={() => unblock(uid)}>{busy === uid && <Spinner size={13} label="Unblocking" />} Unblock</button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <EmptyState compact icon={<Ban size={22} />} title="No one is blocked" />}
     </Panel>
   );
 }

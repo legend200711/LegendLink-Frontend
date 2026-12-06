@@ -36,6 +36,12 @@ import { loadLiveExtras, loadLiveSocial } from '../services/adapter';
 import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid, utcDateKey } from '../lib/util';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import type { GroupMeta } from '../services/liveHangout';
+
+type LiveHangout = typeof import('../services/liveHangout');
+let hangoutPromise: Promise<LiveHangout> | null = null;
+/** Firestore social layer (groups, presence, friends, posts, communities). Live mode only. */
+export const loadHangout = () => (hangoutPromise ??= import('../services/liveHangout'));
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -57,6 +63,9 @@ export interface AppState {
   notifications: AppNotification[];
   settings: UserSettings;
   sync: { conversations: SyncState; friends: SyncState };
+  /** Live group-chat metadata (name, admins) keyed by conversation id. */
+  groupMeta: Record<string, GroupMeta>;
+  blockedIds: string[];
 }
 
 export interface Capabilities {
@@ -175,6 +184,8 @@ function initialState(user: UserProfile, mode: AppMode): AppState {
     notifications: world.notifications,
     settings: loadSettings(),
     sync: mode === 'live' ? { conversations: 'loading', friends: 'loading' } : { conversations: 'ready', friends: 'ready' },
+    groupMeta: {},
+    blockedIds: [],
   };
 }
 
@@ -311,6 +322,53 @@ export function StoreProvider({
     return () => { disposed = true; unsubscribe(); };
   }, [mode, actions, friendKey]);
 
+  // ── LIVE MODE: group chats, friends & requests in real time, block list ──
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let disposed = false;
+    const unsubs: (() => void)[] = [];
+    loadHangout().then(h => {
+      if (disposed) return;
+      unsubs.push(h.subscribeGroupMeta(meta => actions.setGroupMeta(meta)));
+      let first = true;
+      const refresh = () => { if (first) { first = false; return; } actions.refreshLiveFriends().catch(() => {}); };
+      unsubs.push(h.subscribeFriendIds(refresh));
+      let firstReq = true;
+      unsubs.push(h.subscribeIncomingRequests(() => { if (firstReq) { firstReq = false; return; } actions.refreshLiveFriends().catch(() => {}); }));
+      unsubs.push(h.subscribeBlocked(ids => setState(s => ({ ...s, blockedIds: ids }))));
+    }).catch(() => {});
+    return () => { disposed = true; unsubs.forEach(u => u()); };
+  }, [mode, actions]);
+
+  // ── LIVE MODE: presence heartbeat (respects "Show online status") ──────────
+  const showOnline = state.settings.privacy.showOnlineStatus && state.me.status !== 'offline';
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const beat = () => loadHangout().then(h => h.heartbeat(showOnline && document.visibilityState === 'visible')).catch(() => {});
+    beat();
+    if (showOnline) timer = setInterval(beat, 60_000);
+    document.addEventListener('visibilitychange', beat);
+    const bye = () => { loadHangout().then(h => h.heartbeat(false)).catch(() => {}); };
+    window.addEventListener('pagehide', bye);
+    return () => { if (timer) clearInterval(timer); document.removeEventListener('visibilitychange', beat); window.removeEventListener('pagehide', bye); };
+  }, [mode, showOnline]);
+
+  // ── LIVE MODE: live profiles + online status of everyone I talk to ─────────
+  const peopleKey = Array.from(new Set([...state.friendIds, ...state.conversations.flatMap(c => c.participantIds)]))
+    .filter(id => id !== state.me.uid).sort().join(',');
+  useEffect(() => {
+    if (mode !== 'live' || !peopleKey) return;
+    let disposed = false;
+    let unsubscribe = () => {};
+    loadHangout().then(h => {
+      if (disposed) return;
+      unsubscribe = h.subscribeProfiles(peopleKey.split(','), profiles => actions.mergeLiveProfiles(profiles));
+    }).catch(() => {});
+    const tick = setInterval(() => actions.expirePresence(), 60_000);
+    return () => { disposed = true; unsubscribe(); clearInterval(tick); };
+  }, [mode, actions, peopleKey]);
+
   const activeId = state.activeConversationId;
   const activeIsLive = state.conversations.find(c => c.id === activeId)?.source === 'live';
   useEffect(() => {
@@ -323,7 +381,7 @@ export function StoreProvider({
 
   const caps: Capabilities = useMemo(() => (mode === 'demo'
     ? { editMessages: true, deleteMessages: true, groups: true, removeFriend: true, cancelFriendRequest: true }
-    : { editMessages: false, deleteMessages: false, groups: false, removeFriend: false, cancelFriendRequest: false }), [mode]);
+    : { editMessages: false, deleteMessages: false, groups: true, removeFriend: true, cancelFriendRequest: true }), [mode]);
 
   const value = useMemo(() => ({ state, mode, caps, actions }), [state, mode, caps, actions]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
@@ -453,6 +511,15 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         const live: ChatConversation[] = convos.map(c => {
           const prev = existing.get(c.id);
           const other = c.participantIds.find(p => p !== me) ?? '';
+          const group = s.groupMeta[c.id];
+          if (group) {
+            return {
+              ...c, kind: 'group', name: group.name, title: group.name, description: group.description, adminIds: group.adminIds,
+              color: colorFor(c.id), createdAt: prev?.createdAt ?? c.updatedAt, createdBy: group.createdBy, muted: prev?.muted,
+              unreadCount: prev && s.activeConversationId !== c.id ? Math.max(prev.unreadCount, c.unreadCount) : c.unreadCount,
+              source: 'live',
+            };
+          }
           return {
             ...c,
             kind: 'direct',
@@ -468,7 +535,8 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         const ids = new Set(live.map(c => c.id));
         return {
           ...s,
-          conversations: [...live, ...s.conversations.filter(c => !ids.has(c.id))],
+          // Live mode: the snapshot is the full list (also drops groups you left or were removed from).
+          conversations: [...live, ...s.conversations.filter(c => !ids.has(c.id) && c.source !== 'live')],
           sync: { ...s.sync, conversations: 'ready' },
         };
       });
@@ -486,6 +554,45 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         return { ...s, moments: next };
       });
       api.ensureProfiles(moments.map(m => m.ownerId)).catch(() => {});
+    },
+
+    setGroupMeta(meta: Record<string, GroupMeta>) {
+      set(s => ({
+        ...s,
+        groupMeta: meta,
+        conversations: s.conversations.map(c => {
+          const g = meta[c.id];
+          return g ? { ...c, kind: 'group', name: g.name, title: g.name, description: g.description, adminIds: g.adminIds, createdBy: g.createdBy } : c;
+        }),
+      }));
+    },
+
+    mergeLiveProfiles(profiles: (UserProfile & { lastSeenAt?: number; coverUrl?: string })[]) {
+      set(s => {
+        const users = { ...s.users };
+        profiles.forEach(p => {
+          if (p.uid === s.me.uid) return;
+          const prev = users[p.uid];
+          users[p.uid] = { ...toAppUser(p, 'live', prev), status: p.presence === 'online' ? 'online' : 'offline', lastSeenAt: p.lastSeenAt, coverUrl: p.coverUrl };
+        });
+        return { ...s, users };
+      });
+    },
+
+    /** Mark users offline once their last heartbeat is too old. */
+    expirePresence() {
+      const cutoff = Date.now() - 150_000;
+      set(s => {
+        let changed = false;
+        const users = { ...s.users };
+        Object.values(users).forEach(u => {
+          if (u.uid !== s.me.uid && u.source === 'live' && u.status !== 'offline' && (u.lastSeenAt ?? 0) < cutoff) {
+            users[u.uid] = { ...u, status: 'offline' };
+            changed = true;
+          }
+        });
+        return changed ? { ...s, users } : s;
+      });
     },
 
     /** Live Flames from Firestore. */
@@ -522,15 +629,16 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       if (mode !== 'live') return;
       const me = get().me.uid;
       try {
-        const [friends, requests] = await Promise.all([adapter.listFriends(me), adapter.listFriendRequests(me)]);
+        const h = await loadHangout();
+        const [friends, requests, outgoing] = await Promise.all([adapter.listFriends(me), adapter.listFriendRequests(me), h.listOutgoingRequests().catch(() => [])]);
         friends.forEach(ensureUserFromProfile);
-        await api.ensureProfiles(requests.map(r => r.fromUid));
+        await api.ensureProfiles([...requests.map(r => r.fromUid), ...outgoing.map(r => r.toUid)]);
         set(s => ({
           ...s,
           friendIds: friends.map(f => f.uid),
           requests: [
             ...requests.map(r => ({ ...r, source: 'live' as const })),
-            ...s.requests.filter(r => r.fromUid === me && r.status === 'pending'),
+            ...outgoing.map(r => ({ id: r.id, fromUid: me, toUid: r.toUid, status: 'pending' as const, createdAt: r.createdAt, source: 'live' as const })),
           ],
           sync: { ...s.sync, friends: 'ready' },
         }));
@@ -721,7 +829,12 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     // ── Groups (no backend contract yet → local) ────────────────────────────
-    createGroup(name: string, memberIds: string[]): string {
+    async createGroup(name: string, memberIds: string[]): Promise<string> {
+      if (mode === 'live') {
+        const h = await loadHangout();
+        const id = await h.createGroup(name, memberIds);
+        return id;
+      }
       const s = get();
       const id = uid('group');
       const members = Array.from(new Set([s.me.uid, ...memberIds]));
@@ -736,17 +849,22 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       return id;
     },
 
-    updateGroup(convId: string, updates: { name?: string; description?: string }) {
+    async updateGroup(convId: string, updates: { name?: string; description?: string }) {
+      if (mode === 'live') { await (await loadHangout()).updateGroup(convId, updates); return; }
       const s = get();
       const conv = s.conversations.find(c => c.id === convId);
       updateConv(convId, c => ({ ...c, ...updates, title: updates.name ?? c.title }));
       if (updates.name && conv && updates.name !== conv.name) systemLine(convId, `${s.me.displayName} renamed the group to "${updates.name}"`);
     },
 
-    addGroupMembers(convId: string, uids: string[]) {
+    async addGroupMembers(convId: string, uids: string[]) {
       const s = get();
       const conv = s.conversations.find(c => c.id === convId);
       if (!conv) return;
+      if (mode === 'live') {
+        await (await loadHangout()).setGroupMembers(convId, Array.from(new Set([...conv.participantIds, ...uids])), conv.adminIds);
+        return;
+      }
       const added = uids.filter(u => !conv.participantIds.includes(u));
       if (!added.length) return;
       updateConv(convId, c => ({ ...c, participantIds: [...c.participantIds, ...added] }));
@@ -754,18 +872,30 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       refreshPreview(convId);
     },
 
-    removeGroupMember(convId: string, memberId: string) {
+    async removeGroupMember(convId: string, memberId: string) {
       const s = get();
+      if (mode === 'live') {
+        const conv = s.conversations.find(c => c.id === convId);
+        if (conv) await (await loadHangout()).setGroupMembers(convId, conv.participantIds.filter(p => p !== memberId), conv.adminIds.filter(a => a !== memberId));
+        return;
+      }
       updateConv(convId, c => ({ ...c, participantIds: c.participantIds.filter(p => p !== memberId), adminIds: c.adminIds.filter(p => p !== memberId) }));
       systemLine(convId, `${s.me.displayName} removed ${userOf(s, memberId).displayName}`);
       refreshPreview(convId);
     },
 
-    toggleGroupAdmin(convId: string, memberId: string) {
+    async toggleGroupAdmin(convId: string, memberId: string) {
+      if (mode === 'live') {
+        const conv = get().conversations.find(c => c.id === convId);
+        if (conv) await (await loadHangout()).setGroupMembers(convId, conv.participantIds, conv.adminIds.includes(memberId) ? conv.adminIds.filter(a => a !== memberId) : [...conv.adminIds, memberId]);
+        return;
+      }
       updateConv(convId, c => ({ ...c, adminIds: c.adminIds.includes(memberId) ? c.adminIds.filter(a => a !== memberId) : [...c.adminIds, memberId] }));
     },
 
-    leaveConversation(convId: string) {
+    async leaveConversation(convId: string) {
+      const conv = get().conversations.find(c => c.id === convId);
+      if (mode === 'live' && conv?.kind === 'group') await (await loadHangout()).leaveGroup(convId);
       set(s => {
         const messages = { ...s.messages };
         delete messages[convId];
@@ -804,6 +934,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         throw new Error('A pending request already exists.');
       }
       await adapter.sendFriendRequest(toUid);
+      if (mode === 'live') { await api.refreshLiveFriends(); return; }
       const req: FriendRequestView = { id: uid('req'), fromUid: me, toUid, status: 'pending', createdAt: Date.now(), source: mode };
       set(st => ({ ...st, requests: [req, ...st.requests] }));
       // Demo: online users accept after a moment so the full flow can be seen.
@@ -824,7 +955,8 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       }
     },
 
-    cancelFriendRequest(requestId: string) {
+    async cancelFriendRequest(requestId: string) {
+      if (mode === 'live') await (await loadHangout()).cancelFriendRequest(requestId);
       set(s => ({ ...s, requests: s.requests.filter(r => r.id !== requestId) }));
     },
 
@@ -841,7 +973,8 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       if (mode === 'live') api.refreshLiveFriends().catch(() => {});
     },
 
-    removeFriend(friendId: string) {
+    async removeFriend(friendId: string) {
+      if (mode === 'live') await (await loadHangout()).removeFriend(friendId);
       set(s => ({ ...s, friendIds: s.friendIds.filter(f => f !== friendId) }));
     },
 
@@ -881,7 +1014,14 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     async setCover(file: File, controls?: UploadControls) {
       const check = validateMedia(file, ['image']);
       if (!check.ok) throw new Error(check.error);
-      const { url } = await localUpload(file, controls);
+      let url: string;
+      if (mode === 'live') {
+        const h = await loadHangout();
+        url = (await h.uploadSharedMedia(file, `covers_${get().me.uid}`, controls)).url;
+        await h.setCover(url);
+      } else {
+        url = (await localUpload(file, controls)).url;
+      }
       set(s => {
         const nextMe = { ...s.me, coverUrl: url };
         return { ...s, me: nextMe, users: { ...s.users, [nextMe.uid]: nextMe } };
@@ -889,6 +1029,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     removeAvatar() {
+      if (mode === 'live') loadHangout().then(h => h.clearAvatar()).catch(() => {});
       set(s => {
         const nextMe = { ...s.me, avatarUrl: undefined };
         return { ...s, me: nextMe, users: { ...s.users, [nextMe.uid]: nextMe } };

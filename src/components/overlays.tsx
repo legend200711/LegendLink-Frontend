@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Flame, ImagePlus, MessageCircle, UserCheck, UserMinus, UserPlus, UserX, Clock } from 'lucide-react';
+import { Flame, ImagePlus, MessageCircle, UserCheck, UserMinus, UserPlus, UserX, Clock, UserRound } from 'lucide-react';
 import { Modal } from './Modal';
 import { ShareFlow, type ShareRequest } from './ShareFlow';
 import { StoryViewer, type StoryGroup } from './StoryViewer';
@@ -73,6 +73,7 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
   const outgoing = state.requests.find(r => r.status === 'pending' && r.fromUid === me && r.toUid === uid);
   const flame = state.flames.find(f => f.friendId === uid && f.streakCount > 0);
   const sharedCommunities = state.communities.filter(c => c.members.some(m => m.uid === uid) && c.members.some(m => m.uid === me));
+  useEffect(() => { if (!isMe) actions.ensureProfiles([uid]).catch(() => {}); }, [uid, isMe, actions]);
 
   const run = async (fn: () => Promise<void> | void, success?: string) => {
     setBusy(true);
@@ -113,6 +114,7 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
       </div>
       <div className="user-sheet-actions">
         {isMe && <button type="button" className="btn btn-primary" onClick={() => { onClose(); navigate('/profile'); }}>Open my profile</button>}
+        {!isMe && <button type="button" className="btn btn-ghost" onClick={() => { onClose(); navigate(`/people/${uid}`); }}><UserRound size={16} aria-hidden="true" /> View profile</button>}
         {!isMe && isFriend && (
           <>
             <button type="button" className="btn btn-primary" onClick={message} disabled={busy}><MessageCircle size={16} aria-hidden="true" /> Message</button>
