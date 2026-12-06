@@ -163,7 +163,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
     direct('alex', 'purple', [
       msg(alex, '1', 'alex', 5 * HOUR, { text: 'Thanks for helping with the community rules draft 🙏' }),
       msg(alex, '2', ME, 70 * MINUTE, { text: 'Anytime. I left notes on the moderation section.' }),
-      msg(alex, '3', 'alex', 62 * MINUTE, { text: 'See you in the community!' }),
+      msg(alex, '3', 'alex', 62 * MINUTE, { text: 'See you there!' }),
     ], 0);
 
     const sam = dmId(ME, 'sam');

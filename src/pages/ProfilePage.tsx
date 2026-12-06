@@ -16,6 +16,7 @@ import { compactNumber, cx, errorMessage, timeAgoLong } from '../lib/util';
 import { PostCard } from './HomePage';
 import { useSignOut } from '../components/Navigation';
 import { CommunityAvatar, ROLE_LABEL } from './communityUi';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 type Tab = 'posts' | 'media' | 'moments' | 'friends' | 'about';
 
@@ -187,7 +188,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
           <span><b>{posts ? compactNumber(posts.length) : '–'}</b><small>Posts</small></span>
           <span><b>{moments.length}</b><small>Active Moments</small></span>
           {isMe && <span><b>{compactNumber(friends.length)}</b><small>Friends</small></span>}
-          {isMe && <span><b>{communities.length}</b><small>Communities</small></span>}
+          {isMe && COMMUNITIES_ENABLED && <span><b>{communities.length}</b><small>Communities</small></span>}
         </div>
       </section>
 
@@ -249,7 +250,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
                   {user.createdAt ? <div><dt>Joined</dt><dd>{new Date(user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</dd></div> : null}
                   {!isMe && <div><dt>Friendship</dt><dd>{isFriend ? 'Friends' : outgoing ? 'Request sent' : incoming ? 'Wants to be friends' : 'Not friends yet'}</dd></div>}
                 </dl>
-                {isMe && communities.length > 0 && (
+                {isMe && COMMUNITIES_ENABLED && communities.length > 0 && (
                   <>
                     <h3 className="section-title">Communities</h3>
                     <ul className="list-card">

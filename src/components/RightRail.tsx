@@ -7,6 +7,7 @@ import { conversationTitle, toAppUser, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { sortedConversations } from '../state/selectors';
 import { CommunityAvatar } from '../pages/communityUi';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 import { navigate } from '../lib/router';
 import { DAY, errorMessage, timeAgo } from '../lib/util';
 
@@ -57,7 +58,7 @@ export function RightRail() {
         ) : <p className="rail-empty">No conversations yet.</p>}
       </RailSection>
 
-      <CommunityHighlights />
+      {COMMUNITIES_ENABLED && <CommunityHighlights />}
 
       <RailSection title="Active members" icon={<Activity size={15} aria-hidden="true" />}>
         {others.length ? (

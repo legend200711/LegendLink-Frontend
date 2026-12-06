@@ -8,11 +8,12 @@ import { useToast } from '../components/feedback';
 import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { cx, errorMessage, timeAgo } from '../lib/util';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 const FILTERS: { value: 'all' | SavedKind; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'post', label: 'Posts' },
-  { value: 'community-message', label: 'Community messages' },
+  ...(COMMUNITIES_ENABLED ? [{ value: 'community-message' as const, label: 'Community messages' }] : []),
 ];
 
 export function SavedPage() {
@@ -21,7 +22,7 @@ export function SavedPage() {
   const toast = useToast();
   const [filter, setFilter] = useState<'all' | SavedKind>('all');
   const [busy, setBusy] = useState('');
-  const list = hang.saved.filter(s => filter === 'all' || s.kind === filter);
+  const list = hang.saved.filter(s => (COMMUNITIES_ENABLED || s.kind !== 'community-message') && (filter === 'all' || s.kind === filter));
 
   if (!hang.available) {
     return (
@@ -65,7 +66,7 @@ export function SavedPage() {
           })}
         </div>
       ) : (
-        <EmptyState icon={<Bookmark size={26} />} title={hang.saved.length ? 'Nothing in this filter' : 'Nothing saved yet'} body="Tap the bookmark on a post or community message to keep it here." />
+        <EmptyState icon={<Bookmark size={26} />} title={hang.saved.length ? 'Nothing in this filter' : 'Nothing saved yet'} body={COMMUNITIES_ENABLED ? 'Tap the bookmark on a post or community message to keep it here.' : 'Tap the bookmark on a post to keep it here.'} />
       )}
     </div>
   );

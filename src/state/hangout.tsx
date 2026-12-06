@@ -9,6 +9,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { UserSettings, CommunityInvite, HangoutCommunity, HangoutNotification, HangoutRole, HomePost, SavedItem } from '../models';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 import type { LiveProfile } from '../services/liveHangout';
 import { loadHangout, useStore } from './store';
 
@@ -62,9 +63,10 @@ export function HangoutProvider({ children }: { children: ReactNode }) {
     loadHangout().then(h => {
       if (disposed) return;
       unsubs.push(h.subscribeNotifications(setNotifications));
-      unsubs.push(h.subscribeMyInvites(setInvites));
       unsubs.push(h.subscribeSaved(setSaved));
-      unsubs.push(h.subscribeCommunities(list => {
+      if (COMMUNITIES_ENABLED) unsubs.push(h.subscribeMyInvites(setInvites));
+      if (!COMMUNITIES_ENABLED) setCommunitiesReady(true);
+      else unsubs.push(h.subscribeCommunities(list => {
         communitiesRef.current = list;
         setCommunities(list);
         setCommunitiesReady(true);
@@ -152,6 +154,6 @@ export function notificationAllowed(kind: string, prefs: UserSettings['notificat
   if (kind === 'message') return prefs.messages;
   if (kind === 'friend_request' || kind === 'friend_accepted') return prefs.friendRequests;
   if (kind === 'reaction') return prefs.reactions;
-  if (kind.startsWith('community_')) return prefs.communityInvites;
+  if (kind.startsWith('community_')) return COMMUNITIES_ENABLED && prefs.communityInvites;
   return true;
 }

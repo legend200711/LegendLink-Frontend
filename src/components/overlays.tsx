@@ -9,6 +9,7 @@ import { useConfirm, useToast } from './feedback';
 import { useStore, userOf } from '../state/store';
 import { navigate } from '../lib/router';
 import { errorMessage } from '../lib/util';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 interface Overlays {
   openShare: (request?: ShareRequest) => void;
@@ -117,7 +118,7 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
         <div className="chip-row">
           {isFriend && <Pill tone="green"><UserCheck size={12} aria-hidden="true" /> Friends</Pill>}
           {flame && <Pill tone="blue"><Flame size={12} aria-hidden="true" /> {flame.streakCount}-day flame</Pill>}
-          {sharedCommunities.length > 0 && <Pill tone="muted">{sharedCommunities.length} shared {sharedCommunities.length === 1 ? 'community' : 'communities'}</Pill>}
+          {COMMUNITIES_ENABLED && sharedCommunities.length > 0 && <Pill tone="muted">{sharedCommunities.length} shared {sharedCommunities.length === 1 ? 'community' : 'communities'}</Pill>}
         </div>
       </div>
       <div className="user-sheet-actions">

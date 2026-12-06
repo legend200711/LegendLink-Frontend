@@ -12,6 +12,7 @@ import { useToast } from '../components/feedback';
 import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { ROLE_LABEL, CommunityAvatar } from './communityUi';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 import { appMode } from '../services/adapter';
 import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
@@ -27,7 +28,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof Bell; hint: string }[
   { id: 'messaging', label: 'Messaging', icon: MessageCircle, hint: 'Receipts and typing' },
   { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'What you hear about' },
   { id: 'moments', label: 'Moments', icon: Camera, hint: 'Default audience' },
-  { id: 'communities', label: 'Communities', icon: Crown, hint: 'Your spaces and invites' },
+  ...(COMMUNITIES_ENABLED ? [{ id: 'communities' as const, label: 'Communities', icon: Crown, hint: 'Your spaces and invites' }] : []),
   { id: 'appearance', label: 'Appearance', icon: Palette, hint: 'Theme and text' },
   { id: 'security', label: 'Security', icon: Lock, hint: 'Password reset' },
   { id: 'blocked', label: 'Blocked users', icon: Ban, hint: 'People you blocked' },
@@ -59,7 +60,7 @@ export function SettingsPage({ section: routeSection }: { section?: string }) {
           {section === 'appearance' && <AppearanceSection />}
           {section === 'account' && <AccountSection />}
           {section === 'messaging' && <MessagingSection />}
-          {section === 'communities' && <CommunityPrefsSection />}
+          {section === 'communities' && COMMUNITIES_ENABLED && <CommunityPrefsSection />}
           {section === 'security' && <SecuritySection />}
           {section === 'blocked' && <BlockedSection />}
           {section === 'install' && <InstallSection />}
@@ -215,7 +216,7 @@ function NotificationsSection() {
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
         <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description="Reactions to your messages and Moments." />
-        <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Communities" description="Invitations, announcements, events and join activity." />
+        {COMMUNITIES_ENABLED && <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Communities" description="Invitations, announcements, events and join activity." />}
         <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />
         {mode === 'demo' && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame warnings" description="When a Legend Flame is about to go out." />}
       </div>
@@ -364,7 +365,7 @@ function AboutSection() {
     { feature: 'Edit and delete direct messages', live: false },
     { feature: 'Moments: photo, video and text (friends or only me)', live: true },
     { feature: 'Home feed: posts, reactions, comments', live: true },
-    { feature: 'Communities: channels, roles, events, media, invitations', live: true },
+    ...(COMMUNITIES_ENABLED ? [{ feature: 'Communities: channels, roles, events, media, invitations', live: true }] : []),
     { feature: 'Notifications, saved items, blocked users', live: true },
     { feature: 'Legend Flames', live: true },
     { feature: 'Privacy and notification preferences (stored on this device)', live: false },
@@ -477,7 +478,7 @@ function SecuritySection() {
       <Panel title="Protecting your account">
         <ul className="plain-list">
           <li>Sign-in is handled by Firebase Authentication; your password is never stored by Legends Hangout.</li>
-          <li>Messages, posts and communities are protected by server-side security rules: only the people allowed can read them.</li>
+          <li>Messages and posts are protected by server-side security rules: only the people allowed can read them.</li>
           <li>Signed in on a shared device? Use Log out in the main menu when you’re done.</li>
         </ul>
       </Panel>

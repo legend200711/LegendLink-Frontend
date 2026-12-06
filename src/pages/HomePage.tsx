@@ -10,6 +10,7 @@ import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { hasUnseen, myMoments, storyGroups } from '../state/selectors';
 import { CommunityAvatar } from './communityUi';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 import { navigate, profilePath } from '../lib/router';
 import { cx, errorMessage, greeting, timeAgo } from '../lib/util';
 
@@ -36,7 +37,7 @@ export function HomePage() {
             <small>@{me.username}</small>
             <span className="welcome-stats">
               <span><b>{state.friendIds.length}</b> friends</span>
-              <span><b>{myCommunities.length}</b> communities</span>
+              {COMMUNITIES_ENABLED && <span><b>{myCommunities.length}</b> communities</span>}
               <span><b>{onlineFriends.length}</b> online</span>
             </span>
           </span>
@@ -52,7 +53,7 @@ export function HomePage() {
         </div>
         <div className="home-side">
           <FriendsOnlineCard />
-          <CommunityActivityCard />
+          {COMMUNITIES_ENABLED && <CommunityActivityCard />}
         </div>
       </div>
     </div>

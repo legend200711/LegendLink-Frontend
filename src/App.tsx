@@ -19,6 +19,7 @@ import { MessagesPage } from './pages/MessagesPage';
 import { FriendsPage } from './pages/FriendsPage';
 import { MomentsPage } from './pages/MomentsPage';
 import { CommunitiesPage } from './pages/CommunitiesPage';
+import { COMMUNITIES_ENABLED } from './lib/features';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
@@ -131,6 +132,7 @@ function Shell() {
     if (!segments.length) navigate(START, { replace: true });
     if (segments[0] === 'flames') navigate('/friends/flames', { replace: true });
     if (segments[0] === 'studio') navigate(START, { replace: true });
+    if (segments[0] === 'communities' && !COMMUNITIES_ENABLED) navigate(START, { replace: true });
     // Old "profile/<settings section>" links now live under /settings.
     if (segments[0] === 'profile' && segments[1]) navigate(`/settings/${segments[1]}`, { replace: true });
   }, [segments.length, segments[0], segments[1]]);
@@ -146,7 +148,7 @@ function Shell() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', a.theme === 'abyss' ? '#000000' : a.theme === 'nebula' ? '#060a1c' : '#050914');
   }, [state.settings.appearance]);
 
-  const inCommunity = page === 'Communities' && !!segments[1];
+  const inCommunity = COMMUNITIES_ENABLED && page === 'Communities' && !!segments[1];
   const label = PAGE_LABEL[page] ?? 'Legends Hangout';
   useEffect(() => {
     document.title = `${label} · Legends Hangout`;
@@ -184,7 +186,7 @@ function Shell() {
             {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
             {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
             {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
-            {page === 'Communities'   && <CommunitiesPage communityId={segments[1]} section={segments[2]} channelId={segments[3]} />}
+            {page === 'Communities' && COMMUNITIES_ENABLED && <CommunitiesPage communityId={segments[1]} section={segments[2]} channelId={segments[3]} />}
             {page === 'Notifications' && <NotificationsPage />}
             {page === 'Saved'         && <SavedPage />}
             {page === 'Profile'       && <ProfilePage uid={segments[0] === 'people' ? segments[1] : undefined} />}

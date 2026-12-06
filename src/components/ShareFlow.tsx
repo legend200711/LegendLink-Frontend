@@ -15,6 +15,7 @@ import { isAbort, useStore } from '../state/store';
 import { normalizeMediaFile, validateMedia } from '../lib/media';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, formatBytes } from '../lib/util';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 export interface ShareRequest {
   file?: File;
@@ -65,7 +66,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
     setDoneRoute('');
     setAudience(startAudience());
     setSelectedUids(state.settings.moments.defaultSelected);
-    setTargetKind(mode === 'live' && (t?.kind === 'group' || t?.kind === 'community') ? 'direct' : t?.kind ?? 'direct');
+    setTargetKind((mode === 'live' && t?.kind === 'group') || (t?.kind === 'community' && (mode === 'live' || !COMMUNITIES_ENABLED)) ? 'direct' : t?.kind ?? 'direct');
     setDirectId(t?.kind === 'direct' && t.userId ? [t.userId] : []);
     setGroupId(t?.kind === 'group' && t.conversationId ? [t.conversationId] : []);
     setCommunityId(t?.kind === 'community' && t.communityId ? t.communityId : '');
@@ -266,7 +267,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
                   { value: 'group' as const, label: 'Group', icon: <Users size={14} aria-hidden="true" /> },
                   { value: 'moment' as const, label: 'Moment', icon: <Camera size={14} aria-hidden="true" /> },
                   { value: 'community' as const, label: 'Community', icon: <Globe size={14} aria-hidden="true" /> },
-                ].filter(o => mode !== 'live' || o.value === 'direct' || o.value === 'moment')}
+                ].filter(o => (mode !== 'live' || o.value === 'direct' || o.value === 'moment') && (COMMUNITIES_ENABLED || o.value !== 'community'))}
               />
             </div>
 

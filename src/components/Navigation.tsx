@@ -22,6 +22,7 @@ import { PAGE_PATHS } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
 import { CommunityAvatar } from '../pages/communityUi';
 import { CreateCommunity } from '../pages/CommunitiesPage';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 export interface NavItem {
   page: Page;
@@ -48,13 +49,19 @@ const SIDEBAR_ITEMS: NavItem[] = [
 ];
 
 /** Phone bottom bar: the camera sits in the middle. */
-const BOTTOM_LEFT: NavItem[] = [
+const BOTTOM_LEFT: NavItem[] = COMMUNITIES_ENABLED ? [
   { page: 'Communities', label: 'Communities', icon: Crown,         hint: 'Your communities' },
   { page: 'Messages',    label: 'Chats',       icon: MessageCircle, hint: 'Private and group chats' },
+] : [
+  { page: 'Messages',    label: 'Chats',       icon: MessageCircle, hint: 'Private and group chats' },
+  { page: 'Moments',     label: 'Moments',     icon: Sparkles,      hint: '24-hour Moments' },
 ];
-const BOTTOM_RIGHT: NavItem[] = [
+const BOTTOM_RIGHT: NavItem[] = COMMUNITIES_ENABLED ? [
   { page: 'Moments', label: 'Moments', icon: Sparkles,   hint: '24-hour Moments' },
   { page: 'Home',    label: 'Feed',    icon: LayoutGrid, hint: 'Posts from you and your friends' },
+] : [
+  { page: 'Home',    label: 'Feed',    icon: LayoutGrid, hint: 'Posts from you and your friends' },
+  { page: 'Friends', label: 'Friends', icon: Users,      hint: 'Friends, requests and Flames' },
 ];
 
 const BADGE_LABEL: Partial<Record<Page, string>> = {
@@ -74,11 +81,11 @@ export function useNavBadges(): Partial<Record<Page, number>> {
   const prefs = state.settings.notifications;
   const stored = mode === 'live'
     ? hang.notifications.filter(n => !n.read && !blocked.has(n.fromUid) && notificationAllowed(n.kind, prefs)).length
-    : state.notifications.filter(n => !n.read).length;
+    : state.notifications.filter(n => !n.read && (COMMUNITIES_ENABLED || n.kind !== 'community_invite')).length;
   return {
     Messages: unreadMessages,
     Friends: incoming,
-    Notifications: stored + (prefs.friendRequests ? incoming : 0) + (prefs.communityInvites ? hang.invites.length : 0),
+    Notifications: stored + (prefs.friendRequests ? incoming : 0) + (COMMUNITIES_ENABLED && prefs.communityInvites ? hang.invites.length : 0),
     Communities: hang.invites.length,
   };
 }
@@ -127,6 +134,11 @@ export function useSignOut() {
 /* ── Community rail (tablet + desktop) ───────────────────────────────────── */
 
 export function CommunityRail({ communityId, page }: { communityId?: string; page: Page }) {
+  if (!COMMUNITIES_ENABLED) return null;
+  return <CommunityRailInner communityId={communityId} page={page} />;
+}
+
+function CommunityRailInner({ communityId, page }: { communityId?: string; page: Page }) {
   const hang = useHangout();
   const [createOpen, setCreateOpen] = useState(false);
   const mine = hang.communities.filter(c => hang.myRoles[c.id]);
@@ -161,6 +173,7 @@ export function Sidebar({ page }: { page: Page }) {
   const badges = useNavBadges();
   return (
     <aside className="sidebar" aria-label="Main navigation">
+      {!COMMUNITIES_ENABLED && <span className="side-brand"><Brand /></span>}
       <nav className="side-nav">
         {SIDEBAR_ITEMS.map(item => <NavLink key={item.page} item={item} active={page === item.page} count={badges[item.page]} />)}
       </nav>
@@ -205,9 +218,9 @@ export function Topbar({ page, title }: { page: Page; title: string }) {
       </a>
       <h1 className="topbar-title">{title}</h1>
       <div className="topbar-actions">
-        <a href="#/friends" className={cx('icon-btn topbar-btn', page === 'Friends' && 'active')} aria-label={requests ? `Friends, ${requests} requests` : 'Friends'} aria-current={page === 'Friends' ? 'page' : undefined}>
+        {COMMUNITIES_ENABLED && <a href="#/friends" className={cx('icon-btn topbar-btn', page === 'Friends' && 'active')} aria-label={requests ? `Friends, ${requests} requests` : 'Friends'} aria-current={page === 'Friends' ? 'page' : undefined}>
           <UserPlus size={21} aria-hidden="true" />{requests > 0 && <span className="dot-badge" aria-hidden="true" />}
-        </a>
+        </a>}
         <a href="#/notifications" className={cx('icon-btn topbar-btn', page === 'Notifications' && 'active')} aria-label={notif ? `Notifications, ${notif} unread` : 'Notifications'} aria-current={page === 'Notifications' ? 'page' : undefined}>
           <Bell size={21} aria-hidden="true" />{notif > 0 && <CountBadge count={notif} label="unread notifications" />}
         </a>

@@ -12,6 +12,7 @@ import {
 } from '../lib/filters';
 import { normalizeMediaFile, validateMedia } from '../lib/media';
 import { cx, errorMessage, formatBytes } from '../lib/util';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 const PREVIEW_MAX_SIDE = 1280;
 
@@ -286,7 +287,7 @@ export function FilterStudioPage() {
               <div className="share-targets">
                 <button type="button" className="share-target" onClick={() => shareTo('direct')} disabled={!filter || exporting}><MessageCircle size={18} aria-hidden="true" /><span>Messages</span></button>
                 <button type="button" className="share-target" onClick={() => shareTo('moment')} disabled={!filter || exporting}><Camera size={18} aria-hidden="true" /><span>Moments</span></button>
-                {mode !== 'live' && <button type="button" className="share-target" onClick={() => shareTo('community')} disabled={!filter || exporting}><Globe size={18} aria-hidden="true" /><span>Community</span></button>}
+                {mode !== 'live' && COMMUNITIES_ENABLED && <button type="button" className="share-target" onClick={() => shareTo('community')} disabled={!filter || exporting}><Globe size={18} aria-hidden="true" /><span>Community</span></button>}
                 {canNativeShare && <button type="button" className="share-target" onClick={nativeShare} disabled={!filter || exporting}><Share2 size={18} aria-hidden="true" /><span>Device</span></button>}
               </div>
               {!filter && <p className="muted small">Choose a filter to export.</p>}

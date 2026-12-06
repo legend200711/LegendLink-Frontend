@@ -7,6 +7,7 @@ import { loadHangout, useStore, userOf } from '../state/store';
 import { notificationAllowed, useHangout } from '../state/hangout';
 import { navigate } from '../lib/router';
 import { cx, dayLabel, errorMessage, timeAgo } from '../lib/util';
+import { COMMUNITIES_ENABLED } from '../lib/features';
 
 const KIND_META: Record<NotificationKind, { icon: typeof Bell; tone: string; label: string }> = {
   message: { icon: MessageCircle, tone: 'blue', label: 'Message' },
@@ -30,9 +31,10 @@ function DemoNotifications() {
   const toast = useToast();
   const confirm = useConfirm();
   const [filter, setFilter] = useState<Filter>('all');
-  const unread = state.notifications.filter(n => !n.read).length;
+  const unread = state.notifications.filter(n => !n.read && (COMMUNITIES_ENABLED || n.kind !== 'community_invite')).length;
 
   const list = state.notifications
+    .filter(n => COMMUNITIES_ENABLED || n.kind !== 'community_invite')
     .filter(n => filter === 'all'
       || (filter === 'unread' && !n.read)
       || (filter === 'social' && ['message', 'friend_request', 'community_invite'].includes(n.kind))
@@ -270,7 +272,7 @@ function LiveNotifications() {
           { value: 'all', label: 'All' },
           { value: 'unread', label: `Unread${unread ? ` (${unread})` : ''}` },
           { value: 'social', label: 'Social' },
-          { value: 'community', label: 'Communities' },
+          ...(COMMUNITIES_ENABLED ? [{ value: 'community' as const, label: 'Communities' }] : []),
           { value: 'activity', label: 'Activity' },
         ]} />
       </div>
@@ -322,7 +324,7 @@ function LiveNotifications() {
           </ul>
         </Panel>
       )) : (
-        <EmptyState icon={<Bell size={26} />} title={filter === 'all' ? 'No notifications yet' : 'Nothing here'} body="Messages, friend requests, community invites, announcements, events, reactions, replies and mentions show up here." />
+        <EmptyState icon={<Bell size={26} />} title={filter === 'all' ? 'No notifications yet' : 'Nothing here'} body={COMMUNITIES_ENABLED ? "Messages, friend requests, community invites, announcements, events, reactions, replies and mentions show up here." : "Messages, friend requests, reactions, comments and mentions show up here."} />
       )}
     </div>
   );
