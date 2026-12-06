@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, AudioLines, Type, Camera, Clock, Eye, Lock, Plus, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
+import { Archive, AudioLines, Type, Camera, Clock, Eye, Lock, Plus, Sparkles, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
 import type { NexusMoment } from '../models';
 import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, TabPanel, Tabs } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
@@ -12,7 +12,7 @@ import { countdown, cx, timeAgo, timeAgoLong } from '../lib/util';
 
 export function MomentsPage({ tab: routeTab }: { tab?: string }) {
   const { state, actions, mode } = useStore();
-  const { openShare, openStories } = useOverlays();
+  const { openShare, openStories, openFilters } = useOverlays();
   const toast = useToast();
   const confirm = useConfirm();
   const tab = routeTab === 'archive' ? 'archive' : 'feed';
@@ -39,7 +39,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
         title="Moments"
         badge={mode === 'demo' ? <DemoBadge hint="Demo mode: Moments are simulated locally." /> : undefined}
         subtitle="Photos, videos and text that disappear after 24 hours. You choose who sees each one."
-        actions={<div className="btn-row"><button type="button" className="btn btn-ghost" onClick={() => setTextOpen(true)}><Type size={16} aria-hidden="true" /> Text Moment</button><button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Photo or video</button></div>}
+        actions={<div className="btn-row"><button type="button" className="btn btn-ghost" onClick={openFilters}><Sparkles size={16} aria-hidden="true" /> Filters Studio</button><button type="button" className="btn btn-ghost" onClick={() => setTextOpen(true)}><Type size={16} aria-hidden="true" /> Text Moment</button><button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Photo or video</button></div>}
       />
       <Tabs idBase="moments" label="Moments views" value={tab} onChange={t => navigate(t === 'feed' ? '/moments' : '/moments/archive', { replace: true })} tabs={[
         { value: 'feed', label: 'Your circle', count: groups.filter(g => hasUnseen(state, g)).length },

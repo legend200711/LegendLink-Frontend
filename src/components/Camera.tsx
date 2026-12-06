@@ -4,13 +4,13 @@
  * where the user chooses to send it to a friend, a group, a community or post it as a Moment.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Images, RefreshCw, X, Zap, ZapOff } from 'lucide-react';
+import { Images, RefreshCw, Sparkles, X, Zap, ZapOff } from 'lucide-react';
 import { MediaPickerButton } from './Media';
 import { useToast } from './feedback';
 
 type Facing = 'user' | 'environment';
 
-export function CameraScreen({ open, onClose, onCapture }: { open: boolean; onClose: () => void; onCapture: (file: File) => void }) {
+export function CameraScreen({ open, onClose, onCapture, onOpenFilters }: { open: boolean; onClose: () => void; onCapture: (file: File) => void; onOpenFilters?: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const toast = useToast();
@@ -105,7 +105,9 @@ export function CameraScreen({ open, onClose, onCapture }: { open: boolean; onCl
           <Images size={24} aria-hidden="true" />
         </MediaPickerButton>
         <button type="button" className="shutter" onClick={snap} disabled={!ready} aria-label="Take photo"><span /></button>
-        <span className="cam-spacer" aria-hidden="true" />
+        {onOpenFilters
+          ? <button type="button" className="cam-btn cam-filters" onClick={onOpenFilters} aria-label="Open Filters Studio"><Sparkles size={24} /></button>
+          : <span className="cam-spacer" aria-hidden="true" />}
       </div>
     </div>
   );

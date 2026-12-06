@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Flame, ImagePlus, MessageCircle, UserCheck, UserMinus, UserPlus, UserX, Clock, UserRound } from 'lucide-react';
 import { Modal } from './Modal';
 import { ShareFlow, type ShareRequest } from './ShareFlow';
@@ -11,12 +11,17 @@ import { navigate } from '../lib/router';
 import { errorMessage } from '../lib/util';
 import { COMMUNITIES_ENABLED } from '../lib/features';
 
+// Filters Studio is loaded on demand so it adds nothing to the app's startup.
+const FiltersStudio = lazy(() => import('../features/filters/FiltersStudio'));
+
 interface Overlays {
   openShare: (request?: ShareRequest) => void;
   openUser: (uid: string) => void;
   openStories: (groups: StoryGroup[], startGroup: number, startIndex?: number) => void;
   /** Full-screen camera; the capture continues into the share flow. */
   openCamera: () => void;
+  /** Filters Studio: live AR filters; captures continue into the share flow. */
+  openFilters: () => void;
 }
 
 const OverlayContext = createContext<Overlays | null>(null);
@@ -34,6 +39,9 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   const [camera, setCamera] = useState(false);
   const openCamera = useCallback(() => { setUserId(null); setCamera(true); }, []);
   const closeCamera = useCallback(() => setCamera(false), []);
+  const [filters, setFilters] = useState(false);
+  const openFilters = useCallback(() => { setUserId(null); setCamera(false); setFilters(true); }, []);
+  const closeFilters = useCallback(() => setFilters(false), []);
 
   const openShare = useCallback((request: ShareRequest = {}) => { setUserId(null); setShare({ ...request }); }, []);
   const openUser = useCallback((uid: string) => setUserId(uid), []);
@@ -50,20 +58,26 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
       setUserId(null);
       setStories(null);
       setCamera(false);
+      setFilters(false);
       if (!shareBusy.current) setShare(null);
     };
     window.addEventListener('hashchange', onNavigate);
     return () => window.removeEventListener('hashchange', onNavigate);
   }, []);
 
-  const value = useMemo(() => ({ openShare, openUser, openStories, openCamera }), [openShare, openUser, openStories, openCamera]);
+  const value = useMemo(() => ({ openShare, openUser, openStories, openCamera, openFilters }), [openShare, openUser, openStories, openCamera, openFilters]);
 
   return (
     <OverlayContext.Provider value={value}>
       {children}
       <ShareFlow request={share} onClose={() => setShare(null)} onBusyChange={busy => { shareBusy.current = busy; }} />
       {userId && <UserSheet uid={userId} onClose={() => setUserId(null)} onShare={target => openShare({ target })} />}
-      <CameraScreen open={camera} onClose={closeCamera} onCapture={file => { setCamera(false); openShare({ file, title: 'Send to…' }); }} />
+      <CameraScreen open={camera} onClose={closeCamera} onCapture={file => { setCamera(false); openShare({ file, title: 'Send to…' }); }} onOpenFilters={openFilters} />
+      {filters && (
+        <Suspense fallback={<div className="camera-screen" role="status" aria-label="Opening Filters Studio" />}>
+          <FiltersStudio onClose={closeFilters} onShare={(file, target, title) => { setFilters(false); openShare({ file, target, title }); }} />
+        </Suspense>
+      )}
       {stories && <StoryViewer groups={stories.groups} startGroup={stories.startGroup} startIndex={stories.startIndex} onClose={() => setStories(null)} />}
     </OverlayContext.Provider>
   );
