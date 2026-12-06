@@ -5,8 +5,8 @@ import type { AppNotification } from './models';
 import { appMode, loadBackend } from './services/adapter';
 import { StoreProvider, useStore } from './state/store';
 import { ConfirmProvider, ToastProvider, useToast } from './components/feedback';
-import { OverlayProvider, useOverlays } from './components/overlays';
-import { BottomNav, MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
+import { OverlayProvider } from './components/overlays';
+import { MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
 import { RightRail } from './components/RightRail';
 import { HangoutProvider } from './state/hangout';
 import { HomePage } from './pages/HomePage';
@@ -116,7 +116,6 @@ function Shell() {
   const segments = useRoute();
   const page = pageFromSegments(segments);
   const { state, mode } = useStore();
-  const { openShare } = useOverlays();
   const online = useOnline();
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
@@ -154,7 +153,6 @@ function Shell() {
     if (!isModalOpen()) mainRef.current?.focus({ preventScroll: true });
   }, [page, label]);
 
-  const create = () => openShare();
   const closeMenu = () => setDrawerOpen(false);
   const dismissBanner = () => {
     setBannerHidden(true);
@@ -165,10 +163,10 @@ function Shell() {
   return (
     <div className={cx('app', `page-${page.toLowerCase()}`, showRail && 'with-rail')}>
       <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>Skip to content</button>
-      <Sidebar page={page} onCreate={create} />
-      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} onCreate={create} />
+      <Sidebar page={page} />
+      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} />
       <div className="main-col">
-        <Topbar page={page} title={label} onMenuOpen={() => setDrawerOpen(true)} onSearch={() => navigate('/friends/find')} />
+        <Topbar menuOpen={drawerOpen} onMenuOpen={() => setDrawerOpen(true)} />
         {!online && (
           <div className="offline-banner" role="status"><WifiOff size={15} aria-hidden="true" /> You’re offline. You can browse, but sending and uploading are paused until you reconnect.</div>
         )}
@@ -192,10 +190,8 @@ function Shell() {
             {page === 'Settings'      && <SettingsPage section={segments[1]} />}
           </div>
         </main>
-        <footer className="app-footer"><span>© 2026 LEGENDS HANGOUT</span><span>WHERE LEGENDS CONNECT.</span></footer>
       </div>
       {showRail && <RightRail />}
-      <BottomNav page={page} />
     </div>
   );
 }

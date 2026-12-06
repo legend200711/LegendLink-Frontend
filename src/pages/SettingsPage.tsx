@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  Bell, Camera, Download, Info, KeyRound, Lock, LogOut, Monitor, Palette, Shield, Smartphone, UserRound, Users, UserRoundCheck,
+  Bell, Camera, Download, Info, KeyRound, Lock, Monitor, Palette, Shield, Smartphone, UserRound, Users, UserRoundCheck,
   Wifi, WifiOff, CircleCheck, ChevronRight, MessageCircle, Crown, Ban, ExternalLink,
 } from 'lucide-react';
 import type { MomentAudience } from '../types';
@@ -8,7 +8,7 @@ import type { AccentName, ThemeName, UserSettings } from '../models';
 import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented, Spinner, Toggle } from '../components/ui';
 import { MediaPickerButton } from '../components/Media';
 import { PeoplePicker } from '../components/PeoplePicker';
-import { useConfirm, useToast } from '../components/feedback';
+import { useToast } from '../components/feedback';
 import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { ROLE_LABEL, CommunityAvatar } from './communityUi';
@@ -22,7 +22,7 @@ type Section = 'profile' | 'account' | 'privacy' | 'messaging' | 'notifications'
 
 const SECTIONS: { id: Section; label: string; icon: typeof Bell; hint: string }[] = [
   { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Name, bio and photos' },
-  { id: 'account', label: 'Account', icon: KeyRound, hint: 'Details and sign out' },
+  { id: 'account', label: 'Account', icon: KeyRound, hint: 'Account details and password' },
   { id: 'privacy', label: 'Privacy', icon: Shield, hint: 'Who can reach you' },
   { id: 'messaging', label: 'Messaging', icon: MessageCircle, hint: 'Receipts and typing' },
   { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'What you hear about' },
@@ -121,8 +121,8 @@ function ProfileSection() {
             <MediaPickerButton className="btn btn-ghost btn-sm" kinds={['image']} onPick={avatar} onError={m => toast(m, 'error')} disabled={photo !== null}>
               {photo !== null ? <><Spinner size={14} label="Uploading" /> {photo}%</> : <><Camera size={15} aria-hidden="true" /> Change photo</>}
             </MediaPickerButton>
-            <a className="btn btn-ghost btn-sm" href="#/profile">Cover image on profile</a>
           </div>
+          <small className="muted">Change your cover image from the camera button on your profile.</small>
         </div>
         <label className="field"><span>Display name</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={40} required minLength={2} /></label>
         <label className="field">
@@ -267,9 +267,8 @@ function AppearanceSection() {
 // ─── Account ──────────────────────────────────────────────────────────────────
 
 function AccountSection() {
-  const { state, actions, mode } = useStore();
+  const { state, mode } = useStore();
   const toast = useToast();
-  const confirm = useConfirm();
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -288,16 +287,6 @@ function AccountSection() {
     }
   };
 
-  const signOut = async () => {
-    const ok = await confirm({ title: 'Sign out of Legends Hangout?', body: mode === 'demo' ? 'Your demo session ends. Demo messages and uploads reset next time.' : 'You’ll need your email and password to sign back in.', confirmLabel: 'Sign out', tone: 'danger' });
-    if (!ok) return;
-    try {
-      await actions.signOut();
-    } catch (err) {
-      toast(errorMessage(err, 'Sign out failed.'), 'error');
-    }
-  };
-
   return (
     <div className="stack">
       <Panel title="Account">
@@ -307,10 +296,6 @@ function AccountSection() {
           <div><dt>Member since</dt><dd>{state.me.createdAt ? new Date(state.me.createdAt).toLocaleDateString() : '—'}</dd></div>
           <div><dt>Connection</dt><dd>{mode === 'live' ? <Pill tone="green">Live backend</Pill> : <DemoBadge label="Demo mode" />}</dd></div>
         </dl>
-      </Panel>
-      <Panel title="Sign out" className="danger-panel">
-        <p className="muted">End this session on this device.</p>
-        <button type="button" className="btn btn-danger" onClick={signOut}><LogOut size={16} aria-hidden="true" /> Sign out</button>
       </Panel>
     </div>
   );
@@ -454,7 +439,7 @@ function CommunityPrefsSection() {
               </li>
             ))}
           </ul>
-        ) : <p className="muted">You haven’t joined a community yet. <a href="#/communities">Discover communities</a>.</p>}
+        ) : <p className="muted">You haven’t joined a community yet. Communities you join appear here.</p>}
       </Panel>
     </div>
   );
@@ -493,7 +478,7 @@ function SecuritySection() {
         <ul className="plain-list">
           <li>Sign-in is handled by Firebase Authentication; your password is never stored by Legends Hangout.</li>
           <li>Messages, posts and communities are protected by server-side security rules: only the people allowed can read them.</li>
-          <li>Signed in on a shared device? Sign out from <a href="#/settings/account">Account</a> when you’re done.</li>
+          <li>Signed in on a shared device? Use Log out in the main menu when you’re done.</li>
         </ul>
       </Panel>
     </div>

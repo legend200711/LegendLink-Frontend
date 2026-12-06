@@ -36,7 +36,7 @@ export function RightRail() {
         ) : <p className="rail-empty">{state.friendIds.length ? 'None of your friends are online right now.' : 'Add friends to see when they’re online.'}</p>}
       </RailSection>
 
-      <RailSection title="Recent conversations" icon={<MessageCircle size={15} aria-hidden="true" />} action={<a href="#/messages">All</a>}>
+      <RailSection title="Recent conversations" icon={<MessageCircle size={15} aria-hidden="true" />}>
         {recent.length ? (
           <ul className="rail-list">
             {recent.map(c => {
@@ -112,7 +112,7 @@ function CommunityHighlights() {
   const popular = [...hang.communities].filter(c => !hang.myRoles[c.id]).sort((a, b) => (hang.memberCounts[b.id] ?? 0) - (hang.memberCounts[a.id] ?? 0));
   const list = [...mine, ...popular].slice(0, 4);
   return (
-    <RailSection title="Community highlights" icon={<Crown size={15} aria-hidden="true" />} action={<a href="#/communities">Browse</a>}>
+    <RailSection title="Community highlights" icon={<Crown size={15} aria-hidden="true" />}>
       {list.length ? (
         <ul className="rail-list">
           {list.map(c => (

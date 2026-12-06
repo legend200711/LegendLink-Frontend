@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BellOff, Camera, MessageCircle, MessageSquarePlus, Plus, Search, Shield, Users } from 'lucide-react';
+import { BellOff, MessageCircle, MessageSquarePlus, Search, Shield, Users } from 'lucide-react';
 import { Avatar, CountBadge, DemoBadge, EmptyState, GroupAvatar, Segmented, Spinner } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { PeoplePicker } from '../components/PeoplePicker';
 import { useToast } from '../components/feedback';
 import { ChatView, highlight } from './ChatView';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
-import { sortedConversations, storyGroups, hasUnseen, onlineFriends } from '../state/selectors';
+import { sortedConversations, onlineFriends } from '../state/selectors';
 import type { AppUser } from '../models';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, timeAgo } from '../lib/util';
-import { useOverlays } from '../components/overlays';
 
 type Filter = 'all' | 'unread' | 'groups';
 
 export function MessagesPage({ conversationId }: { conversationId?: string }) {
   const { state, actions, mode } = useStore();
-  const { openShare, openStories } = useOverlays();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [newOpen, setNewOpen] = useState(false);
@@ -58,47 +56,18 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
   const unreadTotal = state.conversations.reduce((n, c) => n + c.unreadCount, 0);
   const loading = state.sync.conversations === 'loading';
 
-  // Stories data for the rail
-  const groups = useMemo(() => storyGroups(state), [state]);
-  const myMoments = state.moments.filter(m => m.ownerId === me && m.expiresAt > Date.now());
   const online = onlineFriends(state);
 
   return (
     <div className={cx('messages-page', active && 'has-active')}>
       {/* LEFT PANE — Inbox */}
       <aside className="convo-pane" aria-label="Conversations">
-
-        {/* Story strip — Moments */}
-        <div className="inbox-stories">
-          <div className="story-rail">
-            {/* Add Moment button */}
-            <button
-              type="button"
-              className="story-chip add"
-              onClick={() => myMoments.length
-                ? openStories([{ ownerId: me, moments: [...myMoments].reverse() }], 0)
-                : openShare({ target: { kind: 'moment' }, title: 'New Moment' })}
-            >
-              <span className={cx('story-ring', myMoments.length ? 'seen mine' : 'empty')}>
-                <Avatar user={state.me} size="md" />
-                {!myMoments.length && <i className="story-plus" aria-hidden="true"><Plus size={10} /></i>}
-              </span>
-              <b>{myMoments.length ? 'You' : 'Add'}</b>
-            </button>
-            {/* Friends' moments */}
-            {groups.map((g, idx) => {
-              const owner = userOf(state, g.ownerId);
-              return (
-                <button type="button" key={g.ownerId} className="story-chip" onClick={() => openStories(groups, idx)} aria-label={`View ${owner.displayName}'s Moment${hasUnseen(state, g) ? ', new' : ''}`}>
-                  <span className={cx('story-ring', hasUnseen(state, g) ? 'unseen' : 'seen')}>
-                    <Avatar user={owner} size="md" />
-                  </span>
-                  <b>{owner.displayName.split(' ')[0]}</b>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <header className="convo-head">
+          <h1>Messages</h1>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewOpen(true)}>
+            <MessageSquarePlus size={16} aria-hidden="true" /> New
+          </button>
+        </header>
 
         {/* Online friends strip */}
         {online.length > 0 && !q && (
@@ -106,7 +75,8 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
             <span className="online-label">Online now</span>
             <div className="online-mini-rail">
               {online.slice(0, 8).map(u => (
-                <button key={u.uid} type="button" className="online-mini" onClick={() => navigate(`/friends`)}>
+                <button key={u.uid} type="button" className="online-mini" title={`Message ${u.displayName}`} aria-label={`Message ${u.displayName}`}
+                  onClick={async () => { const id = await actions.startDirect(u.uid).catch(() => null); if (id) navigate(`/messages/${id}`); }}>
                   <Avatar user={u} size="sm" showStatus />
                 </button>
               ))}
@@ -155,7 +125,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
           {!loading && conversations.length === 0 && (
             <EmptyState compact icon={<MessageCircle size={20} />}
               title={q ? 'No conversations match' : filter === 'unread' ? 'No unread conversations' : filter === 'groups' ? 'No group conversations' : 'No conversations yet'}
-              body={q ? undefined : 'Start one with the + button.'}
+              body={q ? undefined : 'Start one with the New button above.'}
             />
           )}
 
@@ -180,11 +150,6 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
           <Shield size={12} aria-hidden="true" />
           {mode === 'demo' ? <><span>Demo conversations</span> <DemoBadge /></> : 'Your conversations are private'}
         </div>
-
-        {/* FAB — New conversation */}
-        <button type="button" className="inbox-fab" onClick={() => setNewOpen(true)} aria-label="New conversation">
-          <MessageSquarePlus size={22} aria-hidden="true" />
-        </button>
       </aside>
 
       {/* RIGHT PANE — Active chat */}
@@ -197,10 +162,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
           <div className="chat-placeholder">
             <span className="brand-mark brand-mark-lg" aria-hidden="true"><span>LH</span><i /></span>
             <h2>Every conversation has a story.</h2>
-            <p className="muted">Select a conversation or start a new one.</p>
-            <button type="button" className="btn btn-primary" onClick={() => setNewOpen(true)}>
-              <MessageSquarePlus size={16} aria-hidden="true" /> New conversation
-            </button>
+            <p className="muted">Select a conversation, or start one with New.</p>
           </div>
         )}
       </div>

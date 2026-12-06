@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AtSign, Bell, BellRing, CalendarDays, Camera, Check, CheckCheck, Crown, Flame, Heart, Megaphone, MessageCircle, MessageSquareReply, Settings, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import { AtSign, Bell, BellRing, CalendarDays, Camera, Check, CheckCheck, Crown, Flame, Heart, Megaphone, MessageCircle, MessageSquareReply, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import type { AppNotification, HangoutNotificationKind, NotificationKind } from '../models';
 import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented, Spinner } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
@@ -104,7 +104,6 @@ function DemoNotifications() {
           { value: 'social', label: 'Social' },
           { value: 'activity', label: 'Activity' },
         ]} />
-        <a className="link-btn" href="#/settings/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
       </div>
 
       {groups.length ? groups.map(g => (
@@ -274,7 +273,6 @@ function LiveNotifications() {
           { value: 'community', label: 'Communities' },
           { value: 'activity', label: 'Activity' },
         ]} />
-        <a className="link-btn" href="#/settings/notifications"><Settings size={14} aria-hidden="true" /> Preferences</a>
       </div>
       {groups.length ? groups.map(g => (
         <Panel key={g.label} title={g.label}>
@@ -310,7 +308,6 @@ function LiveNotifications() {
                         <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.key} onClick={() => respondInvite(r, false)}><X size={14} aria-hidden="true" /> Decline</button>
                       </>
                     )}
-                    {r.conversationId && <button type="button" className="btn btn-ghost btn-sm" onClick={() => open(r)}><MessageCircle size={14} aria-hidden="true" /> Open</button>}
                     {r.storedId && (
                       <button type="button" className="icon-btn" disabled={busy === r.key}
                         onClick={() => run(r.key, async () => { const h = await loadHangout(); return r.read ? h.deleteNotification(r.storedId!) : h.markNotificationRead(r.storedId!); })}

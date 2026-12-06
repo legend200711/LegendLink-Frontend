@@ -116,7 +116,6 @@ function NoChannel({ ctx, kind }: { ctx: Ctx; kind: HangoutChannelKind }) {
       icon={kind === 'announcements' ? <Megaphone size={24} /> : <Hash size={24} />}
       title={kind === 'announcements' ? 'No announcements channel' : 'No chat channel'}
       body={isAdmin(ctx.myRole) ? 'Create one under Channels.' : 'The community team hasn’t set one up yet.'}
-      action={isAdmin(ctx.myRole) && <a className="btn btn-ghost" href={`#/communities/${ctx.community.id}/channels`}>Open Channels</a>}
     />
   );
 }
@@ -132,7 +131,6 @@ function CommunityHeader({ community, memberCount, onlineCount, myRole, members,
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState<boolean | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false);
   const invited = hang.invites.some(i => i.communityId === community.id);
 
   useEffect(() => {
@@ -180,7 +178,6 @@ function CommunityHeader({ community, memberCount, onlineCount, myRole, members,
   return (
     <header className="community-hero">
       <div className="ch-banner" style={community.bannerUrl ? { backgroundImage: `url("${community.bannerUrl}")` } : undefined}>
-        <a href="#/communities" className="btn btn-glass btn-sm ch-back"><ArrowLeft size={15} aria-hidden="true" /> Communities</a>
       </div>
       <div className="ch-main">
         <CommunityAvatar community={community} size="xl" />
@@ -198,7 +195,6 @@ function CommunityHeader({ community, memberCount, onlineCount, myRole, members,
         <div className="ch-actions">
           {myRole ? (
             <>
-              {isAdmin(myRole) && <button type="button" className="btn btn-primary" onClick={() => setInviteOpen(true)}><UserPlus size={16} aria-hidden="true" /> Invite</button>}
               {myRole !== 'owner' && <button type="button" className="btn btn-ghost" onClick={leave} disabled={busy}><LogOut size={16} aria-hidden="true" /> Leave</button>}
             </>
           ) : community.privacy === 'public' || invited ? (
@@ -210,7 +206,6 @@ function CommunityHeader({ community, memberCount, onlineCount, myRole, members,
           )}
         </div>
       </div>
-      {inviteOpen && <InviteModal community={community} members={members} onClose={() => setInviteOpen(false)} />}
     </header>
   );
 }
@@ -270,7 +265,7 @@ function CommunityHome({ ctx }: { ctx: Ctx }) {
     <div className="community-home">
       <div className="ch-col">
         <section className="card">
-          <header className="card-head"><h2 className="card-title"><Megaphone size={16} aria-hidden="true" /> Announcements</h2><a href={`${base}/announcements`} className="link-btn">All</a></header>
+          <header className="card-head"><h2 className="card-title"><Megaphone size={16} aria-hidden="true" /> Announcements</h2></header>
           {news === null ? <Spinner label="Loading" /> : news.length ? (
             <ul className="mini-feed">{news.map(m => (
               <li key={m.id} className="announce-item">
@@ -282,7 +277,7 @@ function CommunityHome({ ctx }: { ctx: Ctx }) {
         </section>
 
         <section className="card">
-          <header className="card-head"><h2 className="card-title"><MessageSquare size={16} aria-hidden="true" /> Community activity</h2><a href={`${base}/chat`} className="link-btn">Open chat</a></header>
+          <header className="card-head"><h2 className="card-title"><MessageSquare size={16} aria-hidden="true" /> Community activity</h2></header>
           {activity === null ? <Spinner label="Loading" /> : activity.length ? (
             <ul className="mini-feed">{activity.map(m => (
               <li key={m.id}>
@@ -311,12 +306,12 @@ function CommunityHome({ ctx }: { ctx: Ctx }) {
         </section>
 
         <section className="card">
-          <header className="card-head"><h2 className="card-title"><CalendarDays size={16} aria-hidden="true" /> Upcoming events</h2><a href={`${base}/events`} className="link-btn">All</a></header>
+          <header className="card-head"><h2 className="card-title"><CalendarDays size={16} aria-hidden="true" /> Upcoming events</h2></header>
           {upcoming.length ? <ul className="mini-feed">{upcoming.map(e => <li key={e.id}><EventMini e={e} /></li>)}</ul> : <p className="muted-line">No upcoming events.</p>}
         </section>
 
         <section className="card">
-          <header className="card-head"><h2 className="card-title"><Camera size={16} aria-hidden="true" /> Shared media</h2><a href={`${base}/media`} className="link-btn">All</a></header>
+          <header className="card-head"><h2 className="card-title"><Camera size={16} aria-hidden="true" /> Shared media</h2></header>
           {media.length ? <div className="media-grid small">{media.slice(0, 6).map(m => <MediaView key={m.id} url={m.url} kind={m.kind} compact />)}</div> : <p className="muted-line">No photos or videos yet.</p>}
         </section>
       </div>
@@ -881,7 +876,7 @@ function SettingsSection({ ctx }: { ctx: Ctx }) {
         <section className="card">
           <h2 className="card-title"><Settings size={16} aria-hidden="true" /> Your membership</h2>
           <p>{myRole ? <>You’re a <b>{ROLE_LABEL[myRole].toLowerCase()}</b> of {community.title}. Only owners and admins can change community settings.</> : 'Join this community to take part.'}</p>
-          <p className="muted">Community notifications (announcements, events, replies and mentions) can be managed in <a href="#/settings/communities" className="inline-link">Settings → Community preferences</a>.</p>
+          <p className="muted">Community notifications (announcements, events, replies and mentions) can be managed in Settings → Community preferences.</p>
         </section>
       </div>
     );

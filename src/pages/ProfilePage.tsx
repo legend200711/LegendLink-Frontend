@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Ban, Camera, Check, Clock, Image as ImageIcon, ImagePlus, MessageCircle, MoreHorizontal, Pencil, Settings, Trash2, UserCheck, UserMinus, UserPlus, Users, X,
+  Ban, Camera, Check, Clock, Image as ImageIcon, ImagePlus, MessageCircle, MoreHorizontal, Pencil, Trash2, UserCheck, UserMinus, UserPlus, Users, X,
 } from 'lucide-react';
 import type { HomePost, UserStatus } from '../models';
 import { Avatar, EmptyState, Segmented, Spinner, statusLabel, TabPanel, Tabs } from '../components/ui';
@@ -59,7 +59,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
   const hang = useHangout();
   const toast = useToast();
   const confirm = useConfirm();
-  const { openStories, openShare } = useOverlays();
+  const { openStories } = useOverlays();
   const live = useLiveProfile(uid);
   const base = isMe ? state.me : userOf(state, uid);
   const user = { ...base, coverUrl: live?.coverUrl ?? base.coverUrl, bio: live?.bio ?? base.bio };
@@ -149,8 +149,6 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
             {isMe ? (
               <>
                 <a className="btn btn-primary" href="#/settings/profile"><Pencil size={15} aria-hidden="true" /> Edit profile</a>
-                <button type="button" className="btn btn-ghost" onClick={() => openShare({ target: { kind: 'moment' }, title: 'New Moment' })}><Camera size={15} aria-hidden="true" /> Add Moment</button>
-                <a className="icon-btn" href="#/settings" aria-label="Settings"><Settings size={17} /></a>
               </>
             ) : blocked ? (
               <button type="button" className="btn btn-ghost" disabled={busy === 'block'} onClick={unblock}><Ban size={15} aria-hidden="true" /> Unblock</button>
@@ -187,8 +185,8 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
         <div className="profile-stats">
           <span><b>{posts ? compactNumber(posts.length) : '–'}</b><small>Posts</small></span>
           <span><b>{moments.length}</b><small>Active Moments</small></span>
-          {isMe && <a href="#/friends"><b>{compactNumber(friends.length)}</b><small>Friends</small></a>}
-          {isMe && <a href="#/communities"><b>{communities.length}</b><small>Communities</small></a>}
+          {isMe && <span><b>{compactNumber(friends.length)}</b><small>Friends</small></span>}
+          {isMe && <span><b>{communities.length}</b><small>Communities</small></span>}
         </div>
       </section>
 
@@ -214,7 +212,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
               ? <EmptyState icon={<ImageIcon size={26} />} title="Posts need the live connection" />
               : posts === null ? <div className="center-pad"><Spinner label="Loading posts" /></div>
               : posts.length ? <div className="feed">{posts.map(p => <PostCard key={p.id} post={p} />)}</div>
-              : <EmptyState icon={<ImageIcon size={26} />} title="No posts yet" body={isMe ? 'Share something from Home.' : isFriend ? undefined : 'Only public posts are visible until you’re friends.'} action={isMe && <a className="btn btn-primary" href="#/home">Create a post</a>} />)}
+              : <EmptyState icon={<ImageIcon size={26} />} title="No posts yet" body={isMe ? 'Share something from Home.' : isFriend ? undefined : 'Only public posts are visible until you’re friends.'} />)}
             {tab === 'media' && (media.length ? (
               <div className="media-grid">
                 {media.map(p => <MediaView key={p.id} url={p.mediaUrl!} kind={p.mediaKind!} className="media-tile" compact />)}
@@ -240,7 +238,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
                   </a>
                 ))}
               </div>
-            ) : <EmptyState icon={<Users size={26} />} title="No friends yet" action={<a className="btn btn-primary" href="#/friends/find">Find people</a>} />)}
+            ) : <EmptyState icon={<Users size={26} />} title="No friends yet" />)}
             {tab === 'about' && (
               <div className="glass about-card">
                 <dl className="kv">

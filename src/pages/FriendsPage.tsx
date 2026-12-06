@@ -53,7 +53,7 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="YOUR PEOPLE" title="Friends" subtitle={`${state.friendIds.length} friends · ${onlineCount} online now`} actions={<button type="button" className="btn btn-primary" onClick={() => setTab('find')}><UserPlus size={16} aria-hidden="true" /> Find people</button>} />
+      <PageHeader eyebrow="YOUR PEOPLE" title="Friends" subtitle={`${state.friendIds.length} friends · ${onlineCount} online now`} />
       <Tabs idBase="friends" label="Friends sections" value={tab} onChange={setTab} tabs={[
         { value: 'friends', label: 'Friends', count: undefined },
         { value: 'flames', label: 'Legend Flames', count: undefined },
@@ -82,7 +82,7 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
                     ))}
                   </ul>
                 ) : (
-                  <EmptyState icon={<Users size={24} />} title={filter ? 'No friends match' : 'No friends yet'} body={filter ? 'Try another name.' : 'Find people you know and send a request.'} action={!filter && <button type="button" className="btn btn-primary" onClick={() => setTab('find')}><Search size={15} aria-hidden="true" /> Find people</button>} />
+                  <EmptyState icon={<Users size={24} />} title={filter ? 'No friends match' : 'No friends yet'} body={filter ? 'Try another name.' : 'Use the Find people tab to send a request.'} />
                 )}
               </>
             )}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, Crown, Globe, MessageCircle, Plus, Sparkles, Trash2, Users, UserPlus, Lock } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Crown, Globe, MessageCircle, Sparkles, Trash2, Users, Lock } from 'lucide-react';
 import type { HomePost, PostAudience, PostComment } from '../models';
 import { Avatar, EmptyState, Segmented, Spinner } from '../components/ui';
 import { MediaView } from '../components/Media';
@@ -29,7 +29,7 @@ export function HomePage() {
           <h1>{greeting()}, {me.displayName.split(' ')[0]}.</h1>
           <p>Where Legends Connect.</p>
         </div>
-        <a href="#/profile" className="welcome-profile">
+        <div className="welcome-profile">
           <Avatar user={me} size="lg" showStatus />
           <span>
             <b>{me.displayName}</b>
@@ -40,7 +40,7 @@ export function HomePage() {
               <span><b>{onlineFriends.length}</b> online</span>
             </span>
           </span>
-        </a>
+        </div>
       </section>
 
       <MomentsStrip />
@@ -61,23 +61,25 @@ export function HomePage() {
 
 function MomentsStrip() {
   const { state } = useStore();
-  const { openShare, openStories } = useOverlays();
+  const { openStories } = useOverlays();
   const groups = storyGroups(state);
   const mine = myMoments(state).active;
   return (
     <section className="moments-strip" aria-label="Moments from friends">
-      <button type="button" className="story-bubble add" onClick={() => (mine.length ? openStories([{ ownerId: state.me.uid, moments: [...mine].reverse() }], 0) : openShare({ target: { kind: 'moment' }, title: 'New Moment' }))}>
-        <span className={cx('story-ring', mine.length > 0 && 'has')}><Avatar user={state.me} size="lg" />{!mine.length && <span className="story-plus"><Plus size={14} aria-hidden="true" /></span>}</span>
-        <span>Your Moment</span>
-      </button>
+      {mine.length > 0 && (
+        <button type="button" className="story-bubble" onClick={() => openStories([{ ownerId: state.me.uid, moments: [...mine].reverse() }], 0)}>
+          <span className="story-ring has"><Avatar user={state.me} size="lg" /></span>
+          <span>Your Moment</span>
+        </button>
+      )}
       {groups.map((g, i) => (
         <button key={g.ownerId} type="button" className="story-bubble" onClick={() => openStories(groups, i)}>
           <span className={cx('story-ring', hasUnseen(state, g) ? 'unseen' : 'seen')}><Avatar user={userOf(state, g.ownerId)} size="lg" /></span>
           <span>{userOf(state, g.ownerId).displayName.split(' ')[0]}</span>
         </button>
       ))}
-      {groups.length === 0 && (
-        <p className="strip-empty">Moments from friends appear here for 24 hours. <a href="#/moments" className="inline-link">Open Moments</a></p>
+      {groups.length === 0 && mine.length === 0 && (
+        <p className="strip-empty">Moments from friends appear here for 24 hours.</p>
       )}
     </section>
   );
@@ -129,7 +131,6 @@ function Feed() {
           icon={<Sparkles size={26} />}
           title="Nothing here yet"
           body={state.friendIds.length ? 'Posts from you and your friends show up here. Share the first one.' : 'Add friends to fill your feed, or share your first post.'}
-          action={!state.friendIds.length && <a href="#/friends/find" className="btn btn-ghost"><UserPlus size={16} aria-hidden="true" /> Find friends</a>}
         />
       )}
     </section>
@@ -237,7 +238,7 @@ function FriendsOnlineCard() {
   };
   return (
     <section className="card">
-      <header className="card-head"><h2 className="card-title"><span className="live-dot" aria-hidden="true" /> Friends online</h2><a href="#/friends" className="link-btn">Friends</a></header>
+      <header className="card-head"><h2 className="card-title"><span className="live-dot" aria-hidden="true" /> Friends online</h2></header>
       {online.length ? (
         <ul className="people-mini">
           {online.slice(0, 8).map(u => (
@@ -259,7 +260,7 @@ function CommunityActivityCard() {
   const mine = hang.communities.filter(c => hang.myRoles[c.id]);
   return (
     <section className="card">
-      <header className="card-head"><h2 className="card-title"><Crown size={16} aria-hidden="true" /> Your communities</h2><a href="#/communities" className="link-btn">Browse</a></header>
+      <header className="card-head"><h2 className="card-title"><Crown size={16} aria-hidden="true" /> Your communities</h2></header>
       {mine.length ? (
         <ul className="people-mini">
           {mine.slice(0, 6).map(c => (
@@ -272,7 +273,7 @@ function CommunityActivityCard() {
           ))}
         </ul>
       ) : <p className="muted-line">{hang.available ? 'Join a community to see its activity here.' : 'Communities need the live connection.'}</p>}
-      {hang.invites.length > 0 && <a href="#/communities" className="btn btn-ghost btn-sm btn-block">{hang.invites.length} invitation{hang.invites.length === 1 ? '' : 's'} waiting</a>}
+      {hang.invites.length > 0 && <p className="muted-line">{hang.invites.length} community invitation{hang.invites.length === 1 ? '' : 's'} waiting in Communities.</p>}
     </section>
   );
 }

@@ -74,14 +74,13 @@ function Directory() {
                 icon={<Crown size={26} />}
                 title={hang.communities.length ? 'No communities match' : 'No communities yet'}
                 body={hang.communities.length ? 'Try another search or category.' : 'Be the first to start one: give it a name and invite your friends.'}
-                action={!hang.communities.length && <button type="button" className="btn btn-primary" onClick={() => setCreateOpen(true)}><Plus size={16} aria-hidden="true" /> Create community</button>}
               />
             )}
           </>
         )}
         {tab === 'joined' && (joined.length
           ? <div className="community-cards">{joined.map(c => <CommunityCard key={c.id} c={c} />)}</div>
-          : <EmptyState icon={<Users size={26} />} title="You haven’t joined a community" body="Join one from Discover or create your own." action={<button type="button" className="btn btn-ghost" onClick={() => setTab('discover')}>Discover communities</button>} />)}
+          : <EmptyState icon={<Users size={26} />} title="You haven’t joined a community" body="Join one from Discover or create your own." />)}
         {tab === 'invites' && <Invites />}
       </TabPanel>
       <CreateCommunity open={createOpen} onClose={() => setCreateOpen(false)} />

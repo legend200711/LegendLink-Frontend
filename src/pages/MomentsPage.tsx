@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, AudioLines, Type, Camera, Clock, Eye, Lock, Plus, Settings, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
+import { Archive, AudioLines, Type, Camera, Clock, Eye, Lock, Plus, Trash2, UserRoundCheck, Users, Video } from 'lucide-react';
 import type { NexusMoment } from '../models';
 import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, TabPanel, Tabs } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
@@ -50,11 +50,13 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
           <div className="stack">
             <Panel>
               <div className="story-rail large">
-                <button type="button" className="story-chip add" onClick={() => (mine.active.length ? openMine([...mine.active].reverse(), 0) : share())}>
-                  <span className={cx('story-ring', mine.active.length ? 'seen mine' : 'empty')}><Avatar user={me} size="lg" />{!mine.active.length && <i className="story-plus" aria-hidden="true"><Plus size={12} /></i>}</span>
-                  <b>{mine.active.length ? 'You' : 'Add moment'}</b>
-                  <small>{mine.active.length ? `${mine.active.length} active` : 'Share an update'}</small>
-                </button>
+                {mine.active.length > 0 && (
+                  <button type="button" className="story-chip" onClick={() => openMine([...mine.active].reverse(), 0)}>
+                    <span className="story-ring seen mine"><Avatar user={me} size="lg" /></span>
+                    <b>You</b>
+                    <small>{mine.active.length} active</small>
+                  </button>
+                )}
                 {groups.map((g, idx) => {
                   const owner = userOf(state, g.ownerId);
                   return (
@@ -87,18 +89,18 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
                 })}
               </div>
             ) : (
-              <EmptyState icon={<Camera size={26} />} title="No Moments from your circle" body="When friends share Moments, they show up here for 24 hours." action={<button type="button" className="btn btn-primary" onClick={share}><Plus size={15} aria-hidden="true" /> Share the first one</button>} />
+              <EmptyState icon={<Camera size={26} />} title="No Moments from your circle" body="When friends share Moments, they show up here for 24 hours." />
             )}
           </div>
         ) : (
           <div className="stack">
-            <Panel title="Active now" subtitle={mine.active.length ? `${mine.active.length} live · expire 24 hours after posting` : undefined} action={<a className="link-btn" href="#/settings/moments"><Settings size={14} aria-hidden="true" /> Audience defaults</a>}>
+            <Panel title="Active now" subtitle={mine.active.length ? `${mine.active.length} live · expire 24 hours after posting` : undefined}>
               {mine.active.length ? (
                 <div className="moment-grid">
                   {mine.active.map((m, i) => <OwnMomentCard key={m.id} m={m} onOpen={() => openMine(mine.active, i)} onDelete={() => remove(m)} />)}
                 </div>
               ) : (
-                <EmptyState compact icon={<Camera size={20} />} title="No active Moments" body="Share a photo, video or audio clip that lasts 24 hours." action={<button type="button" className="btn btn-primary btn-sm" onClick={share}><Plus size={14} aria-hidden="true" /> Share a Moment</button>} />
+                <EmptyState compact icon={<Camera size={20} />} title="No active Moments" body="Use Text Moment or Photo or video above. Moments last 24 hours." />
               )}
             </Panel>
             <Panel title={<><Archive size={16} aria-hidden="true" /> Archive</>} subtitle="Expired Moments are no longer visible to anyone else. Only you can see them here.">
