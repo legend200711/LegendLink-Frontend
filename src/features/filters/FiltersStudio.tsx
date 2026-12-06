@@ -16,6 +16,7 @@ import { formatBytes } from '../../lib/util';
 import { CATEGORIES, FILTER_BY_ID, filtersFor, searchFilters, type CategoryId, type FilterDef } from './catalog';
 import { FilterEngine, needsFace, prefersLowPower, renderThumbnail, type EngineStatus } from './engine';
 import { loadPrefs, savePrefs, toggleFavorite, withRecent, type FilterPrefs } from './prefs';
+import { registerCameraCapture } from '../flames/rewards/media';
 import './filters.css';
 
 type Facing = 'user' | 'environment';
@@ -191,6 +192,8 @@ export default function FiltersStudio({ onClose, onShare }: FiltersStudioProps) 
       const blob = await engine.snapshot();
       if (!blob) { toast('Could not capture the photo.', 'error'); return; }
       const file = new File([blob], `legends-filter-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      // Flame Points: a filtered photo taken here qualifies for the in-app camera reward when sent.
+      if (active && prefs.intensity > 0) void registerCameraCapture(file, active.id);
       setCapture({ file, url: URL.createObjectURL(file), kind: 'image' });
     } finally { setBusy(false); }
   };

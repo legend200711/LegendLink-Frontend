@@ -189,8 +189,10 @@ export function subscribeTransactions(db: Firestore, me: string, onChange: (txs:
     onChange(snap.docs.map(d => {
       const x = d.data();
       return {
-        id: d.id, kind: x.kind === 'redeem' ? 'redeem' : 'streak_day', amount: Number(x.amount) || 0, at: ms(x.at),
+        id: d.id, kind: (['redeem', 'media', 'purchase'].includes(x.kind) ? x.kind : 'streak_day'), amount: Number(x.amount) || 0, at: ms(x.at),
         pairId: x.pairId, friendId: x.friendId, day: Number(x.day) || undefined, streak: Number(x.streak) || undefined, rewardId: x.rewardId,
+        category: x.category, convId: x.convId, messageId: x.messageId, mediaHash: x.mediaHash,
+        itemType: x.itemType, itemId: x.itemId, qty: Number(x.qty) || undefined,
       } as WalletTx;
     }));
   }, () => onChange([]));

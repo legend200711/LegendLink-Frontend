@@ -233,8 +233,11 @@ export function statusOf(s: StreakDoc, me: string, offsets: Record<string, numbe
 
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 
-/** `redeem` is reserved for Flame Rewards; no reward has been approved, so nothing can spend yet. */
-export type WalletTxKind = 'streak_day' | 'redeem';
+/**
+ * streak_day: Flame Streak day. media: qualifying media message. purchase: frame, companion or food
+ * bought with points. `redeem` is kept for future Flame Rewards.
+ */
+export type WalletTxKind = 'streak_day' | 'media' | 'purchase' | 'redeem';
 
 export interface WalletTx {
   id: string;
@@ -247,6 +250,15 @@ export interface WalletTx {
   day?: number;
   streak?: number;
   rewardId?: string;
+  /** media */
+  category?: 'video' | 'photo' | 'camera_filter';
+  convId?: string;
+  messageId?: string;
+  mediaHash?: string;
+  /** purchase */
+  itemType?: 'frame' | 'companion' | 'food';
+  itemId?: string;
+  qty?: number;
 }
 
 export interface Wallet { balance: number; earned: number; spent: number }
@@ -267,20 +279,3 @@ export function walletFromLedger(txs: WalletTx[]): Wallet {
   const applied = new Set<string>();
   return txs.reduce((w, t) => applyTx(w, applied, t), EMPTY_WALLET);
 }
-
-// ─── Flame Rewards (future) ───────────────────────────────────────────────────
-
-/**
- * A future reward. None are approved yet, so the catalog is empty and the rules refuse any
- * spending. Adding rewards later means: approve them, add them to flameRewards/{id}, add a
- * `redeem` path to the rules — the wallet, ledger and balances stay as they are.
- */
-export interface RewardDefinition {
-  id: string;
-  title: string;
-  description: string;
-  cost: number;
-  enabled: boolean;
-}
-
-export const APPROVED_REWARDS: RewardDefinition[] = [];

@@ -32,7 +32,7 @@ import type {
 import { createDemoWorld, defaultSettings, directoryUsers, DEMO_ME_UID } from './demoSeed';
 import { demoBackend } from '../services/demoBackend';
 import { loadLiveExtras, loadLiveSocial } from '../services/adapter';
-import { emitDirectMessage } from '../features/flames/events';
+import { emitDirectMessage, emitMediaSent } from '../features/flames/events';
 import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid } from '../lib/util';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -725,6 +725,8 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
           const other = conv.participantIds.find(p => p !== me);
           if (other) emitDirectMessage({ from: me, to: other, messageId: saved.id, source: conv.source === 'live' ? 'live' : 'demo' });
         }
+        // Flame Points: announce saved media (failed or cancelled uploads never get here).
+        if (draft.file && kind) emitMediaSent({ from: me, conversationId: convId, messageId: saved.id, kind, file: draft.file, source: conv.source === 'live' ? 'live' : 'demo' });
         simulateCounterpart(convId, Boolean(draft.file));
       } catch (err) {
         if (isAbort(err) || controls?.discardOnError) {

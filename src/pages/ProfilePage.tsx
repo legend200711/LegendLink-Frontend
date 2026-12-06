@@ -16,6 +16,7 @@ import { compactNumber, cx, errorMessage, timeAgoLong } from '../lib/util';
 import { PostCard } from './HomePage';
 import { useSignOut } from '../components/Navigation';
 import { CommunityAvatar, ROLE_LABEL } from './communityUi';
+import { CompanionShowcase, ProfileFrame } from '../features/flames/rewards/RewardsUI';
 import { COMMUNITIES_ENABLED } from '../lib/features';
 
 type Tab = 'posts' | 'media' | 'moments' | 'friends' | 'about';
@@ -134,7 +135,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
             <button type="button" className={cx('ring-btn', moments.length > 0 && 'has-ring')} disabled={!moments.length}
               aria-label={moments.length ? `View ${user.displayName}’s Moments` : undefined}
               onClick={() => openStories([{ ownerId: uid, moments: [...moments].sort((a, b) => a.createdAt - b.createdAt) }], 0)}>
-              <Avatar user={user} size="xl" showStatus className="profile-avatar" />
+              <ProfileFrame uid={uid}><Avatar user={user} size="xl" showStatus className="profile-avatar" /></ProfileFrame>
             </button>
             {isMe && (
               <MediaPickerButton className="avatar-edit" kinds={['image']} onPick={changeAvatar} onError={m => toast(m, 'error')} label="Change profile photo" disabled={avatarBusy !== null}>
@@ -191,6 +192,8 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
           {isMe && COMMUNITIES_ENABLED && <span><b>{communities.length}</b><small>Communities</small></span>}
         </div>
       </section>
+
+      {!blocked && <CompanionShowcase uid={uid} isMe={isMe} />}
 
       {isMe && (
         <div className="status-row glass">

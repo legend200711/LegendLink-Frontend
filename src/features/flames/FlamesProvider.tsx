@@ -39,6 +39,8 @@ export interface FlamesValue {
   statusWith(friendId: string): StreakStatus | null;
   setZone(zone: string): Promise<ZoneSaveResult>;
   history(friendId: string, days?: number): Promise<{ day: number; uids: string[] }[]>;
+  /** Demo mode only: adds a ledger entry made by Flame Rewards (once per id). */
+  applyLocalTx(tx: WalletTx): boolean;
 }
 
 const FlamesContext = createContext<FlamesValue | null>(null);
@@ -298,6 +300,15 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
         }
         if (!live.current) return [];
         return live.current.lf.getStreakDays(live.current.db, id, n);
+      },
+      applyLocalTx(tx: WalletTx) {
+        const w = demo.current;
+        if (mode !== 'demo' || !w || w.applied.has(tx.id)) return false;
+        w.wallet = applyTx(w.wallet, w.applied, tx);
+        w.txs = [tx, ...w.txs];
+        setWallet(w.wallet);
+        setTxs(w.txs);
+        return true;
       },
     };
   }, [mode, ready, rulesMissing, streaks, offsets, zones, wallet, txs, pointsPerDay, now, me]);

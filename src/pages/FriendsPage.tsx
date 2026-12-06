@@ -14,7 +14,7 @@ import { FlameWalletTab } from '../features/flames/FlameWallet';
 
 type Tab = 'friends' | 'flames' | 'wallet' | 'requests' | 'find';
 
-export function FriendsPage({ tab: routeTab }: { tab?: string }) {
+export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string[] }) {
   const { state, actions, caps } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
@@ -140,7 +140,7 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
 
         {tab === 'flames' && <FlameStreaksTab />}
 
-        {tab === 'wallet' && <FlameWalletTab />}
+        {tab === 'wallet' && <FlameWalletTab sub={sub} />}
 
         {tab === 'find' && <FindPeople onOpen={openUser} />}
       </TabPanel>

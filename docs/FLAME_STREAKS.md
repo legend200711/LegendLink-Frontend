@@ -51,21 +51,10 @@ The award per completed streak day is read from the Firestore document
 rules). Clients can't write it: set it in the Firebase console (Firestore → `flameConfig` → `points`).
 A change applies to future streak days only; the history stays as it was.
 
-## Flame Rewards (not decided yet)
+## Spending points
 
-Nothing can be spent today. The rules have **no** spend or redeem path: wallets can only go up,
-by an award. The Wallet shows a FLAME REWARDS placeholder and no store.
-
-When rewards are approved:
-
-1. Add reward definitions to `flameRewards/{id}` (`title`, `description`, `cost`, `enabled`, matching `RewardDefinition` in `core.ts`). This collection
-   is read-only to clients.
-2. Add a `redeem` rule: a create-only transaction with a negative amount equal to the
-   reward's `cost`, `balance >= cost`, and `spent` increased by the same amount.
-3. List the active rewards in `APPROVED_REWARDS` / the Wallet's Rewards section. The
-   `WalletTx.kind = 'redeem'` type and the ledger display already support it.
-
-Balances carry over, so no data migration is needed.
+Flame Points can be earned from media and spent on Profile Frames and Legendary Companions.
+See [FLAME_REWARDS.md](FLAME_REWARDS.md). Streak awards and spending share the same wallet and ledger.
 
 ## Expiry warnings
 

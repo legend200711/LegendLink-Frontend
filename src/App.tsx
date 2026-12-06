@@ -10,6 +10,7 @@ import { BottomBar, CommunityRail, PAGE_LABEL, Sidebar, Topbar } from './compone
 import { RightRail } from './components/RightRail';
 import { HangoutProvider } from './state/hangout';
 import { FlamesProvider } from './features/flames/FlamesProvider';
+import { RewardsProvider } from './features/flames/rewards/RewardsProvider';
 import { HomePage } from './pages/HomePage';
 import { SavedPage } from './pages/SavedPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -102,9 +103,11 @@ function Boot() {
     <StoreProvider key={user.uid} user={user} adapter={adapter} mode={appMode} onIncoming={onIncoming}>
       <HangoutProvider>
         <FlamesProvider>
-          <OverlayProvider>
-            <Shell />
-          </OverlayProvider>
+          <RewardsProvider>
+            <OverlayProvider>
+              <Shell />
+            </OverlayProvider>
+          </RewardsProvider>
         </FlamesProvider>
       </HangoutProvider>
     </StoreProvider>
@@ -187,7 +190,7 @@ function Shell() {
           <div className="page-transition" key={`${page}:${segments[1] ?? ''}`}>
             {page === 'Home'          && <HomePage />}
             {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
-            {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
+            {page === 'Friends'       && <FriendsPage tab={segments[1]} sub={segments.slice(2)} />}
             {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
             {page === 'Communities' && COMMUNITIES_ENABLED && <CommunitiesPage communityId={segments[1]} section={segments[2]} channelId={segments[3]} />}
             {page === 'Notifications' && <NotificationsPage />}

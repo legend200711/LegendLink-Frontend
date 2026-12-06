@@ -438,18 +438,24 @@ service cloud.firestore {
     }
 
     // Wallet changes only by exactly the amount of a ledger entry created in the same request.
+    // Earnings (amount > 0) raise balance and earned; spending (amount < 0) lowers the balance,
+    // which can never go below zero, and raises spent.
     function flameWalletOk(uid) {
       let n = request.resource.data;
       let o = resource == null ? {} : resource.data;
+      let txPath = /databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx);
+      let amt = getAfter(txPath).data.amount;
       return n.keys().hasOnly(['uid', 'earned', 'balance', 'spent', 'lastTx', 'updatedAt'])
         && n.uid == uid
         && n.updatedAt == request.time
-        && n.get('spent', 0) == o.get('spent', 0)
         && n.lastTx is string
-        && !exists(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx))
-        && existsAfter(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx))
-        && n.earned == o.get('earned', 0) + getAfter(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx)).data.amount
-        && n.balance == o.get('balance', 0) + getAfter(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx)).data.amount;
+        && !exists(txPath)
+        && existsAfter(txPath)
+        && n.balance == o.get('balance', 0) + amt
+        && n.balance >= 0
+        && (amt >= 0
+              ? (n.get('earned', 0) == o.get('earned', 0) + amt && n.get('spent', 0) == o.get('spent', 0))
+              : (n.get('spent', 0) == o.get('spent', 0) - amt && n.get('earned', 0) == o.get('earned', 0)));
     }
 
     // A streak-day award: only for the day completed in this very request, for one of the pair.
@@ -511,7 +517,7 @@ service cloud.firestore {
       }
     }
 
-    // Balances and an immutable ledger. Owner-only reads; no spending until rewards are approved.
+    // Balances and an immutable ledger. Owner-only reads (balances are private).
     match /flameWallets/{uid} {
       allow read: if isOwner(uid);
       allow create, update: if isSignedIn() && flameWalletOk(uid);
@@ -519,7 +525,45 @@ service cloud.firestore {
 
       match /transactions/{txId} {
         allow read: if isOwner(uid);
-        allow create: if isSignedIn() && flameAwardOk(uid, txId);
+        // Checked by kind, so one kind's checks never run against another kind's fields.
+        allow create: if isSignedIn()
+          && (request.resource.data.get('kind', '') == 'streak_day' ? flameAwardOk(uid, txId)
+              : request.resource.data.get('kind', '') == 'media' ? flameMediaAwardOk(uid, txId)
+              : request.resource.data.get('kind', '') == 'purchase' ? flamePurchaseOk(uid, txId)
+              : false);
+        allow update, delete: if false;
+      }
+
+      // ── Flame Rewards: media awards, purchases, companions (see the section below) ──
+      match /earnDays/{day} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && flameEarnDayOk(uid, day);
+        allow delete: if false;
+      }
+      match /mediaSeen/{hash} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && flameMediaSeenOk(uid, hash);
+        allow update, delete: if false;
+      }
+      match /captures/{hash} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && flameCaptureCreateOk(hash);
+        allow update, delete: if false;
+      }
+      match /owned/{key} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && flameOwnedCreateOk(uid, key);
+        allow update: if isOwner(uid) && flameCompanionFeedOk(uid);
+        allow delete: if false;
+      }
+      match /pantry/{foodId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && flamePantryOk(uid, foodId);
+        allow delete: if false;
+      }
+      match /feedings/{feedId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && flameFeedingOk(uid, feedId);
         allow update, delete: if false;
       }
     }
@@ -533,6 +577,272 @@ service cloud.firestore {
     match /flameRewards/{rewardId} {
       allow read: if isSignedIn();
       allow write: if false;
+    }
+
+    // ── Flame Rewards: Flame Points for media, Profile Frames, Legendary Companions ──
+    // See src/features/flames/rewards/ and docs/FLAME_REWARDS.md.
+    //
+    // Every number comes from flameConfig/economy (owner-set in the console), falling back to
+    // the defaults below, which must match DEFAULT_ECONOMY in rewards/economy.ts.
+    // Ledger entries have deterministic or create-only ids, so nothing is paid or charged twice.
+
+    function flameEcoPath() {
+      return /databases/$(database)/documents/flameConfig/economy;
+    }
+
+    function flameEco() {
+      return exists(flameEcoPath()) ? get(flameEcoPath()).data : {};
+    }
+
+    function flameWalletDoc(uid, sub, id) {
+      return /databases/$(database)/documents/flameWallets/$(uid)/$(sub)/$(id);
+    }
+
+    function flameIdOk(id) {
+      return id is string && id.matches('^[a-z0-9_]{2,40}$');
+    }
+
+    function flameDefaultPrices() {
+      return {
+        'frame_blue_flame': 150, 'frame_electric_blue': 150, 'frame_shadow_wolf': 300,
+        'frame_midnight_dragon': 400, 'frame_neon_phoenix': 400, 'frame_legendary_crown': 750,
+        'frame_eternal_blaze': 600, 'frame_nexus_storm': 900,
+        'companion_blue_flame_wolf': 400, 'companion_frost_fox': 400, 'companion_mystic_cat': 400,
+        'companion_legendary_raven': 450, 'companion_shadow_panther': 500, 'companion_ice_bear': 500,
+        'companion_neon_tiger': 550, 'companion_electric_phoenix': 650, 'companion_midnight_dragon': 700,
+        'companion_shadow_reaper_hound': 750,
+        'food_ember_berries': 10, 'food_frost_fish': 20, 'food_storm_steak': 35, 'food_starlight_cake': 60
+      };
+    }
+
+    function flamePrice(type, id) {
+      return flameEco().get(['prices', type + '_' + id], flameDefaultPrices().get(type + '_' + id, 0));
+    }
+
+    function flameUnlockEarned(type, id) {
+      return flameEco().get(['unlockEarned', type + '_' + id],
+        {'frame_eternal_blaze': 1000, 'frame_nexus_storm': 2500}.get(type + '_' + id, 0));
+    }
+
+    function flameEarnAmount(cat) {
+      return flameEco().get(['earn', cat], {'video': 10, 'photo': 5, 'camera_filter': 20}.get(cat, 0));
+    }
+
+    function flameFoodXp(foodId) {
+      return flameEco().get(['food', foodId, 'xp'],
+        {'ember_berries': 15, 'frost_fish': 35, 'storm_steak': 65, 'starlight_cake': 120}.get(foodId, 0));
+    }
+
+    function flameLevelXp() {
+      return flameEco().get(['levelXp'], [0, 50, 120, 220, 350, 520, 740, 1000, 1320, 1700, 2150, 2700, 3350, 4100, 5000]);
+    }
+
+    function flameAppearanceLevel(id) {
+      return flameEco().get(['appearanceLevel', id],
+        {'classic': 1, 'ember': 3, 'frost': 5, 'shadow': 8, 'legendary': 12}.get(id, 0));
+    }
+
+    // Points for a media message I sent less than 30 minutes ago: once per message (the id),
+    // once per media file (mediaSeen), within the daily limits (earnDays). The filtered-camera
+    // reward also needs a camera capture of the same file recorded before the message.
+    function flameMediaAwardOk(uid, txId) {
+      let t = request.resource.data;
+      let msg = get(/databases/$(database)/documents/conversations/$(t.convId)/messages/$(t.messageId)).data;
+      let amt = flameEarnAmount(t.category);
+      let dayPath = flameWalletDoc(uid, 'earnDays', string(t.day));
+      let after = getAfter(dayPath).data;
+      return uid == request.auth.uid
+        && t.keys().hasOnly(['kind', 'amount', 'category', 'convId', 'messageId', 'mediaHash', 'day', 'at'])
+        && t.kind == 'media'
+        && t.convId is string && t.messageId is string
+        && txId == 'media_' + t.convId + '_' + t.messageId
+        && t.category in ['video', 'photo', 'camera_filter']
+        && t.mediaHash is string && t.mediaHash.matches('^[a-f0-9]{64}$')
+        && t.day is int
+        && t.day == flameDayOf(request.time, get(/databases/$(database)/documents/flameProfiles/$(uid)).data.offset)
+        && t.at == request.time
+        && amt is int && amt > 0 && t.amount == amt
+        && msg.senderId == uid
+        && msg.get('mediaUrl', '') is string && msg.get('mediaUrl', '') != ''
+        && msg.get('mediaKind', '') == (t.category == 'video' ? 'video' : 'image')
+        && msg.createdAt is timestamp
+        && msg.createdAt <= request.time
+        && request.time < msg.createdAt + duration.value(30, 'm')
+        && getAfter(flameWalletDoc(uid, 'mediaSeen', t.mediaHash)).data.txId == txId
+        && after.lastTx == txId
+        && after.awards <= flameEco().get(['limits', 'dailyAwards'], 25)
+        && after.points <= flameEco().get(['limits', 'dailyPoints'], 250)
+        && (t.category != 'camera_filter' || flameCaptureOk(uid, t.mediaHash, msg.createdAt))
+        && getAfter(/databases/$(database)/documents/flameWallets/$(uid)).data.lastTx == txId;
+    }
+
+    function flameCaptureOk(uid, hash, sentAt) {
+      let cap = get(flameWalletDoc(uid, 'captures', hash)).data;
+      return cap.at <= sentAt && sentAt < cap.at + duration.value(30, 'm');
+    }
+
+    // Recorded by the Legends Hangout camera when a filtered photo is taken (id = its fingerprint).
+    function flameCaptureCreateOk(hash) {
+      let c = request.resource.data;
+      return hash.matches('^[a-f0-9]{64}$')
+        && c.keys().hasOnly(['filterId', 'mediaHash', 'at'])
+        && c.mediaHash == hash
+        && c.filterId is string && c.filterId.size() > 0 && c.filterId.size() <= 64
+        && c.at == request.time;
+    }
+
+    // Daily earning counters: only raised, by exactly one media award made in the same request.
+    function flameEarnDayOk(uid, day) {
+      let n = request.resource.data;
+      let o = resource == null ? {} : resource.data;
+      let txPath = flameWalletDoc(uid, 'transactions', n.lastTx);
+      return n.keys().hasOnly(['awards', 'points', 'lastTx', 'updatedAt'])
+        && n.updatedAt == request.time
+        && n.lastTx is string
+        && !exists(txPath)
+        && getAfter(txPath).data.kind == 'media'
+        && getAfter(txPath).data.day == int(day)
+        && n.awards == o.get('awards', 0) + 1
+        && n.points == o.get('points', 0) + getAfter(txPath).data.amount;
+    }
+
+    // One reward per media file, ever.
+    function flameMediaSeenOk(uid, hash) {
+      let m = request.resource.data;
+      let txPath = flameWalletDoc(uid, 'transactions', m.txId);
+      return m.keys().hasOnly(['txId', 'at'])
+        && m.at == request.time
+        && m.txId is string
+        && !exists(txPath)
+        && getAfter(txPath).data.kind == 'media'
+        && getAfter(txPath).data.mediaHash == hash;
+    }
+
+    // Buying a frame or companion (once each, id buy_<type>_<id>) or food (food_<nonce>).
+    function flamePurchaseOk(uid, txId) {
+      let t = request.resource.data;
+      let price = flamePrice(t.itemType, t.itemId);
+      let wallet = /databases/$(database)/documents/flameWallets/$(uid);
+      return uid == request.auth.uid
+        && t.keys().hasOnly(['kind', 'amount', 'itemType', 'itemId', 'qty', 'at'])
+        && t.kind == 'purchase'
+        && t.itemType in ['frame', 'companion', 'food']
+        && flameIdOk(t.itemId)
+        && price is int && price > 0
+        && t.at == request.time
+        && (exists(wallet) ? get(wallet).data.get('earned', 0) : 0) >= flameUnlockEarned(t.itemType, t.itemId)
+        && getAfter(wallet).data.lastTx == txId
+        && (t.itemType == 'food'
+              ? (txId.matches('^food_[A-Za-z0-9]{8,40}$')
+                  && t.qty is int && t.qty >= 1 && t.qty <= 20
+                  && t.amount == -price * t.qty
+                  && getAfter(flameWalletDoc(uid, 'pantry', t.itemId)).data.lastTx == txId)
+              : (txId == 'buy_' + t.itemType + '_' + t.itemId
+                  && t.qty == 1
+                  && t.amount == -price
+                  && getAfter(flameWalletDoc(uid, 'owned', t.itemType + '_' + t.itemId)).data.txId == txId));
+    }
+
+    function flameOwnedCreateOk(uid, key) {
+      let d = request.resource.data;
+      let txPath = flameWalletDoc(uid, 'transactions', 'buy_' + key);
+      return d.type in ['frame', 'companion']
+        && flameIdOk(d.itemId)
+        && key == d.type + '_' + d.itemId
+        && d.txId == 'buy_' + key
+        && d.at == request.time
+        && !exists(txPath)
+        && getAfter(txPath).data.kind == 'purchase'
+        && (d.type == 'frame'
+              ? d.keys().hasOnly(['type', 'itemId', 'txId', 'at'])
+              : (d.keys().hasOnly(['type', 'itemId', 'txId', 'at', 'xp', 'feeds', 'happiness'])
+                  && d.xp == 0 && d.feeds == 0 && d.happiness == 80));
+    }
+
+    // Food stock: raised only by a food purchase, lowered by one only by a feeding, never below 0.
+    function flamePantryOk(uid, foodId) {
+      let n = request.resource.data;
+      let o = resource == null ? {} : resource.data;
+      return n.keys().hasOnly(['count', 'lastTx', 'lastFeed', 'updatedAt'])
+        && n.updatedAt == request.time
+        && n.count is int && n.count >= 0
+        && (n.get('lastTx', '') != o.get('lastTx', '')
+              ? (n.get('lastFeed', '') == o.get('lastFeed', '') && flamePantryBuyOk(uid, foodId, n, o))
+              : (n.get('lastFeed', '') != o.get('lastFeed', '') && flamePantryUseOk(uid, foodId, n, o)));
+    }
+
+    function flamePantryBuyOk(uid, foodId, n, o) {
+      let txPath = flameWalletDoc(uid, 'transactions', n.lastTx);
+      let t = getAfter(txPath).data;
+      return !exists(txPath)
+        && t.kind == 'purchase' && t.itemType == 'food' && t.itemId == foodId
+        && n.count == o.get('count', 0) + t.qty;
+    }
+
+    function flamePantryUseOk(uid, foodId, n, o) {
+      let fPath = flameWalletDoc(uid, 'feedings', n.lastFeed);
+      return !exists(fPath)
+        && getAfter(fPath).data.foodId == foodId
+        && n.count == o.get('count', 0) - 1;
+    }
+
+    // A feeding: uses one food from the pantry and gives its configured XP to the companion.
+    function flameFeedingOk(uid, feedId) {
+      let f = request.resource.data;
+      let xp = flameFoodXp(f.foodId);
+      return feedId.matches('^feed_[A-Za-z0-9]{8,40}$')
+        && f.keys().hasOnly(['companionId', 'foodId', 'xp', 'happiness', 'at'])
+        && flameIdOk(f.companionId) && flameIdOk(f.foodId)
+        && xp is int && xp > 0 && f.xp == xp
+        && f.happiness is int && f.happiness >= 0 && f.happiness <= 100
+        && f.at == request.time
+        && getAfter(flameWalletDoc(uid, 'pantry', f.foodId)).data.lastFeed == feedId
+        && getAfter(flameWalletDoc(uid, 'owned', 'companion_' + f.companionId)).data.lastFeed == feedId;
+    }
+
+    function flameCompanionFeedOk(uid) {
+      let o = resource.data;
+      let n = request.resource.data;
+      let fPath = flameWalletDoc(uid, 'feedings', n.lastFeed);
+      let f = getAfter(fPath).data;
+      return o.type == 'companion'
+        && n.diff(o).affectedKeys().hasOnly(['xp', 'feeds', 'happiness', 'lastFedAt', 'lastFeed'])
+        && n.lastFeed is string
+        && !exists(fPath)
+        && f.companionId == o.itemId
+        && n.xp == o.xp + f.xp
+        && n.feeds == o.feeds + 1
+        && n.happiness == f.happiness
+        && n.lastFedAt == request.time;
+    }
+
+    // Public profile display: only owned frames/companions, unlocked appearances, true XP.
+    function flameShowcaseOk(uid) {
+      let s = request.resource.data;
+      return s.keys().hasOnly(['frameId', 'companionId', 'appearance', 'xp', 'feeds', 'updatedAt'])
+        && s.updatedAt == request.time
+        && (s.frameId == null
+              || (flameIdOk(s.frameId) && existsAfter(flameWalletDoc(uid, 'owned', 'frame_' + s.frameId))))
+        && (s.companionId == null
+              ? (s.appearance == null && s.xp == 0 && s.feeds == 0)
+              : (flameIdOk(s.companionId) && flameShowcaseCompanionOk(uid, s)));
+    }
+
+    function flameShowcaseCompanionOk(uid, s) {
+      let c = getAfter(flameWalletDoc(uid, 'owned', 'companion_' + s.companionId)).data;
+      let lvl = flameAppearanceLevel(s.appearance);
+      return s.appearance is string
+        && lvl is int && lvl >= 1 && lvl <= flameLevelXp().size()
+        && c.xp >= flameLevelXp()[lvl - 1]
+        && s.xp == c.xp
+        && s.feeds == c.feeds;
+    }
+
+    // Visible to every signed-in member; wallet balances stay private.
+    match /flameShowcase/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(uid) && flameShowcaseOk(uid);
+      allow delete: if isOwner(uid);
     }
 
     // ── Communities (Legends Hangout) ─────────────────────────────────────────

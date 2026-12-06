@@ -21,3 +21,28 @@ export function onDirectMessage(fn: Listener): () => void {
 export function emitDirectMessage(e: DirectMessageEvent): void {
   listeners.forEach(fn => { try { fn(e); } catch { /* a listener must never break messaging */ } });
 }
+
+/**
+ * Flame Points for media: the store announces each media message that was saved (never for
+ * failed uploads or unsent drafts), with the file so its fingerprint can be checked.
+ */
+export interface MediaSentEvent {
+  from: string;
+  conversationId: string;
+  messageId: string;
+  kind: 'image' | 'video' | 'audio';
+  file: Blob;
+  source: 'live' | 'demo';
+}
+
+type MediaListener = (e: MediaSentEvent) => void;
+const mediaListeners = new Set<MediaListener>();
+
+export function onMediaSent(fn: MediaListener): () => void {
+  mediaListeners.add(fn);
+  return () => { mediaListeners.delete(fn); };
+}
+
+export function emitMediaSent(e: MediaSentEvent): void {
+  mediaListeners.forEach(fn => { try { fn(e); } catch { /* never break messaging */ } });
+}

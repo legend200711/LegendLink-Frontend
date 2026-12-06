@@ -11,6 +11,7 @@ import { navigate } from '../lib/router';
 import { errorMessage } from '../lib/util';
 import { COMMUNITIES_ENABLED } from '../lib/features';
 import { StreakPill } from '../features/flames/FlameStreaks';
+import { CompanionChip, ProfileFrame } from '../features/flames/rewards/RewardsUI';
 
 // Filters Studio is loaded on demand so it adds nothing to the app's startup.
 const FiltersStudio = lazy(() => import('../features/filters/FiltersStudio'));
@@ -125,13 +126,14 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
     <Modal open onClose={onClose} title={isMe ? 'Your profile' : user.displayName} size="sm" variant="sheet" className="user-sheet">
       <div className={`user-cover tone-${user.color}`} style={user.coverUrl ? { backgroundImage: `url("${user.coverUrl}")` } : undefined} aria-hidden="true" />
       <div className="user-sheet-main">
-        <Avatar user={user} size="xl" showStatus />
+        <ProfileFrame uid={uid}><Avatar user={user} size="xl" showStatus /></ProfileFrame>
         <h3>{user.displayName}</h3>
         <p className="muted">@{user.username} · {statusLabel(user.status, user.lastSeenAt)}</p>
         {user.bio && <p className="user-bio">{user.bio}</p>}
         <div className="chip-row">
           {isFriend && <Pill tone="green"><UserCheck size={12} aria-hidden="true" /> Friends</Pill>}
           {isFriend && <StreakPill friendId={uid} />}
+          <CompanionChip uid={uid} />
           {COMMUNITIES_ENABLED && sharedCommunities.length > 0 && <Pill tone="muted">{sharedCommunities.length} shared {sharedCommunities.length === 1 ? 'community' : 'communities'}</Pill>}
         </div>
       </div>
