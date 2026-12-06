@@ -8,7 +8,7 @@ export type FaceKind =
   | 'aura' | 'flames' | 'eyes' | 'horns' | 'ears' | 'nose' | 'muzzle' | 'whiskers' | 'fur' | 'mane'
   | 'teeth' | 'mask' | 'crown' | 'hat' | 'antlers' | 'beard' | 'glasses' | 'wings' | 'halo' | 'lightning'
   | 'breath' | 'paint' | 'blush' | 'freckles' | 'lights' | 'cake' | 'spirit' | 'smoke' | 'portal' | 'orbit'
-  | 'frost' | 'scythe' | 'crest';
+  | 'frost' | 'scythe' | 'crest' | 'skin';
 export type ScreenKind = 'grade' | 'vignette' | 'particles' | 'fireworks' | 'balloons' | 'frame' | 'text' | 'scanlines' | 'flash' | 'flare' | 'aurora';
 export type SceneKind =
   | 'haunted-forest' | 'christmas-tree' | 'ice-kingdom' | 'winter-wonderland' | 'party' | 'portal' | 'beach'
@@ -25,12 +25,14 @@ export interface Layer {
   /** Size / density / strength multiplier. */
   n?: number;
   text?: string;
+  /** For 'skin': the 2D layer drawn instead when WebGL isn't available. */
+  fb?: Layer[];
 }
 
 export const FACE_KINDS = new Set<string>([
   'aura', 'flames', 'eyes', 'horns', 'ears', 'nose', 'muzzle', 'whiskers', 'fur', 'mane', 'teeth', 'mask', 'crown', 'hat',
   'antlers', 'beard', 'glasses', 'wings', 'halo', 'lightning', 'breath', 'paint', 'blush', 'freckles', 'lights', 'cake',
-  'spirit', 'smoke', 'portal', 'orbit', 'frost', 'scythe', 'crest',
+  'spirit', 'smoke', 'portal', 'orbit', 'frost', 'scythe', 'crest', 'skin',
 ]);
 
 /** Per-frame drawing context handed to every effect. */

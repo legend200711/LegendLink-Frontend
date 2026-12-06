@@ -12,6 +12,8 @@ import { drawFaceLayer } from './face';
 import { drawScene, drawScreenLayer } from './screen';
 import { LandmarkSmoother, poseFromLandmarks, syntheticPose, type FacePose } from './pose';
 import { loadFaceTracker, loadSegmenter, segmentInto } from './tracker';
+import { meshRenderer, syntheticMesh } from './facemesh';
+import { skinTexture } from './textures';
 import type { FilterDef } from './catalog';
 
 export type LoadState = 'off' | 'loading' | 'ready' | 'error';
@@ -42,6 +44,9 @@ interface FrameOptions {
   lite: boolean;
   appear: number;
   states: Record<string, unknown>[];
+  /** Camera frame that lights textured masks (null: flat lighting). */
+  light?: HTMLVideoElement | null;
+  mirror?: boolean;
   /** Draws the person/background base (camera or preview figure). */
   base: (ctx: CanvasRenderingContext2D, W: number, H: number, sceneBehind: boolean) => void;
 }
@@ -60,11 +65,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
   }
   ctx.restore();
   if (!o.def) return;
-  o.def.layers.forEach((layer: Layer, i) => {
-    o.states[i] ??= {};
+  const drawOne = (layer: Layer, i: number, sub: string) => {
     if (FACE_KINDS.has(layer.k)) {
       o.poses.forEach((pose, fi) => {
-        const key = `f${fi}`;
+        const key = `f${fi}${sub}`;
         const st = o.states[i] as Record<string, Record<string, unknown>>;
         st[key] ??= {};
         const f: Fx = { ...fx, u: pose.w * o.appear, st: st[key] };
@@ -76,8 +80,31 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
         ctx.restore();
       });
     } else {
-      drawScreenLayer({ ...fx, st: o.states[i] as Record<string, unknown> }, layer);
+      const st = o.states[i] as Record<string, Record<string, unknown>>;
+      if (sub) { st[sub] ??= {}; drawScreenLayer({ ...fx, st: st[sub] }, layer); }
+      else drawScreenLayer({ ...fx, st: o.states[i] as Record<string, unknown> }, layer);
     }
+  };
+  o.def.layers.forEach((layer: Layer, i) => {
+    o.states[i] ??= {};
+    if (layer.k === 'skin') {
+      if (!o.poses.length) return;
+      const r = meshRenderer();
+      const tex = r ? skinTexture({ s: layer.s ?? '', c: layer.c, c2: layer.c2, c3: layer.c3 }) : null;
+      if (r && tex) {
+        try {
+          r.render(W, H, o.poses.map(p => p.mesh ?? syntheticMesh(p)), tex.canvas, {
+            light: o.light ?? null, mirror: !!o.mirror, eyes: tex.eyes, mouth: tex.mouth, shade: tex.shade,
+            alpha: tex.alpha * (0.45 + 0.55 * o.k) * Math.min(1, o.appear),
+          });
+          ctx.drawImage(r.canvas, 0, 0);
+          return;
+        } catch (err) { console.warn('[Filters Studio] Textured mask failed:', err); }
+      }
+      (layer.fb ?? []).forEach((f, j) => drawOne(f, i, `fb${j}`));
+      return;
+    }
+    drawOne(layer, i, '');
   });
   // Transformation burst when a filter is switched on.
   if (o.appear < 1 && o.def) {
@@ -350,6 +377,7 @@ export class FilterEngine {
     const ctx = this.ctx;
     renderFrame(ctx, W, H, {
       def: this.def, poses, t, dt, k: this.k, lite: this.lite, appear, states: this.states,
+      light: live ? v : null, mirror: this.mirror,
       base: (c, w, h, sceneBehind) => {
         if (!live) { drawFigure(c, w, h, poses[0], sceneBehind); return; }
         if (!sceneBehind) { this.drawVideo(c, w, h); return; }

@@ -43,6 +43,8 @@ export interface FacePose {
   templeR: Pt;
   /** Face outline, clockwise from the top of the forehead. */
   oval: Pt[];
+  /** All 468 mesh landmarks in canvas pixels (x0,y0,x1,y1…), for textured masks. */
+  mesh?: Float32Array;
 }
 
 // MediaPipe Face Mesh indices.
@@ -54,7 +56,6 @@ const I = {
   mouthA: 61, mouthB: 291, lipTop: 13, lipBot: 14,
   paintA: 50, paintB: 280, browA: 105, browB: 334, templeA: 54, templeB: 284,
 };
-const USED = Array.from(new Set([...FACE_OVAL, ...Object.values(I)]));
 
 type Raw = { x: number; y: number }[];
 
@@ -69,18 +70,19 @@ export class LandmarkSmoother {
   private prev: Map<number, Float32Array> = new Map();
   reset() { this.prev.clear(); }
   smooth(slot: number, pts: Pt[]): Pt[] {
+    const n = Math.min(pts.length, 478);
     const p = this.prev.get(slot);
-    const cur = new Float32Array(USED.length * 2);
-    USED.forEach((idx, i) => { cur[i * 2] = pts[idx].x; cur[i * 2 + 1] = pts[idx].y; });
-    if (p) {
-      // Large moves follow quickly; small ones are damped.
-      const move = Math.hypot(cur[0] - p[0], cur[1] - p[1]);
+    const cur = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { cur[i * 2] = pts[i].x; cur[i * 2 + 1] = pts[i].y; }
+    if (p && p.length === cur.length) {
+      // Large moves follow quickly; small ones are damped (anchor: nose bridge).
+      const move = Math.hypot(cur[336] - p[336], cur[337] - p[337]);
       const a = clamp(0.35 + move * 18, 0.35, 0.9);
       for (let i = 0; i < cur.length; i++) cur[i] = p[i] + (cur[i] - p[i]) * a;
     }
     this.prev.set(slot, cur);
-    const out = pts.slice();
-    USED.forEach((idx, i) => { out[idx] = { x: cur[i * 2], y: cur[i * 2 + 1] }; });
+    const out: Pt[] = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = { x: cur[i * 2], y: cur[i * 2 + 1] };
     return out;
   }
 }
@@ -121,6 +123,7 @@ export function poseFromLandmarks(lm: Raw, W: number, H: number, mirror: boolean
     lipTop, lipBottom, chin, forehead, cheekL: L(pA), cheekR: L(pB), browL: L(bA), browR: L(bB),
     templeL: L(tA), templeR: L(tB),
     oval: FACE_OVAL.map(i => L(P(i))),
+    mesh: (() => { const m = new Float32Array(936); for (let i = 0; i < 468; i++) { const q = P(i); m[i * 2] = q.x; m[i * 2 + 1] = q.y; } return m; })(),
   };
 }
 

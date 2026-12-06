@@ -46,11 +46,15 @@ type L = Layer;
 const grade = (c: string, s = 'soft-light', n = 0.45, c2?: string): L => ({ k: 'grade', c, s, n, c2 });
 const vignette = (c = '#000000', n = 0.65): L => ({ k: 'vignette', c, n });
 const parts = (s: string, c?: string, c2?: string, c3?: string, n?: number): L => ({ k: 'particles', s, c, c2, c3, n });
+/** Textured face skin (WebGL face mesh) with a 2D fallback. */
+const skin = (s: string, fb: L[], c?: string, c2?: string, c3?: string): L => ({ k: 'skin', s, c, c2, c3, fb });
+
 const wolfBase = (fur: string, ear: string, inner: string, muzzle: string, eye: L, extra: L[] = []): L[] => [
-  { k: 'fur', c: fur, s: 'plain' }, { k: 'ears', s: 'wolf', c: ear, c2: inner }, { k: 'muzzle', c: muzzle }, { k: 'nose', s: 'dog' }, eye, { k: 'teeth', s: 'sharp' }, ...extra,
+  skin('wolf', [{ k: 'fur', c: fur, s: 'plain' }, { k: 'muzzle', c: muzzle }, { k: 'nose', s: 'dog' }], fur, ear, muzzle), { k: 'ears', s: 'wolf', c: ear, c2: inner }, eye, { k: 'teeth', s: 'sharp' }, ...extra,
 ];
 const cat = (fur: string, inner: string, s: string, pattern: string, patternColor: string, noseColor: string, extra: L[] = []): L[] => [
-  { k: 'fur', c: fur, s: pattern, c2: patternColor }, { k: 'ears', s, c: fur, c2: inner }, { k: 'muzzle', c: '#f6f1ea' }, { k: 'nose', s: 'cat', c: noseColor }, { k: 'whiskers' }, ...extra,
+  skin(({ tiger: 'tiger', leopard: 'leopard', cheetah: 'cheetah', panther: 'panther' } as Record<string, string>)[s] ?? 'cat', [{ k: 'fur', c: fur, s: pattern, c2: patternColor }, { k: 'muzzle', c: '#f6f1ea' }, { k: 'nose', s: 'cat', c: noseColor }], fur, pattern === 'plain' && s !== 'panther' ? undefined : patternColor),
+  { k: 'ears', s, c: fur, c2: inner }, { k: 'whiskers' }, ...extra,
 ];
 
 const F = (id: string, name: string, catId: FilterDef['cat'], accent: string, layers: L[], extra: Partial<FilterDef> = {}): FilterDef => ({ id, name, cat: catId, accent, layers, ...extra });
@@ -70,30 +74,30 @@ const SHADOW: FilterDef[] = [
   F('shadow-smoke', 'Shadow Smoke', 'shadow', '#6a7d9b', [grade('#0b1222', 'multiply', 0.4), { k: 'smoke', c: '#02040a', c2: B }, { k: 'eyes', s: 'glow', c: B, n: 0.7 }, vignette('#000000', 0.7)]),
   F('blue-energy-explosion', 'Blue Energy Explosion', 'shadow', B, [{ k: 'aura', c: B, c2: W, n: 1.45 }, { k: 'lightning', c: I }, parts('sparkles', B, I, W, 1.6), { k: 'flare', c: B }]),
   F('midnight-raven', 'Midnight Raven', 'shadow', '#4a5a8a', [grade('#0a1028', 'multiply', 0.4), { k: 'crest', c: '#05070c', c2: B }, { k: 'nose', s: 'beak', c: '#05070c', c2: '#1f2a44' }, { k: 'eyes', s: 'glow', c: B, n: 0.7 }, { k: 'orbit', s: 'ravens' }, parts('ravens')]),
-  F('frozen-shadow', 'Frozen Shadow', 'shadow', I, [grade('#7fd4ff', 'soft-light', 0.5), { k: 'frost', c: '#bfefff' }, { k: 'eyes', s: 'frost', c: I }, parts('ice', W, I, B)]),
-  F('cyberpunk-glow', 'Cyberpunk Glow', 'shadow', '#ff4fd8', [grade('#ff4fd8', 'soft-light', 0.45, B), { k: 'fur', s: 'cyber', c: '#9fb8ff', c2: B, n: 0.4 }, { k: 'eyes', s: 'cyber', c: B }, { k: 'scanlines', c: B, c2: '#ff4fd8' }]),
+  F('frozen-shadow', 'Frozen Shadow', 'shadow', I, [grade('#7fd4ff', 'soft-light', 0.5), skin('frost', [{ k: 'frost', c: '#bfefff' }]), { k: 'eyes', s: 'frost', c: I }, parts('ice', W, I, B)]),
+  F('cyberpunk-glow', 'Cyberpunk Glow', 'shadow', '#ff4fd8', [grade('#ff4fd8', 'soft-light', 0.45, B), skin('cyber', [{ k: 'fur', s: 'cyber', c: '#9fb8ff', c2: B, n: 0.4 }], B), { k: 'eyes', s: 'cyber', c: B }, { k: 'scanlines', c: B, c2: '#ff4fd8' }]),
   F('dark-royal-crown', 'Dark Royal Crown', 'shadow', GOLD, [{ k: 'crown', s: 'shadow', c: '#3a4a7a', c2: B, c3: G }, { k: 'aura', c: E, c2: I, n: 0.9 }, parts('sparkles', B, G, W, 0.6)]),
   F('ghostly-blue-aura', 'Ghostly Blue Aura', 'shadow', I, [grade('#7fd4ff', 'color', 0.35), { k: 'spirit', c: I }, { k: 'aura', c: I, c2: W }, parts('fireflies', I, W, B, 0.7)]),
   F('shadow-portal', 'Shadow Portal', 'shadow', G, [{ k: 'portal', c: B, c2: G }, { k: 'eyes', s: 'glow', c: G, n: 0.8 }, parts('sparkles', B, G, W, 0.5)], { scene: 'portal' }),
   F('electric-wolf', 'Electric Wolf', 'shadow', I, wolfBase('#1a2a55', '#0b1530', B, '#9fb8d8', { k: 'eyes', s: 'glow', c: I }, [{ k: 'lightning', c: I }])),
   F('phantom-mask', 'Phantom Mask', 'shadow', W, [{ k: 'mask', s: 'phantom', c: B }, vignette('#000000', 0.6), parts('sparkles', W, I, B, 0.4)]),
   F('blue-flame-hair', 'Blue Flame Hair', 'shadow', B, [{ k: 'flames', s: 'hair', c: B, c2: E, c3: W }, parts('embers', B, I, W, 0.6)]),
-  F('neon-face-glow', 'Neon Face Glow', 'shadow', G, [grade(N, 'soft-light', 0.35), { k: 'aura', c: B, c2: G }, { k: 'paint', s: 'tribal', c: B, c2: G }, { k: 'freckles', c: G }]),
+  F('neon-face-glow', 'Neon Face Glow', 'shadow', G, [grade(N, 'soft-light', 0.35), { k: 'aura', c: B, c2: G }, skin('neon', [{ k: 'paint', s: 'tribal', c: B, c2: G }], B, G), { k: 'freckles', c: G }]),
 ];
 
 // ─── Halloween ───────────────────────────────────────────────────────────────
 const HALLOWEEN: FilterDef[] = [
-  F('grim-reaper', 'Grim Reaper Transformation', 'halloween', G, [grade('#0b1a14', 'multiply', 0.45), { k: 'mask', s: 'skull', c: G }, { k: 'mask', s: 'hood', c: G, c2: '#05070c' }, { k: 'scythe', c: G }, { k: 'smoke', c: '#02040a', c2: G }, parts('ash', '#1a1f2b')]),
-  F('skeleton-face', 'Skeleton Face', 'halloween', '#e9e4d8', [{ k: 'mask', s: 'skeleton' }, vignette('#000000', 0.5)]),
+  F('grim-reaper', 'Grim Reaper Transformation', 'halloween', G, [grade('#0b1a14', 'multiply', 0.45), skin('skull', [{ k: 'mask', s: 'skull', c: G }], G), { k: 'mask', s: 'hood', c: G, c2: '#05070c' }, { k: 'scythe', c: G }, { k: 'smoke', c: '#02040a', c2: G }, parts('ash', '#1a1f2b')]),
+  F('skeleton-face', 'Skeleton Face', 'halloween', '#e9e4d8', [skin('skeleton', [{ k: 'mask', s: 'skeleton' }]), vignette('#000000', 0.5)]),
   F('pumpkin-head', 'Pumpkin Head', 'halloween', '#ff8a1f', [{ k: 'mask', s: 'pumpkin' }, parts('embers', '#ff8a1f', GOLD, '#ff4f2d', 0.6), vignette('#1a0800', 0.6)], { hint: 'Open your mouth to make the pumpkin grin' }),
-  F('vampire', 'Vampire', 'halloween', '#d6202f', [grade('#4a0010', 'soft-light', 0.45), { k: 'mask', s: 'vampire' }, { k: 'teeth', s: 'fangs' }, { k: 'eyes', s: 'slit', c: '#d6202f' }, { k: 'orbit', s: 'bats' }]),
+  F('vampire', 'Vampire', 'halloween', '#d6202f', [grade('#4a0010', 'soft-light', 0.45), skin('vampire', [{ k: 'mask', s: 'vampire' }]), { k: 'teeth', s: 'fangs' }, { k: 'eyes', s: 'slit', c: '#d6202f' }, { k: 'orbit', s: 'bats' }]),
   F('werewolf', 'Werewolf', 'halloween', '#c8a46a', [grade('#0a1630', 'soft-light', 0.4), ...wolfBase('#5a4a3a', '#3a2e24', '#8a6a5a', '#7a6a5a', { k: 'eyes', s: 'slit', c: '#ffcf4a' }), { k: 'mane', c: '#4a3a2a', c2: '#2a1e14', n: 0.7 }]),
-  F('demon-face', 'Demon Face', 'halloween', '#ff4f2d', [{ k: 'mask', s: 'demon', c: '#ff6a00' }, { k: 'horns', s: 'demon', c: '#2a0006', c2: '#ff4f2d' }, { k: 'eyes', s: 'slit', c: '#ff2d1f' }, parts('embers', '#ff4f2d', GOLD, '#ff8a1f')]),
-  F('ghost', 'Ghost', 'halloween', W, [grade('#9fb8d8', 'color', 0.6), { k: 'mask', s: 'ghost' }, { k: 'spirit', c: W }, parts('fireflies', W, I, W, 0.5)], { hint: 'Open your mouth to scream' }),
-  F('witch', 'Witch', 'halloween', '#a66bff', [{ k: 'mask', s: 'witch' }, { k: 'hat', s: 'witch', c: '#141018', c2: '#7b2cbf' }, parts('sparkles', '#a66bff', G, GOLD, 0.7), { k: 'orbit', s: 'bats' }]),
-  F('zombie-face', 'Zombie Face', 'halloween', '#7fa36b', [grade('#3a5a2a', 'soft-light', 0.45), { k: 'mask', s: 'zombie' }, { k: 'eyes', s: 'void', c: '#a8d878', n: 0.8 }, { k: 'teeth', s: 'sharp', c: '#d8d0a8' }]),
+  F('demon-face', 'Demon Face', 'halloween', '#ff4f2d', [skin('demon', [{ k: 'mask', s: 'demon', c: '#ff6a00' }], '#ff6a00'), { k: 'horns', s: 'demon', c: '#2a0006', c2: '#ff4f2d' }, { k: 'eyes', s: 'slit', c: '#ff2d1f' }, parts('embers', '#ff4f2d', GOLD, '#ff8a1f')]),
+  F('ghost', 'Ghost', 'halloween', W, [grade('#9fb8d8', 'color', 0.6), skin('ghost', [{ k: 'mask', s: 'ghost' }]), { k: 'spirit', c: W }, parts('fireflies', W, I, W, 0.5)], { hint: 'Open your mouth to scream' }),
+  F('witch', 'Witch', 'halloween', '#a66bff', [skin('witch', [{ k: 'mask', s: 'witch' }]), { k: 'hat', s: 'witch', c: '#141018', c2: '#7b2cbf' }, parts('sparkles', '#a66bff', G, GOLD, 0.7), { k: 'orbit', s: 'bats' }]),
+  F('zombie-face', 'Zombie Face', 'halloween', '#7fa36b', [grade('#3a5a2a', 'soft-light', 0.45), skin('zombie', [{ k: 'mask', s: 'zombie' }]), { k: 'eyes', s: 'void', c: '#a8d878', n: 0.8 }, { k: 'teeth', s: 'sharp', c: '#d8d0a8' }]),
   F('haunted-eyes', 'Haunted Eyes', 'halloween', B, [{ k: 'eyes', s: 'void', c: B }, { k: 'spirit', s: 'dark', c: B }, parts('ash', '#1a1f2b', undefined, undefined, 0.6), vignette('#000000', 0.75)]),
-  F('skull-mask', 'Skull Mask', 'halloween', G, [{ k: 'mask', s: 'skull', c: G }, vignette('#000000', 0.5)]),
+  F('skull-mask', 'Skull Mask', 'halloween', G, [skin('skull', [{ k: 'mask', s: 'skull', c: G }], G), vignette('#000000', 0.5)]),
   F('dark-spirit', 'Dark Spirit', 'halloween', '#5a6a8a', [grade('#05070f', 'multiply', 0.4), { k: 'spirit', s: 'dark', c: G }, { k: 'smoke', c: '#000000', c2: G }, { k: 'eyes', s: 'void', c: G }]),
   F('halloween-makeup', 'Halloween Makeup', 'halloween', '#ff8a1f', [{ k: 'mask', s: 'makeup' }, { k: 'paint', s: 'tears', c: '#05070c', c2: '#05070c' }, { k: 'orbit', s: 'bats' }]),
   F('spooky-blue-flames', 'Spooky Blue Flames', 'halloween', B, [grade('#0a1630', 'multiply', 0.35), { k: 'flames', s: 'crown', c: B, c2: E, c3: W }, { k: 'eyes', s: 'glow', c: B }, { k: 'orbit', s: 'bats' }, vignette('#000000', 0.6)]),
@@ -105,11 +109,11 @@ const CHRISTMAS: FilterDef[] = [
   F('santa', 'Santa Transformation', 'christmas', RED, [{ k: 'beard', s: 'santa' }, { k: 'hat', s: 'santa' }, { k: 'blush', c: '#ff6f7f' }, parts('snow')]),
   F('reindeer-antlers', 'Reindeer Antlers', 'christmas', '#a8683a', [{ k: 'antlers', s: 'lights' }, { k: 'ears', s: 'deer', c: '#a8683a', c2: '#f2d2b6' }, { k: 'nose', s: 'reindeer' }, parts('snow', undefined, undefined, undefined, 0.6)]),
   F('christmas-elf', 'Christmas Elf', 'christmas', '#39c45a', [{ k: 'ears', s: 'elf', c: '#f0c2a0', c2: '#e09a80' }, { k: 'hat', s: 'elf', c: '#1f9e4a', c2: '#d6202f' }, { k: 'blush' }, { k: 'freckles' }, parts('sparkles', GOLD, RED, G, 0.6)]),
-  F('snowman-face', 'Snowman Face', 'christmas', W, [{ k: 'mask', s: 'snowman' }, { k: 'nose', s: 'carrot' }, { k: 'hat', s: 'top', c: '#111318', c2: '#d6202f' }, parts('snow')]),
-  F('frosted-beard', 'Frosted Beard', 'christmas', I, [{ k: 'frost' }, { k: 'beard', s: 'frost', c: '#ffffff', c2: '#bfe8ff' }, parts('ice', W, I, B, 0.7)]),
+  F('snowman-face', 'Snowman Face', 'christmas', W, [skin('snowman', [{ k: 'mask', s: 'snowman' }]), { k: 'nose', s: 'carrot' }, { k: 'hat', s: 'top', c: '#111318', c2: '#d6202f' }, parts('snow')]),
+  F('frosted-beard', 'Frosted Beard', 'christmas', I, [skin('frost', [{ k: 'frost' }]), { k: 'beard', s: 'frost', c: '#ffffff', c2: '#bfe8ff' }, parts('ice', W, I, B, 0.7)]),
   F('christmas-lights', 'Christmas Lights', 'christmas', GOLD, [grade('#ffb35c', 'soft-light', 0.25), { k: 'lights' }, parts('sparkles', GOLD, RED, G, 0.5)]),
   F('snowfall', 'Snowfall Effect', 'christmas', '#cfe3ff', [grade('#7fa8ff', 'soft-light', 0.3), parts('snow', undefined, undefined, undefined, 2), vignette('#0a1630', 0.45)]),
-  F('frozen-blue-eyes', 'Frozen Blue Eyes', 'christmas', I, [{ k: 'eyes', s: 'frost', c: I }, { k: 'frost' }, parts('ice', W, I, B, 0.5)]),
+  F('frozen-blue-eyes', 'Frozen Blue Eyes', 'christmas', I, [{ k: 'eyes', s: 'frost', c: I }, skin('frost', [{ k: 'frost' }]), parts('ice', W, I, B, 0.5)]),
   F('santa-hat', 'Santa Hat', 'christmas', RED, [{ k: 'hat', s: 'santa' }, parts('sparkles', GOLD, W, RED, 0.4)]),
   F('holiday-sparkles', 'Holiday Sparkles', 'christmas', GOLD, [parts('sparkles', GOLD, RED, G, 1.5), { k: 'orbit', s: 'stars', c: GOLD, c2: RED }, { k: 'flare', c: '#ffcf7a' }]),
   F('christmas-tree-bg', 'Christmas Tree Background', 'christmas', '#39c45a', [parts('snow', undefined, undefined, undefined, 0.6), parts('sparkles', GOLD, RED, G, 0.4)], { scene: 'christmas-tree' }),
@@ -182,7 +186,7 @@ const HOLIDAYS: FilterDef[] = [
     ['heat-wave', 'Heat Wave', '#ff8a1f', [grade('#ff8a1f', 'soft-light', 0.5), { k: 'flare', c: '#ffcf7a' }, { k: 'freckles' }]],
   ]),
   ...H('Winter', [
-    ['frost-bite', 'Frost Bite', I, [{ k: 'frost' }, { k: 'blush', c: '#ff8fa3' }, parts('snow', undefined, undefined, undefined, 0.8)]],
+    ['frost-bite', 'Frost Bite', I, [skin('frost', [{ k: 'frost' }]), { k: 'blush', c: '#ff8fa3' }, parts('snow', undefined, undefined, undefined, 0.8)]],
     ['ice-crystal-crown', 'Ice Crystal Crown', I, [{ k: 'crown', s: 'ice', c: I, c2: B }, parts('ice', W, I, B, 0.4)]],
     ['snow-globe', 'Snow Globe', '#cfe3ff', [parts('snow', undefined, undefined, undefined, 1.6), { k: 'frame', s: 'round', c: '#cfe3ff', c2: '#0a1630' }]],
     ['northern-lights', 'Northern Lights', G, [{ k: 'aurora' }, parts('stars', W, I, G, 0.4)], { scene: 'aurora' }],
@@ -206,26 +210,26 @@ const A = (group: string, list: [string, string, string, L[], Partial<FilterDef>
   list.map(([id, name, accent, layers, extra]) => F(id, name, 'animals', accent, layers, { group, ...extra }));
 
 const lion = (fur: string, mane: string, mane2: string, extra: L[] = [], glowC?: string): L[] => [
-  { k: 'mane', c: mane, c2: mane2, c3: glowC }, { k: 'fur', c: fur, s: 'plain' }, { k: 'ears', s: 'lion', c: fur, c2: '#e8c48a' },
-  { k: 'muzzle', c: '#f1e1c4' }, { k: 'nose', s: 'snout', c: '#5a3020' }, { k: 'whiskers' }, { k: 'teeth', s: 'sharp' }, ...extra,
+  { k: 'mane', c: mane, c2: mane2, c3: glowC }, skin('lion', [{ k: 'fur', c: fur, s: 'plain' }, { k: 'muzzle', c: '#f1e1c4' }, { k: 'nose', s: 'snout', c: '#5a3020' }], fur, mane2),
+  { k: 'ears', s: 'lion', c: fur, c2: '#e8c48a' }, { k: 'whiskers' }, { k: 'teeth', s: 'sharp' }, ...extra,
 ];
 const dragon = (scale: string, accent: string, eye: string, breath: L, extra: L[] = []): L[] => [
-  { k: 'wings', s: 'dragon', c: scale, c2: accent }, { k: 'fur', s: 'scales', c: scale, c2: accent }, { k: 'horns', s: 'demon', c: scale, c2: accent },
+  { k: 'wings', s: 'dragon', c: scale, c2: accent }, skin('scales', [{ k: 'fur', s: 'scales', c: scale, c2: accent }], scale, accent), { k: 'horns', s: 'demon', c: scale, c2: accent },
   { k: 'eyes', s: 'slit', c: eye }, breath, ...extra,
 ];
 
 const ANIMALS: FilterDef[] = [
   ...A('Wild', [
     ['wolf', 'Wolf', '#8a8f9c', wolfBase('#8a8f9c', '#6b6f7d', '#d9c5c0', '#e8e4dc', { k: 'eyes', s: 'slit', c: '#ffcf4a' })],
-    ['fox', 'Fox', '#e8641a', [{ k: 'fur', c: '#e8641a', s: 'plain' }, { k: 'ears', s: 'fox', c: '#e8641a', c2: '#fff1e6' }, { k: 'muzzle', c: '#fff6ee' }, { k: 'nose', s: 'dog' }, { k: 'whiskers' }]],
+    ['fox', 'Fox', '#e8641a', [skin('fox', [{ k: 'fur', c: '#e8641a', s: 'plain' }, { k: 'muzzle', c: '#fff6ee' }, { k: 'nose', s: 'dog' }]), { k: 'ears', s: 'fox', c: '#e8641a', c2: '#fff1e6' }, { k: 'whiskers' }]],
     ['lion', 'Lion', '#c8841f', lion('#d6a04a', '#c8841f', '#6b3a0c')],
     ['tiger', 'Tiger', '#ff8a1f', cat('#ff8a1f', '#ffffff', 'tiger', 'stripes', '#111111', '#d97a7a', [{ k: 'teeth', s: 'sharp' }])],
-    ['bear', 'Bear', '#6b4426', [{ k: 'fur', c: '#6b4426', s: 'plain' }, { k: 'ears', s: 'bear', c: '#5a3a22', c2: '#a87a52' }, { k: 'muzzle', c: '#a87a52' }, { k: 'nose', s: 'bear' }]],
+    ['bear', 'Bear', '#6b4426', [skin('bear', [{ k: 'fur', c: '#6b4426', s: 'plain' }, { k: 'muzzle', c: '#a87a52' }, { k: 'nose', s: 'bear' }]), { k: 'ears', s: 'bear', c: '#5a3a22', c2: '#a87a52' }]],
     ['leopard', 'Leopard', '#e0a84a', cat('#e0a84a', '#ffffff', 'leopard', 'spots', '#2a1a0a', '#d98a8a')],
     ['cheetah', 'Cheetah', '#e8b85a', cat('#e8b85a', '#ffffff', 'cheetah', 'cheetah', '#1a1208', '#3a2a22')],
-    ['deer', 'Deer', '#a8683a', [{ k: 'fur', c: '#a8683a', s: 'plain' }, { k: 'antlers', n: 0.7, c: '#6a4a2a' }, { k: 'ears', s: 'deer', c: '#a8683a', c2: '#f2d2b6' }, { k: 'nose', s: 'dog' }, { k: 'freckles', c: '#ffffff' }]],
-    ['elephant', 'Elephant', '#8a919c', [{ k: 'fur', c: '#8a919c', s: 'skin', n: 0.8 }, { k: 'ears', s: 'elephant', c: '#8a919c', c2: '#c9a7a7' }, { k: 'nose', s: 'trunk', c: '#7d848f' }], { hint: 'Open your mouth to raise the trunk' }],
-    ['monkey', 'Monkey', '#6b4426', [{ k: 'fur', c: '#6b4426', s: 'plain' }, { k: 'ears', s: 'monkey', c: '#5a3a22', c2: '#d9a77a' }, { k: 'muzzle', c: '#d9a77a' }, { k: 'nose', s: 'snout', c: '#b8825a' }]],
+    ['deer', 'Deer', '#a8683a', [skin('deer', [{ k: 'fur', c: '#a8683a', s: 'plain' }, { k: 'nose', s: 'dog' }]), { k: 'antlers', n: 0.7, c: '#6a4a2a' }, { k: 'ears', s: 'deer', c: '#a8683a', c2: '#f2d2b6' }, { k: 'freckles', c: '#ffffff' }]],
+    ['elephant', 'Elephant', '#8a919c', [skin('elephant', [{ k: 'fur', c: '#8a919c', s: 'skin', n: 0.8 }]), { k: 'ears', s: 'elephant', c: '#8a919c', c2: '#c9a7a7' }, { k: 'nose', s: 'trunk', c: '#7d848f' }], { hint: 'Open your mouth to raise the trunk' }],
+    ['monkey', 'Monkey', '#6b4426', [skin('monkey', [{ k: 'fur', c: '#6b4426', s: 'plain' }, { k: 'muzzle', c: '#d9a77a' }]), { k: 'ears', s: 'monkey', c: '#5a3a22', c2: '#d9a77a' }, { k: 'nose', s: 'snout', c: '#b8825a' }]],
   ]),
   ...A('Fantasy', [
     ['dragon', 'Dragon', G, dragon('#1f6a44', G, '#ffcf4a', { k: 'breath', s: 'fire', c: '#ff8a1f', c2: '#ffe08a' }), { hint: OPEN }],
@@ -239,13 +243,13 @@ const ANIMALS: FilterDef[] = [
   ]),
   ...A('Cute', [
     ['cute-cat', 'Cat', '#e8a85a', cat('#e8a85a', '#ffc2cf', 'cat', 'plain', '#000000', '#ff8fa3', [{ k: 'blush' }])],
-    ['cute-dog', 'Dog', '#a8683a', [{ k: 'ears', s: 'floppy', c: '#8a5a32', c2: '#a8683a' }, { k: 'muzzle', c: '#f2e2cc' }, { k: 'nose', s: 'dog' }, { k: 'teeth', s: 'tongue' }, { k: 'blush' }], { hint: 'Open your mouth to stick out the tongue' }],
-    ['cute-bunny', 'Bunny', '#ffc2cf', [{ k: 'ears', s: 'bunny', c: '#ffffff', c2: '#ffc2cf' }, { k: 'nose', s: 'bunny', c: '#ff8fa3' }, { k: 'whiskers' }, { k: 'teeth', s: 'buck' }, { k: 'blush' }]],
-    ['panda', 'Panda', '#ffffff', [{ k: 'fur', c: '#ffffff', c2: '#111111', s: 'panda', n: 0.8 }, { k: 'ears', s: 'panda', c: '#111111', c2: '#333333' }, { k: 'nose', s: 'bear' }, { k: 'blush' }]],
-    ['koala', 'Koala', '#9aa3ad', [{ k: 'fur', c: '#9aa3ad', s: 'plain' }, { k: 'ears', s: 'koala', c: '#9aa3ad', c2: '#f2e6ea' }, { k: 'nose', s: 'bear', c: '#2a2a33' }]],
-    ['red-panda', 'Red Panda', '#c4520a', [{ k: 'fur', c: '#c4520a', s: 'redpanda' }, { k: 'ears', s: 'redpanda', c: '#c4520a', c2: '#ffffff' }, { k: 'nose', s: 'dog' }, { k: 'whiskers' }]],
-    ['raccoon', 'Raccoon', '#8a8f9c', [{ k: 'fur', c: '#8a8f9c', c2: '#1a1a1f', s: 'mask' }, { k: 'ears', s: 'raccoon', c: '#6b6f7d', c2: '#e8e4dc' }, { k: 'nose', s: 'dog' }, { k: 'whiskers' }]],
-    ['baby-fox', 'Baby Fox', '#ff9a4a', [{ k: 'fur', c: '#ff9a4a', s: 'plain', n: 0.8 }, { k: 'ears', s: 'fox', c: '#ff9a4a', c2: '#fff1e6', n: 1.2 }, { k: 'muzzle', c: '#fff6ee' }, { k: 'nose', s: 'cat', c: '#2a1a1a' }, { k: 'blush' }, parts('sparkles', '#ffd34d', '#ffffff', '#ff9a4a', 0.4)]],
+    ['cute-dog', 'Dog', '#a8683a', [skin('dog', [{ k: 'muzzle', c: '#f2e2cc' }, { k: 'nose', s: 'dog' }]), { k: 'ears', s: 'floppy', c: '#8a5a32', c2: '#a8683a' }, { k: 'teeth', s: 'tongue' }, { k: 'blush' }], { hint: 'Open your mouth to stick out the tongue' }],
+    ['cute-bunny', 'Bunny', '#ffc2cf', [skin('bunny', [{ k: 'nose', s: 'bunny', c: '#ff8fa3' }]), { k: 'ears', s: 'bunny', c: '#ffffff', c2: '#ffc2cf' }, { k: 'whiskers' }, { k: 'teeth', s: 'buck' }, { k: 'blush' }]],
+    ['panda', 'Panda', '#ffffff', [skin('panda', [{ k: 'fur', c: '#ffffff', c2: '#111111', s: 'panda', n: 0.8 }, { k: 'nose', s: 'bear' }]), { k: 'ears', s: 'panda', c: '#111111', c2: '#333333' }, { k: 'blush' }]],
+    ['koala', 'Koala', '#9aa3ad', [skin('koala', [{ k: 'fur', c: '#9aa3ad', s: 'plain' }]), { k: 'ears', s: 'koala', c: '#9aa3ad', c2: '#f2e6ea' }, { k: 'nose', s: 'bear', c: '#2a2a33', n: 1.3 }]],
+    ['red-panda', 'Red Panda', '#c4520a', [skin('redpanda', [{ k: 'fur', c: '#c4520a', s: 'redpanda' }, { k: 'nose', s: 'dog' }]), { k: 'ears', s: 'redpanda', c: '#c4520a', c2: '#ffffff' }, { k: 'whiskers' }]],
+    ['raccoon', 'Raccoon', '#8a8f9c', [skin('raccoon', [{ k: 'fur', c: '#8a8f9c', c2: '#1a1a1f', s: 'mask' }, { k: 'nose', s: 'dog' }]), { k: 'ears', s: 'raccoon', c: '#6b6f7d', c2: '#e8e4dc' }, { k: 'whiskers' }]],
+    ['baby-fox', 'Baby Fox', '#ff9a4a', [skin('fox', [{ k: 'fur', c: '#ff9a4a', s: 'plain', n: 0.8 }, { k: 'muzzle', c: '#fff6ee' }, { k: 'nose', s: 'cat', c: '#2a1a1a' }], '#ff9a4a'), { k: 'ears', s: 'fox', c: '#ff9a4a', c2: '#fff1e6', n: 1.2 }, { k: 'blush' }, parts('sparkles', '#ffd34d', '#ffffff', '#ff9a4a', 0.4)]],
   ]),
   ...A('Exclusive Legend', [
     ['electric-blue-wolf', 'Electric Blue Wolf', B, wolfBase('#0f2a66', '#0b1530', B, '#5a8ad8', { k: 'eyes', s: 'glow', c: I }, [{ k: 'aura', c: B, c2: I }, { k: 'lightning', c: I }, parts('sparkles', B, I, W, 0.6)]), { exclusive: true }],
@@ -262,9 +266,9 @@ const ANIMALS: FilterDef[] = [
 // ─── Exclusive ───────────────────────────────────────────────────────────────
 const EXCLUSIVE: FilterDef[] = [
   F('legendary-blue-flame-wolf', 'Legendary Blue Flame Wolf', 'exclusive', B, [...wolfBase('#0f2a66', '#0b1530', B, '#5a8ad8', { k: 'eyes', s: 'flame', c: B }), { k: 'flames', s: 'hair', c: B, c2: E, c3: W }, { k: 'aura', c: B, c2: G }, parts('embers', B, G, W)], { exclusive: true, scene: 'lair' }),
-  F('shadow-reaper-transformation', 'Shadow Reaper Transformation', 'exclusive', G, [grade('#05070f', 'multiply', 0.5), { k: 'mask', s: 'skull', c: B }, { k: 'mask', s: 'hood', c: B, c2: '#02040a' }, { k: 'scythe', c: B }, { k: 'wings', s: 'raven', c: '#02040a', c2: G }, { k: 'smoke', c: '#000000', c2: G }, parts('ash', '#1a1f2b')], { exclusive: true, scene: 'storm' }),
+  F('shadow-reaper-transformation', 'Shadow Reaper Transformation', 'exclusive', G, [grade('#05070f', 'multiply', 0.5), skin('skull', [{ k: 'mask', s: 'skull', c: B }], B), { k: 'mask', s: 'hood', c: B, c2: '#02040a' }, { k: 'scythe', c: B }, { k: 'wings', s: 'raven', c: '#02040a', c2: G }, { k: 'smoke', c: '#000000', c2: G }, parts('ash', '#1a1f2b')], { exclusive: true, scene: 'storm' }),
   F('electric-phoenix', 'Electric Phoenix', 'exclusive', I, [{ k: 'wings', s: 'electric', c: W, c2: I }, { k: 'crest', s: 'fire', c: I, c2: W }, { k: 'lightning', c: I }, { k: 'eyes', s: 'glow', c: W }, { k: 'aura', c: I, c2: W, n: 1.2 }, parts('sparkles', I, W, B)], { exclusive: true, scene: 'night-sky' }),
-  F('neon-panther', 'Neon Panther', 'exclusive', G, [...cat('#05070c', '#141a2a', 'panther', 'plain', '#000000', '#05070c', [{ k: 'eyes', s: 'glow', c: G }, { k: 'whiskers', c: G, c2: G }]), { k: 'aura', c: G, c2: B, n: 1.1 }, { k: 'paint', s: 'tribal', c: G, c2: B }, { k: 'scanlines', c: G, c2: B }], { exclusive: true, scene: 'city' }),
+  F('neon-panther', 'Neon Panther', 'exclusive', G, [...cat('#05070c', '#141a2a', 'panther', 'plain', '#000000', '#05070c', [{ k: 'eyes', s: 'glow', c: G }, { k: 'whiskers', c: G, c2: G }]), { k: 'aura', c: G, c2: B, n: 1.1 }, skin('neon', [{ k: 'paint', s: 'tribal', c: G, c2: B }], G, B), { k: 'scanlines', c: G, c2: B }], { exclusive: true, scene: 'city' }),
   F('blue-flame-king', 'Blue Flame King', 'exclusive', B, [{ k: 'crown', s: 'king', c: '#9fd8ff', c2: B, c3: W }, { k: 'flames', s: 'crown', c: B, c2: E, c3: W, n: 1.3 }, { k: 'eyes', s: 'glow', c: B }, { k: 'aura', c: B, c2: I }, parts('embers', B, I, W)], { exclusive: true, scene: 'throne' }),
   F('shadow-queen', 'Shadow Queen', 'exclusive', '#a66bff', [{ k: 'crown', s: 'queen', c: '#3a2a6a', c2: '#a66bff', c3: B }, { k: 'mask', s: 'domino', c: '#a66bff', c2: '#05070c' }, { k: 'wings', s: 'bat', c: '#0b0618', c2: '#a66bff' }, { k: 'smoke', c: '#05020f', c2: '#a66bff' }, parts('sparkles', '#a66bff', B, W, 0.6)], { exclusive: true, scene: 'throne' }),
 ];
