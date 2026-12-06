@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Ban, Camera, Check, Clock, Image as ImageIcon, ImagePlus, MessageCircle, MoreHorizontal, Pencil, Trash2, UserCheck, UserMinus, UserPlus, Users, X,
+  Ban, Bookmark, ChevronRight, LogOut, Settings, Camera, Check, Clock, Image as ImageIcon, ImagePlus, MessageCircle, MoreHorizontal, Pencil, Trash2, UserCheck, UserMinus, UserPlus, Users, X,
 } from 'lucide-react';
 import type { HomePost, UserStatus } from '../models';
 import { Avatar, EmptyState, Segmented, Spinner, statusLabel, TabPanel, Tabs } from '../components/ui';
@@ -14,6 +14,7 @@ import type { LiveProfile } from '../services/liveHangout';
 import { navigate } from '../lib/router';
 import { compactNumber, cx, errorMessage, timeAgoLong } from '../lib/util';
 import { PostCard } from './HomePage';
+import { useSignOut } from '../components/Navigation';
 import { CommunityAvatar, ROLE_LABEL } from './communityUi';
 
 type Tab = 'posts' | 'media' | 'moments' | 'friends' | 'about';
@@ -201,6 +202,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
           ]} />
         </div>
       )}
+      {isMe && <PhoneProfileMenu />}
 
       {blocked ? (
         <EmptyState icon={<Ban size={26} />} title="You blocked this person" body="Unblock them to see their posts again." />
@@ -269,5 +271,17 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Phones only: Saved, Settings and Log out live on your profile (desktop has them in the sidebar). */
+function PhoneProfileMenu() {
+  const { signOut, busy } = useSignOut();
+  return (
+    <nav className="phone-menu glass" aria-label="Your account">
+      <a href="#/saved" className="phone-menu-row"><Bookmark size={18} aria-hidden="true" /><span>Saved</span><ChevronRight size={16} aria-hidden="true" /></a>
+      <a href="#/settings" className="phone-menu-row"><Settings size={18} aria-hidden="true" /><span>Settings</span><ChevronRight size={16} aria-hidden="true" /></a>
+      <button type="button" className="phone-menu-row danger-text" onClick={signOut} disabled={busy}>{busy ? <Spinner size={16} label="Logging out" /> : <LogOut size={18} aria-hidden="true" />}<span>Log out</span></button>
+    </nav>
   );
 }

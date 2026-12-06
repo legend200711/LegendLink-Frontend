@@ -6,7 +6,7 @@ import { appMode, loadBackend } from './services/adapter';
 import { StoreProvider, useStore } from './state/store';
 import { ConfirmProvider, ToastProvider, useToast } from './components/feedback';
 import { OverlayProvider } from './components/overlays';
-import { MobileDrawer, NAV_ITEMS, Sidebar, Topbar } from './components/Navigation';
+import { BottomBar, CommunityRail, PAGE_LABEL, Sidebar, Topbar } from './components/Navigation';
 import { RightRail } from './components/RightRail';
 import { HangoutProvider } from './state/hangout';
 import { HomePage } from './pages/HomePage';
@@ -112,6 +112,9 @@ const DEMO_BANNER_KEY = STORAGE_KEYS.demoBannerDismissed;
 /** Pages that use the full width (no right rail): messaging and community spaces. */
 const FULL_BLEED: Page[] = ['Messages'];
 
+/** Where the app opens: Chats. */
+const START = '/messages';
+
 function Shell() {
   const segments = useRoute();
   const page = pageFromSegments(segments);
@@ -119,16 +122,15 @@ function Shell() {
   const online = useOnline();
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(() => {
     try { return sessionStorage.getItem(DEMO_BANNER_KEY) === '1'; } catch { return false; }
   });
 
   // Default + legacy routes.
   useEffect(() => {
-    if (!segments.length) navigate('/home', { replace: true });
+    if (!segments.length) navigate(START, { replace: true });
     if (segments[0] === 'flames') navigate('/friends/flames', { replace: true });
-    if (segments[0] === 'studio') navigate('/home', { replace: true });
+    if (segments[0] === 'studio') navigate(START, { replace: true });
     // Old "profile/<settings section>" links now live under /settings.
     if (segments[0] === 'profile' && segments[1]) navigate(`/settings/${segments[1]}`, { replace: true });
   }, [segments.length, segments[0], segments[1]]);
@@ -145,7 +147,7 @@ function Shell() {
   }, [state.settings.appearance]);
 
   const inCommunity = page === 'Communities' && !!segments[1];
-  const label = NAV_ITEMS.find(n => n.page === page)?.label ?? 'Legends Hangout';
+  const label = PAGE_LABEL[page] ?? 'Legends Hangout';
   useEffect(() => {
     document.title = `${label} · Legends Hangout`;
     if (firstRender.current) { firstRender.current = false; return; }
@@ -153,7 +155,6 @@ function Shell() {
     if (!isModalOpen()) mainRef.current?.focus({ preventScroll: true });
   }, [page, label]);
 
-  const closeMenu = () => setDrawerOpen(false);
   const dismissBanner = () => {
     setBannerHidden(true);
     try { sessionStorage.setItem(DEMO_BANNER_KEY, '1'); } catch { /* ignore */ }
@@ -161,12 +162,12 @@ function Shell() {
   const showRail = !FULL_BLEED.includes(page) && !inCommunity;
 
   return (
-    <div className={cx('app', `page-${page.toLowerCase()}`, showRail && 'with-rail')}>
+    <div className={cx('app', `page-${page.toLowerCase()}`, showRail && 'with-rail', inCommunity && 'in-community')}>
       <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>Skip to content</button>
-      <Sidebar page={page} />
-      <MobileDrawer page={page} open={drawerOpen} onClose={closeMenu} />
+      <CommunityRail page={page} communityId={inCommunity ? segments[1] : undefined} />
+      {!inCommunity && <Sidebar page={page} />}
       <div className="main-col">
-        <Topbar menuOpen={drawerOpen} onMenuOpen={() => setDrawerOpen(true)} />
+        <Topbar page={page} title={label} />
         {!online && (
           <div className="offline-banner" role="status"><WifiOff size={15} aria-hidden="true" /> You’re offline. You can browse, but sending and uploading are paused until you reconnect.</div>
         )}
@@ -192,6 +193,7 @@ function Shell() {
         </main>
       </div>
       {showRail && <RightRail />}
+      <BottomBar page={page} />
     </div>
   );
 }

@@ -6,7 +6,8 @@ import { PeoplePicker } from '../components/PeoplePicker';
 import { useToast } from '../components/feedback';
 import { ChatView, highlight } from './ChatView';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
-import { sortedConversations, onlineFriends } from '../state/selectors';
+import { sortedConversations, onlineFriends, storyGroups, hasUnseen } from '../state/selectors';
+import { useOverlays } from '../components/overlays';
 import type { AppUser } from '../models';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, timeAgo } from '../lib/util';
@@ -57,17 +58,36 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
   const loading = state.sync.conversations === 'loading';
 
   const online = onlineFriends(state);
+  const { openStories } = useOverlays();
+  const groups = useMemo(() => storyGroups(state), [state]);
 
   return (
     <div className={cx('messages-page', active && 'has-active')}>
       {/* LEFT PANE — Inbox */}
       <aside className="convo-pane" aria-label="Conversations">
         <header className="convo-head">
-          <h1>Messages</h1>
+          <h1>Chats</h1>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewOpen(true)}>
             <MessageSquarePlus size={16} aria-hidden="true" /> New
           </button>
         </header>
+
+        {/* Friends' Moments */}
+        {groups.length > 0 && !q && (
+          <div className="inbox-stories">
+            <div className="story-rail" role="list" aria-label="Friends’ Moments">
+              {groups.map((g, idx) => {
+                const owner = userOf(state, g.ownerId);
+                return (
+                  <button type="button" role="listitem" key={g.ownerId} className="story-chip" onClick={() => openStories(groups, idx)} aria-label={`View ${owner.displayName}'s Moment${hasUnseen(state, g) ? ', new' : ''}`}>
+                    <span className={cx('story-ring', hasUnseen(state, g) ? 'unseen' : 'seen')}><Avatar user={owner} size="md" /></span>
+                    <b>{owner.displayName.split(' ')[0]}</b>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Online friends strip */}
         {online.length > 0 && !q && (
@@ -91,6 +111,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
             <Search size={15} aria-hidden="true" />
             <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search…" />
           </label>
+          <button type="button" className="icon-btn new-chat-phone" onClick={() => setNewOpen(true)} aria-label="New chat" title="New chat"><MessageSquarePlus size={20} /></button>
           <Segmented<Filter> size="sm" label="Filter" value={filter} onChange={setFilter} options={[
             { value: 'all', label: 'All' },
             { value: 'unread', label: unreadTotal ? `Unread (${unreadTotal})` : 'Unread' },

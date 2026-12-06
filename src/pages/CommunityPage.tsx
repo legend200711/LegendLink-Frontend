@@ -16,6 +16,7 @@ import { PeoplePicker } from '../components/PeoplePicker';
 import { Composer, ReactionBar, RichText } from '../components/social';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
+import { MeBar } from '../components/Navigation';
 import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { navigate } from '../lib/router';
@@ -24,17 +25,16 @@ import {
   CATEGORIES, CommunityAvatar, ROLE_LABEL, ROLE_RANK, assignableRoles, canRemove, isAdmin, isStaff, useCommunityLive,
 } from './communityUi';
 
-type Section = 'home' | 'chat' | 'channels' | 'announcements' | 'members' | 'events' | 'media' | 'settings';
-const SECTIONS: { id: Section; label: string; icon: typeof Home }[] = [
-  { id: 'home', label: 'Community Home', icon: Home },
-  { id: 'chat', label: 'General Chat', icon: MessageSquare },
-  { id: 'channels', label: 'Channels', icon: Hash },
-  { id: 'announcements', label: 'Announcements', icon: Megaphone },
-  { id: 'members', label: 'Members', icon: Users },
+type Section = 'home' | 'about' | 'chat' | 'channels' | 'announcements' | 'members' | 'events' | 'media' | 'settings';
+/** Community-level pages listed above the channels in the channel sidebar. */
+const PLACES: { id: Section; label: string; icon: typeof Home }[] = [
+  { id: 'about', label: 'Overview', icon: Home },
   { id: 'events', label: 'Events', icon: CalendarDays },
   { id: 'media', label: 'Photos & Videos', icon: Camera },
+  { id: 'members', label: 'Members', icon: Users },
   { id: 'settings', label: 'Community Settings', icon: Settings },
 ];
+const SECTION_IDS: Section[] = ['home', 'about', 'chat', 'channels', 'announcements', 'members', 'events', 'media', 'settings'];
 
 interface Ctx {
   community: HangoutCommunity;
@@ -49,11 +49,33 @@ async function notifyMembers(members: HangoutMember[], me: string, kind: 'commun
   await Promise.all(members.filter(m => m.uid !== me).slice(0, 300).map(m => h.notify(m.uid, kind, title, body, route)));
 }
 
+const channelIcon = (ch: HangoutChannel, size = 16) =>
+  ch.kind === 'announcements' ? <Megaphone size={size} aria-hidden="true" /> : ch.kind === 'media' ? <Camera size={size} aria-hidden="true" /> : <Hash size={size} aria-hidden="true" />;
+
+/**
+ * A community space laid out like a chat server: the channel sidebar (community places,
+ * then channels) beside the open channel or page. On phones the sidebar is the community's
+ * landing screen and each channel opens full screen with a back button.
+ */
 export function CommunityPage({ id, section: rawSection, channelId }: { id: string; section?: string; channelId?: string }) {
   const [reload, setReload] = useState(0);
   const live = useCommunityLive(id, reload);
-  const section: Section = (SECTIONS.find(s => s.id === rawSection)?.id ?? 'home');
+  const section: Section = SECTION_IDS.find(s => s === rawSection) ?? 'home';
   const { community, members, channels, myRole, onlineCount, locked } = live;
+
+  // Resolve which channel (if any) is open.
+  const general = channels?.find(c => c.kind === 'text' && c.name === 'general') ?? channels?.find(c => c.kind === 'text');
+  const announcements = channels?.find(c => c.kind === 'announcements');
+  const openChannel = section === 'chat' ? general : section === 'announcements' ? announcements : section === 'channels' ? (channels?.find(c => c.id === channelId) ?? null) : null;
+  const viewing = section !== 'home';
+  const channelOpen = !!openChannel;
+
+  // Phones: an open channel is full screen (no top or bottom bar).
+  useEffect(() => {
+    if (!channelOpen) return;
+    document.body.dataset.channelOpen = 'true';
+    return () => { delete document.body.dataset.channelOpen; };
+  }, [channelOpen]);
 
   if (community === undefined) return <div className="page center-pad"><Spinner label="Loading community" /></div>;
   if (community === null) {
@@ -65,49 +87,138 @@ export function CommunityPage({ id, section: rawSection, channelId }: { id: stri
   }
 
   const memberCount = members?.length ?? 0;
-  const go = (s: Section) => navigate(`/communities/${id}${s === 'home' ? '' : `/${s}`}`);
-  const visible = SECTIONS;
+  const ready = !!members && !!channels;
+  const ctx: Ctx | null = ready ? { community, members: members!, channels: channels!, myRole } : null;
+  const active: string = openChannel ? `ch:${openChannel.id}` : section === 'home' ? 'about' : section;
 
   return (
-    <div className="community-page">
-      <CommunityHeader community={community} memberCount={memberCount} onlineCount={onlineCount} myRole={myRole} members={members ?? []} onMembershipChange={() => setReload(r => r + 1)} />
-      <nav className="community-nav" aria-label={`${community.title} sections`}>
-        {visible.map(s => {
-          const Icon = s.icon;
-          return (
-            <button key={s.id} type="button" className={cx('cnav-item', section === s.id && 'active')} aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
-              <Icon size={16} aria-hidden="true" /><span>{s.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-      <div className="community-body">
+    <div className={cx('guild', viewing && 'has-view', channelOpen && 'channel-open')}>
+      <aside className="guild-side" aria-label={`${community.title} channels`}>
+        <GuildHead community={community} memberCount={memberCount} onlineCount={onlineCount} myRole={myRole} members={members ?? []} onMembershipChange={() => setReload(r => r + 1)} />
+        <ChannelNav community={community} channels={channels ?? []} myRole={myRole} active={active} locked={locked && !myRole} />
+        <div className="guild-foot"><MeBar /></div>
+      </aside>
+      <div className="guild-main">
+        {viewing && (
+          <a href={`#/communities/${community.id}`} className="guild-back"><ArrowLeft size={18} aria-hidden="true" /><CommunityAvatar community={community} size="sm" /><span>{community.title}</span></a>
+        )}
         {locked && !myRole ? (
-          <LockedView community={community} onJoined={() => setReload(r => r + 1)} />
-        ) : !members || !channels ? (
+          <>
+            <CommunityHero community={community} memberCount={memberCount} onlineCount={onlineCount} myRole={myRole} />
+            <LockedView community={community} onJoined={() => setReload(r => r + 1)} />
+          </>
+        ) : !ctx ? (
           <div className="center-pad"><Spinner label="Loading" /></div>
+        ) : openChannel ? (
+          <div className="guild-channel">
+            <ChannelView ctx={ctx} channel={openChannel} />
+            <MemberColumn ctx={ctx} />
+          </div>
+        ) : (section === 'chat' || section === 'announcements') ? (
+          <NoChannel ctx={ctx} kind={section === 'chat' ? 'text' : 'announcements'} />
+        ) : section === 'channels' ? (
+          <EmptyState icon={<Hash size={24} />} title={channelId ? 'Channel not found' : 'Pick a channel'} body={channelId ? 'It may have been deleted.' : 'Choose a channel from the list to read and post.'} />
         ) : (
-          <Sections ctx={{ community, members, channels, myRole }} section={section} channelId={channelId} />
+          <div className="guild-page">
+            {(section === 'home' || section === 'about') && <><CommunityHero community={community} memberCount={memberCount} onlineCount={onlineCount} myRole={myRole} /><CommunityHome ctx={ctx} /></>}
+            {section === 'members' && <MembersSection ctx={ctx} />}
+            {section === 'events' && <EventsSection ctx={ctx} />}
+            {section === 'media' && <MediaSection ctx={ctx} />}
+            {section === 'settings' && <SettingsSection ctx={ctx} />}
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-function Sections({ ctx, section, channelId }: { ctx: Ctx; section: Section; channelId?: string }) {
-  const { channels } = ctx;
-  const general = channels.find(c => c.kind === 'text' && c.name === 'general') ?? channels.find(c => c.kind === 'text');
-  const announcements = channels.find(c => c.kind === 'announcements');
-  switch (section) {
-    case 'home': return <CommunityHome ctx={ctx} />;
-    case 'chat': return general ? <ChannelView ctx={ctx} channel={general} /> : <NoChannel ctx={ctx} kind="text" />;
-    case 'announcements': return announcements ? <ChannelView ctx={ctx} channel={announcements} /> : <NoChannel ctx={ctx} kind="announcements" />;
-    case 'channels': return <ChannelsSection ctx={ctx} channelId={channelId} />;
-    case 'members': return <MembersSection ctx={ctx} />;
-    case 'events': return <EventsSection ctx={ctx} />;
-    case 'media': return <MediaSection ctx={ctx} />;
-    case 'settings': return <SettingsSection ctx={ctx} />;
-  }
+/** Community places, then channels (admins can add, edit and delete channels here). */
+function ChannelNav({ community, channels, myRole, active, locked }: { community: HangoutCommunity; channels: HangoutChannel[]; myRole: HangoutRole | null; active: string; locked: boolean }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [editor, setEditor] = useState<{ channel?: HangoutChannel } | null>(null);
+  const base = `#/communities/${community.id}`;
+
+  const remove = async (ch: HangoutChannel) => {
+    const ok = await confirm({ title: `Delete #${ch.name}?`, body: 'All of its messages are deleted too. This can’t be undone.', confirmLabel: 'Delete channel', tone: 'danger' });
+    if (!ok) return;
+    try {
+      await (await loadHangout()).deleteChannel(community.id, ch.id);
+      toast(`#${ch.name} deleted.`);
+      if (active === `ch:${ch.id}`) navigate(`/communities/${community.id}`);
+    } catch (err) { toast(errorMessage(err, 'Could not delete the channel.'), 'error'); }
+  };
+
+  return (
+    <nav className="channel-nav">
+      <ul className="guild-places">
+        {PLACES.map(p => {
+          const Icon = p.icon;
+          const on = active === p.id;
+          return (
+            <li key={p.id}>
+              <a href={`${base}/${p.id}`} className={cx('guild-link', on && 'active')} aria-current={on ? 'page' : undefined}>
+                <Icon size={17} aria-hidden="true" /><span>{p.label}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      {!locked && (
+        <>
+          <div className="guild-group">
+            <span>Channels</span>
+            {isAdmin(myRole) && <button type="button" className="icon-btn" onClick={() => setEditor({})} aria-label="Create channel" title="Create channel"><Plus size={16} /></button>}
+          </div>
+          <ul className="guild-channels">
+            {channels.map(ch => {
+              const on = active === `ch:${ch.id}`;
+              return (
+                <li key={ch.id} className={cx('channel-item', on && 'active')}>
+                  <a href={`${base}/channels/${ch.id}`} aria-current={on ? 'page' : undefined} title={ch.description || undefined}>
+                    {channelIcon(ch)}<span><b>{ch.name}</b></span>
+                  </a>
+                  {isAdmin(myRole) && (
+                    <span className="channel-tools">
+                      <button type="button" className="icon-btn" onClick={() => setEditor({ channel: ch })} aria-label={`Edit #${ch.name}`}><Pencil size={14} /></button>
+                      <button type="button" className="icon-btn" onClick={() => remove(ch)} aria-label={`Delete #${ch.name}`}><Trash2 size={14} /></button>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {!channels.length && <p className="muted-line">No channels yet.</p>}
+        </>
+      )}
+      {editor && <ChannelEditor community={community} channel={editor.channel} position={channels.length} onClose={() => setEditor(null)} />}
+    </nav>
+  );
+}
+
+/** Online / offline member list beside a channel (wide screens). */
+function MemberColumn({ ctx }: { ctx: Ctx }) {
+  const { state } = useStore();
+  const { openUser } = useOverlays();
+  const me = state.me.uid;
+  const people = ctx.members.map(m => ({ m, u: m.uid === me ? state.me : userOf(state, m.uid) }));
+  const online = people.filter(p => p.u.uid === me || p.u.status !== 'offline');
+  const offline = people.filter(p => !(p.u.uid === me || p.u.status !== 'offline'));
+  const row = ({ m, u }: typeof people[number]) => (
+    <li key={m.uid}>
+      <button type="button" className="member-mini" onClick={() => (m.uid === me ? navigate('/profile') : openUser(m.uid))}>
+        <Avatar user={u} size="sm" showStatus />
+        <span><b>{u.displayName}</b>{m.role !== 'member' && <small>{ROLE_LABEL[m.role]}</small>}</span>
+      </button>
+    </li>
+  );
+  return (
+    <aside className="member-column" aria-label="Members">
+      <h3>Online — {online.length}</h3>
+      <ul>{online.map(row)}</ul>
+      {offline.length > 0 && <><h3>Offline — {offline.length}</h3><ul className="dim">{offline.map(row)}</ul></>}
+    </aside>
+  );
 }
 
 function NoChannel({ ctx, kind }: { ctx: Ctx; kind: HangoutChannelKind }) {
@@ -120,9 +231,9 @@ function NoChannel({ ctx, kind }: { ctx: Ctx; kind: HangoutChannelKind }) {
   );
 }
 
-/* ── Header: banner, identity, counts, join/leave/invite ──────────────────── */
+/* ── Channel sidebar head: identity + join / request / leave ──────────────── */
 
-function CommunityHeader({ community, memberCount, onlineCount, myRole, members, onMembershipChange }: {
+function GuildHead({ community, memberCount, onlineCount, myRole, members, onMembershipChange }: {
   community: HangoutCommunity; memberCount: number; onlineCount: number; myRole: HangoutRole | null; members: HangoutMember[]; onMembershipChange: () => void;
 }) {
   const { state } = useStore();
@@ -176,9 +287,36 @@ function CommunityHeader({ community, memberCount, onlineCount, myRole, members,
   };
 
   return (
-    <header className="community-hero">
-      <div className="ch-banner" style={community.bannerUrl ? { backgroundImage: `url("${community.bannerUrl}")` } : undefined}>
+    <header className="guild-head">
+      <div className="guild-banner" style={community.bannerUrl ? { backgroundImage: `url("${community.bannerUrl}")` } : undefined} />
+      <div className="guild-id">
+        <CommunityAvatar community={community} size="md" />
+        <div>
+          <h2>{community.title}</h2>
+          <small>{community.privacy === 'private' ? <Lock size={11} aria-hidden="true" /> : <Globe size={11} aria-hidden="true" />} {memberCount} {memberCount === 1 ? 'member' : 'members'} · {onlineCount} online</small>
+        </div>
+        {myRole && myRole !== 'owner' && (
+          <button type="button" className="icon-btn" onClick={leave} disabled={busy} aria-label={`Leave ${community.title}`} title="Leave community"><LogOut size={16} /></button>
+        )}
       </div>
+      {!myRole && (
+        community.privacy === 'public' || invited ? (
+          <button type="button" className="btn btn-primary btn-block" onClick={join} disabled={busy}>{busy ? <Spinner size={15} label="Joining" /> : <Plus size={16} aria-hidden="true" />} Join community</button>
+        ) : requested ? (
+          <button type="button" className="btn btn-ghost btn-block" onClick={cancel} disabled={busy}><Clock size={16} aria-hidden="true" /> Requested · Cancel</button>
+        ) : (
+          <button type="button" className="btn btn-primary btn-block" onClick={request} disabled={busy || requested === null}><Lock size={16} aria-hidden="true" /> Request to join</button>
+        )
+      )}
+    </header>
+  );
+}
+
+/** Banner + identity shown on the Overview page. */
+function CommunityHero({ community, memberCount, onlineCount, myRole }: { community: HangoutCommunity; memberCount: number; onlineCount: number; myRole: HangoutRole | null }) {
+  return (
+    <header className="community-hero">
+      <div className="ch-banner" style={community.bannerUrl ? { backgroundImage: `url("${community.bannerUrl}")` } : undefined} />
       <div className="ch-main">
         <CommunityAvatar community={community} size="xl" />
         <div className="ch-text">
@@ -191,19 +329,6 @@ function CommunityHeader({ community, memberCount, onlineCount, myRole, members,
             <Pill tone="muted">{community.category}</Pill>
             {myRole && <Pill tone="blue">{ROLE_LABEL[myRole]}</Pill>}
           </div>
-        </div>
-        <div className="ch-actions">
-          {myRole ? (
-            <>
-              {myRole !== 'owner' && <button type="button" className="btn btn-ghost" onClick={leave} disabled={busy}><LogOut size={16} aria-hidden="true" /> Leave</button>}
-            </>
-          ) : community.privacy === 'public' || invited ? (
-            <button type="button" className="btn btn-primary" onClick={join} disabled={busy}>{busy ? <Spinner size={15} label="Joining" /> : <Plus size={16} aria-hidden="true" />} Join community</button>
-          ) : requested ? (
-            <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}><Clock size={16} aria-hidden="true" /> Requested · Cancel</button>
-          ) : (
-            <button type="button" className="btn btn-primary" onClick={request} disabled={busy || requested === null}><Lock size={16} aria-hidden="true" /> Request to join</button>
-          )}
         </div>
       </div>
     </header>
@@ -464,58 +589,6 @@ function ROLE_BADGE(role?: HangoutRole) {
 }
 
 /* ── Channels: list + manage + view ──────────────────────────────────────── */
-
-function ChannelsSection({ ctx, channelId }: { ctx: Ctx; channelId?: string }) {
-  const { community, channels, myRole } = ctx;
-  const toast = useToast();
-  const confirm = useConfirm();
-  const [editor, setEditor] = useState<{ channel?: HangoutChannel } | null>(null);
-  const active = channels.find(c => c.id === channelId) ?? null;
-
-  const remove = async (ch: HangoutChannel) => {
-    const ok = await confirm({ title: `Delete #${ch.name}?`, body: 'All of its messages are deleted too. This can’t be undone.', confirmLabel: 'Delete channel', tone: 'danger' });
-    if (!ok) return;
-    try {
-      await (await loadHangout()).deleteChannel(community.id, ch.id);
-      toast(`#${ch.name} deleted.`);
-      if (active?.id === ch.id) navigate(`/communities/${community.id}/channels`);
-    } catch (err) { toast(errorMessage(err, 'Could not delete the channel.'), 'error'); }
-  };
-
-  return (
-    <div className={cx('channels-layout', active && 'has-active')}>
-      <aside className="channel-list-x" aria-label="Channels">
-        <header><h2>Channels</h2>{isAdmin(myRole) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditor({})}><Plus size={15} aria-hidden="true" /> New</button>}</header>
-        <ul>
-          {channels.map(ch => (
-            <li key={ch.id} className={cx('channel-item', active?.id === ch.id && 'active')}>
-              <a href={`#/communities/${community.id}/channels/${ch.id}`}>
-                {ch.kind === 'announcements' ? <Megaphone size={15} aria-hidden="true" /> : ch.kind === 'media' ? <Camera size={15} aria-hidden="true" /> : <Hash size={15} aria-hidden="true" />}
-                <span><b>{ch.name}</b>{ch.description && <small>{ch.description}</small>}</span>
-              </a>
-              {isAdmin(myRole) && (
-                <span className="channel-tools">
-                  <button type="button" className="icon-btn" onClick={() => setEditor({ channel: ch })} aria-label={`Edit #${ch.name}`}><Pencil size={14} /></button>
-                  <button type="button" className="icon-btn" onClick={() => remove(ch)} aria-label={`Delete #${ch.name}`}><Trash2 size={14} /></button>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-        {!channels.length && <p className="muted-line">No channels yet.</p>}
-      </aside>
-      <div className="channel-main">
-        {active ? (
-          <>
-            <a href={`#/communities/${community.id}/channels`} className="btn btn-ghost btn-sm channel-back"><ArrowLeft size={14} aria-hidden="true" /> All channels</a>
-            <ChannelView ctx={ctx} channel={active} />
-          </>
-        ) : <EmptyState icon={<Hash size={24} />} title="Pick a channel" body="Choose a channel to read and post." />}
-      </div>
-      {editor && <ChannelEditor community={community} channel={editor.channel} position={channels.length} onClose={() => setEditor(null)} />}
-    </div>
-  );
-}
 
 function ChannelEditor({ community, channel, position, onClose }: { community: HangoutCommunity; channel?: HangoutChannel; position: number; onClose: () => void }) {
   const toast = useToast();

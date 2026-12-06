@@ -3,6 +3,7 @@ import { Flame, ImagePlus, MessageCircle, UserCheck, UserMinus, UserPlus, UserX,
 import { Modal } from './Modal';
 import { ShareFlow, type ShareRequest } from './ShareFlow';
 import { StoryViewer, type StoryGroup } from './StoryViewer';
+import { CameraScreen } from './Camera';
 import { Avatar, Pill, statusLabel } from './ui';
 import { useConfirm, useToast } from './feedback';
 import { useStore, userOf } from '../state/store';
@@ -13,6 +14,8 @@ interface Overlays {
   openShare: (request?: ShareRequest) => void;
   openUser: (uid: string) => void;
   openStories: (groups: StoryGroup[], startGroup: number, startIndex?: number) => void;
+  /** Full-screen camera; the capture continues into the share flow. */
+  openCamera: () => void;
 }
 
 const OverlayContext = createContext<Overlays | null>(null);
@@ -27,6 +30,9 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   const [share, setShare] = useState<ShareRequest | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [stories, setStories] = useState<{ groups: StoryGroup[]; startGroup: number; startIndex: number } | null>(null);
+  const [camera, setCamera] = useState(false);
+  const openCamera = useCallback(() => { setUserId(null); setCamera(true); }, []);
+  const closeCamera = useCallback(() => setCamera(false), []);
 
   const openShare = useCallback((request: ShareRequest = {}) => { setUserId(null); setShare({ ...request }); }, []);
   const openUser = useCallback((uid: string) => setUserId(uid), []);
@@ -42,19 +48,21 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     const onNavigate = () => {
       setUserId(null);
       setStories(null);
+      setCamera(false);
       if (!shareBusy.current) setShare(null);
     };
     window.addEventListener('hashchange', onNavigate);
     return () => window.removeEventListener('hashchange', onNavigate);
   }, []);
 
-  const value = useMemo(() => ({ openShare, openUser, openStories }), [openShare, openUser, openStories]);
+  const value = useMemo(() => ({ openShare, openUser, openStories, openCamera }), [openShare, openUser, openStories, openCamera]);
 
   return (
     <OverlayContext.Provider value={value}>
       {children}
       <ShareFlow request={share} onClose={() => setShare(null)} onBusyChange={busy => { shareBusy.current = busy; }} />
       {userId && <UserSheet uid={userId} onClose={() => setUserId(null)} onShare={target => openShare({ target })} />}
+      <CameraScreen open={camera} onClose={closeCamera} onCapture={file => { setCamera(false); openShare({ file, title: 'Send to…' }); }} />
       {stories && <StoryViewer groups={stories.groups} startGroup={stories.startGroup} startIndex={stories.startIndex} onClose={() => setStories(null)} />}
     </OverlayContext.Provider>
   );
