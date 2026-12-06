@@ -1,4 +1,4 @@
-# LegendLink — Phase 2 Backend Build Status
+# Legends Hangout — Phase 2 Backend Build Status
 
 **Date:** 2026-12-03  
 **Phase:** 2 — Firebase Backend Implementation  

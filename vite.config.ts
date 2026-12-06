@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 /** Stamps a unique build id into public/sw.js so each deploy gets a fresh shell cache. */
 function serviceWorkerBuildId(): Plugin {
   return {
-    name: 'legendlink-sw-build-id',
+    name: 'legends-hangout-sw-build-id',
     apply: 'build',
     writeBundle(options) {
       const file = resolve(options.dir ?? 'dist', 'sw.js');

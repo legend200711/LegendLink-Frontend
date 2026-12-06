@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import { initPwa } from './lib/pwa';
+import { STORAGE_KEYS } from './lib/storageKeys'; // also migrates the old LegendLink storage keys
 
 // Firebase is no longer initialised eagerly here: `services/adapter.ts` loads
 // IBM Bob's Firebase adapter on demand when credentials are configured, so the
@@ -10,7 +11,7 @@ import { initPwa } from './lib/pwa';
 
 // Apply saved appearance before first paint to avoid a theme flash.
 try {
-  const saved = JSON.parse(localStorage.getItem('legendlink.settings.v1') ?? 'null') as { appearance?: { theme?: string; accent?: string; reduceMotion?: boolean; largeText?: boolean } } | null;
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) ?? 'null') as { appearance?: { theme?: string; accent?: string; reduceMotion?: boolean; largeText?: boolean } } | null;
   const a = saved?.appearance;
   if (a) {
     const root = document.documentElement;

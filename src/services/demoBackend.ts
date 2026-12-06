@@ -20,9 +20,10 @@ import type {
 import { DEMO_DIRECTORY, DEMO_FRIEND_IDS, DEMO_ME_UID, dmId } from '../state/demoSeed';
 import { validateMedia } from '../lib/media';
 import { uid } from '../lib/util';
+import { STORAGE_KEYS } from '../lib/storageKeys';
 
-const SESSION_KEY = 'legendlink.demo.session.v1';
-const PROFILE_KEY = 'legendlink.demo.profile.v1';
+const SESSION_KEY = STORAGE_KEYS.demoSession;
+const PROFILE_KEY = STORAGE_KEYS.demoProfile;
 
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 

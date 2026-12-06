@@ -1,4 +1,4 @@
-# LegendLink — Frontend Completion Report
+# Legends Hangout — Frontend Completion Report
 
 **Date:** 2026-12-03 · **Scope:** Frontend (React 18 + TypeScript + Vite 6) · **Backend owner:** IBM Bob
 
@@ -6,7 +6,7 @@
 
 ## 1. Summary
 
-The LegendLink frontend is complete as a mobile-first Progressive Web App with ten working destinations: Home, Messages, Friends, Nexus Moments, Legend Flames, Becoming Legends, Filter Studio, Notifications, Profile and Settings.
+The Legends Hangout frontend is complete as a mobile-first Progressive Web App with ten working destinations: Home, Messages, Friends, Nexus Moments, Legend Flames, Becoming Legends, Filter Studio, Notifications, Profile and Settings.
 
 The app now runs in two modes, selected automatically at startup:
 
@@ -336,7 +336,7 @@ These are used in live mode through `loadLiveExtras()` in `src/services/adapter.
 
 ## 8. Remaining integration work (suggested order)
 
-1. Create `.env.local` with the LegendLink Firebase keys and run `npm run dev`. Live mode switches on automatically. Check sign-in, friends, direct messages, reactions, typing and uploads against the emulator or a test project.
+1. Create `.env.local` with the Legends Hangout Firebase keys and run `npm run dev`. Live mode switches on automatically. Check sign-in, friends, direct messages, reactions, typing and uploads against the emulator or a test project.
 2. Move the §7.1 functions onto `BackendAdapter` and replace `loadLiveExtras()`.
 3. Add the messaging extensions (edit, delete, groups, read-receipt listener, upload destination and cancel), then set `caps` in `store.tsx` to `true` for live mode.
 4. Add the Moments contract, then switch `publishMoment` and the other Moment actions in the store from local to the adapter.

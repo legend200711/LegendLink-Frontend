@@ -19,6 +19,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
 import { useOnline } from './lib/pwa';
 import { errorMessage } from './lib/util';
+import { STORAGE_KEYS } from './lib/storageKeys';
 
 export default function App() {
   return (
@@ -97,7 +98,7 @@ function Boot() {
   );
 }
 
-const DEMO_BANNER_KEY = 'legendlink.demoBanner.dismissed';
+const DEMO_BANNER_KEY = STORAGE_KEYS.demoBannerDismissed;
 
 function Shell() {
   const segments = useRoute();

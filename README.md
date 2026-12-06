@@ -5,7 +5,7 @@
 
 The independently built Legends Hangout web app: a mobile-first, installable Progressive Web App (React 18, TypeScript, Vite). It is separate from Shadow Nexus Social and does not use that project's Firebase resources.
 
-> **Brand:** Legends Hangout (formerly LegendLink). Internal identifiers such as the package name, `legendlink.*` localStorage keys, the service-worker cache prefix, the Cloudflare Worker/Pages project names and the repository name were intentionally left unchanged so existing installs, sessions and deployments keep working.
+> **Brand:** Legends Hangout (formerly LegendLink). Saved settings and demo sessions from the old `legendlink.*` storage keys are migrated automatically on first launch (`src/lib/storageKeys.ts`), and the service worker clears the old `legendlink-shell-*` caches. Two names are kept on purpose: the `legendlink-media` Cloudflare Worker and R2 bucket (already-sent media URLs point at the Worker, and R2 buckets cannot be renamed), and the `LegendLink-Frontend` GitHub repository name, which sets the GitHub Pages URL.
 
 ## Run locally
 

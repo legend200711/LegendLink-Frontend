@@ -1,11 +1,11 @@
-# LEGENDLINK — MESSENGER-FIRST REDESIGN REPORT
+# LEGENDS HANGOUT — MESSENGER-FIRST REDESIGN REPORT
 **Version 2.0 · December 2026**
 
 ---
 
 ## Executive Summary
 
-LegendLink has been fully redesigned from a traditional social media interface into a **premium, messenger-first communication application**. The application now lands directly on a full Inbox screen, complete with integrated Nexus Moments story strip, online friends status, conversation search, and a floating action button — all before a user ever sees a social feed.
+Legends Hangout has been fully redesigned from a traditional social media interface into a **premium, messenger-first communication application**. The application now lands directly on a full Inbox screen, complete with integrated Nexus Moments story strip, online friends status, conversation search, and a floating action button — all before a user ever sees a social feed.
 
 The redesign preserves 100% of existing functionality while completely transforming the visual identity and navigation philosophy.
 
@@ -40,7 +40,7 @@ The camera button floats elevated between Friends and Communities, styled with a
 - "New Message" primary action button
 
 #### Topbar
-- Messages screen: shows LegendLink brand only (clean messenger feel)
+- Messages screen: shows Legends Hangout brand only (clean messenger feel)
 - All other screens: breadcrumb navigation + page title
 - Notification bell with live badge
 - Avatar shortcut to Profile
@@ -223,10 +223,10 @@ PWA push notifications are configured in the manifest but actual push subscripti
 
 ## 7. Philosophy
 
-LegendLink's redesign was guided by one principle:
+Legends Hangout's redesign was guided by one principle:
 
 > **Conversations first. Everything else is secondary.**
 
 The inbox is the front door. Stories are contextual (attached to the conversation list, not a separate feed). Communities are a communication space, not a social timeline. The camera is always one tap away. The UI clears the path between you and the people you want to reach.
 
-**LegendLink — Connect. Share. Become Legendary.**
+**Legends Hangout — Where Legends Connect.**

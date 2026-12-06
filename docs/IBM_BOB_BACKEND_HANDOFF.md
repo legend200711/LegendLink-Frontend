@@ -1,10 +1,10 @@
-# IBM Bob Backend Handoff — LegendLink
+# IBM Bob Backend Handoff — Legends Hangout
 
 ## Non-negotiable separation
 
-LegendLink is an independent product. Do not modify Shadow Nexus Social and do not reuse its Firebase project, authentication, Firestore, Storage, rules, credentials, code, or deployment configuration.
+Legends Hangout is an independent product. Do not modify Shadow Nexus Social and do not reuse its Firebase project, authentication, Firestore, Storage, rules, credentials, code, or deployment configuration.
 
-Create a new Firebase project exclusively for LegendLink.
+Create a new Firebase project exclusively for Legends Hangout.
 
 ## Frontend contract
 

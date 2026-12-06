@@ -1,4 +1,4 @@
-# LegendLink — Phase 2 Acceptance Test Report
+# Legends Hangout — Phase 2 Acceptance Test Report
 
 **Date:** 2026-12-03  
 **Tester:** Jarvis (automated static + rules analysis)  

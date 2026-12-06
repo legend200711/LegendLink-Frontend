@@ -22,7 +22,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RULES_PATH = resolve(__dirname, '../storage.rules');
-const PROJECT_ID = 'legendlink-storage-rules-test';
+const PROJECT_ID = 'legends-hangout-storage-rules-test';
 
 let testEnv: RulesTestEnvironment;
 

@@ -35,6 +35,7 @@ import { demoBackend } from '../services/demoBackend';
 import { loadLiveExtras, loadLiveSocial } from '../services/adapter';
 import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid, utcDateKey } from '../lib/util';
+import { STORAGE_KEYS } from '../lib/storageKeys';
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -80,7 +81,7 @@ export interface MessageDraft {
   momentReply?: ChatMessage['momentReply'];
 }
 
-const SETTINGS_KEY = 'legendlink.settings.v1';
+const SETTINGS_KEY = STORAGE_KEYS.settings;
 const COLORS: AccentColor[] = ['blue', 'green', 'purple', 'orange', 'pink', 'cyan'];
 
 function colorFor(id: string): AccentColor {

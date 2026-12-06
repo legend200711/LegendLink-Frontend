@@ -1,5 +1,5 @@
-# FINAL LEGENDLINK DESIGN REPORT
-## Shadow Nexus Messenger — Final UI/UX Redesign
+# FINAL LEGENDS HANGOUT DESIGN REPORT
+## Legends Hangout Messenger — Final UI/UX Redesign
 
 **Date:** 2026-12-04  
 **Version:** 2.0.0 (frontend)  
@@ -10,7 +10,7 @@
 ## 1. DESIGN CHANGES SUMMARY
 
 ### Core Principle Applied
-LegendLink is now a **messenger first**. The UI has been restructured so every screen serves a single, clear purpose with no duplicate destinations.
+Legends Hangout is now a **messenger first**. The UI has been restructured so every screen serves a single, clear purpose with no duplicate destinations.
 
 ### Navigation Structure
 
@@ -156,9 +156,9 @@ All existing functionality was preserved:
 
 ---
 
-## 8. SHADOW NEXUS DESIGN IDENTITY
+## 8. LEGENDS HANGOUT DESIGN IDENTITY
 
-The Shadow Nexus visual identity is maintained throughout:
+The Legends Hangout visual identity is maintained throughout:
 
 - **Midnight black** (`#04070d`) + deep charcoal panels
 - **Electric blue** (`#5cb8ff`) accent with glow
@@ -173,4 +173,4 @@ The Shadow Nexus visual identity is maintained throughout:
 
 ---
 
-*LegendLink by Shadow Nexus — Connect. Share. Become Legendary.*
+*Legends Hangout — Where Legends Connect.*

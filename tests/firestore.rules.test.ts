@@ -33,7 +33,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RULES_PATH = resolve(__dirname, '../firestore.rules');
-const PROJECT_ID = 'legendlink-rules-test';
+const PROJECT_ID = 'legends-hangout-rules-test';
 
 // ─── Shared test environment ──────────────────────────────────────────────────
 

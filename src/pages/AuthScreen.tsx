@@ -51,7 +51,7 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
       setInfo(mode === 'demo' ? 'Demo mode: no email is sent, but in the live app a reset link goes to this address.' : 'Password reset email sent. Check your inbox.');
     });
   };
-  const enterDemo = () => run(async () => onAuthenticated(await adapter.signIn('demo@legendlink.app', 'demo-legend')));
+  const enterDemo = () => run(async () => onAuthenticated(await adapter.signIn('demo@legendshangout.app', 'demo-legend')));
 
   const pwField = (placeholder: string, autoComplete: string) => (
     <label className="field">

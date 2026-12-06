@@ -1,5 +1,8 @@
 # Legends Hangout media Worker (Cloudflare R2). Separate from the Pages config in the repo root.
 # Deploy from this folder:  npx wrangler@4.164.0 deploy
+# The Worker name and R2 bucket keep their original "legendlink-media" names on purpose:
+# every photo, video and voice note already sent stores a URL on this Worker's
+# workers.dev address, and an R2 bucket cannot be renamed.
 name = "legendlink-media"
 main = "src/index.js"
 compatibility_date = "2024-09-23"
