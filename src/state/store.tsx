@@ -5,7 +5,7 @@
  *   friends, DM conversations, messages, reactions, read receipts, typing,
  *   uploads) always go through the selected adapter — demo or live.
  * - Operations without a backend contract (groups, edit/delete, moments,
- *   flames, communities, notifications, settings) run against local demo
+ *   communities, notifications, settings) run against local demo
  *   state and are labelled in the UI. See `ProposedBackendExtensions`.
  * - In demo mode a small simulator plays the "other side" of conversations
  *   (delivery, read receipts, typing, replies). It never runs in live mode.
@@ -22,7 +22,6 @@ import type {
   CommunityPost,
   CommunityPrivacy,
   CommunityView,
-  FlameStreak,
   FriendRequestView,
   NexusMoment,
   StreamLink,
@@ -33,8 +32,9 @@ import type {
 import { createDemoWorld, defaultSettings, directoryUsers, DEMO_ME_UID } from './demoSeed';
 import { demoBackend } from '../services/demoBackend';
 import { loadLiveExtras, loadLiveSocial } from '../services/adapter';
+import { emitDirectMessage } from '../features/flames/events';
 import { validateMedia, previewText } from '../lib/media';
-import { DAY, uid, utcDateKey } from '../lib/util';
+import { DAY, uid } from '../lib/util';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { GroupMeta } from '../services/liveHangout';
 
@@ -57,7 +57,6 @@ export interface AppState {
   typing: Record<string, string[]>;
   activeConversationId: string | null;
   moments: NexusMoment[];
-  flames: FlameStreak[];
   communities: CommunityView[];
   posts: CommunityPost[];
   notifications: AppNotification[];
@@ -178,7 +177,6 @@ function initialState(user: UserProfile, mode: AppMode): AppState {
     typing: {},
     activeConversationId: null,
     moments: world.moments,
-    flames: world.flames,
     communities: world.communities,
     posts: world.posts,
     notifications: world.notifications,
@@ -291,20 +289,6 @@ export function StoreProvider({
     }
     return () => { disposed = true; unsubscribe(); };
   }, [mode, adapter, actions]);
-
-  // ── LIVE MODE: Legend Flames (Firestore) ───────────────────────────────────
-  useEffect(() => {
-    if (mode !== 'live') return;
-    let disposed = false;
-    let unsubscribe = () => {};
-    loadLiveSocial()
-      .then(social => {
-        if (disposed) return;
-        unsubscribe = social.subscribeFlames(stateRef.current.me.uid, flames => actions.setLiveFlames(flames));
-      })
-      .catch(() => {});
-    return () => { disposed = true; unsubscribe(); };
-  }, [mode, actions]);
 
   // ── LIVE MODE: Nexus Moments (mine + friends'), re-subscribed when friends change ──
   const friendKey = state.friendIds.join(',');
@@ -444,11 +428,6 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
   const localUpload = (file: File, controls?: UploadControls) =>
     withAbort(demoBackend.uploadMedia(file, { onProgress: controls?.onProgress, signal: controls?.signal } as UploadOptions), controls?.signal);
 
-  const markFlamePending = (friendId: string) => set(s => ({
-    ...s,
-    flames: s.flames.map(f => (f.friendId === friendId && !f.contributions[s.me.uid] ? { ...f, pendingValidation: true } : f)),
-  }));
-
   // ── demo simulator ────────────────────────────────────────────────────────
   function simulateCounterpart(convId: string, withMedia: boolean) {
     if (mode !== 'demo') return;
@@ -482,6 +461,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       set(st => ({ ...st, typing: { ...st.typing, [convId]: [] } }));
       updateMsgs(convId, list => [...list, reply]);
       refreshPreview(convId);
+      if (conv.kind === 'direct') emitDirectMessage({ from: responder, to: me, messageId: reply.id, source: 'demo' });
       if (!isActive) {
         updateConv(convId, c => ({ ...c, unreadCount: c.unreadCount + 1 }));
         const sender = get().users[responder];
@@ -593,12 +573,6 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         });
         return changed ? { ...s, users } : s;
       });
-    },
-
-    /** Live Flames from Firestore. */
-    setLiveFlames(flames: FlameStreak[]) {
-      set(s => ({ ...s, flames }));
-      api.ensureProfiles(flames.map(f => f.friendId)).catch(() => {});
     },
 
     mergeLiveMessages(convId: string, msgs: Message[]) {
@@ -746,14 +720,10 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
             attachment: m.attachment ? { ...m.attachment, url: saved.mediaUrl ?? m.attachment.url } : undefined,
           } : m))));
         refreshPreview(convId);
-        if (draft.file && conv.kind === 'direct') {
+        if (conv.kind === 'direct') {
+          // Flame Streaks: announce the saved direct message (recorded and validated by the Flames feature).
           const other = conv.participantIds.find(p => p !== me);
-          if (other && conv.source === 'live') {
-            // Live: record today's Legend Flame contribution in Firestore.
-            loadLiveSocial().then(social => social.contributeFlame(other)).catch(() => {});
-          } else if (other) {
-            markFlamePending(other);
-          }
+          if (other) emitDirectMessage({ from: me, to: other, messageId: saved.id, source: conv.source === 'live' ? 'live' : 'demo' });
         }
         simulateCounterpart(convId, Boolean(draft.file));
       } catch (err) {
@@ -1321,16 +1291,9 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       set(s => ({ ...s, notifications: [] }));
     },
 
-    // ── Flames ──────────────────────────────────────────────────────────────
-    /** Flames are read-only on the client. Streak counts change only via backend validation. */
-    flameStatus(f: FlameStreak) {
-      const me = get().me.uid;
-      const today = utcDateKey();
-      return {
-        mine: f.contributions[me] === today,
-        theirs: f.contributions[f.friendId] === today,
-        pending: f.pendingValidation,
-      };
+    /** A notification raised on this device (e.g. a Flame Streak about to expire). */
+    addLocalNotification(n: Omit<AppNotification, 'id' | 'createdAt' | 'read'>) {
+      pushNotification(n, n.kind === 'flame_warning' ? 'flameWarnings' : undefined);
     },
   };
   return api;

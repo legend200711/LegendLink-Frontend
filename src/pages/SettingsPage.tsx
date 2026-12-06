@@ -18,6 +18,7 @@ import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
+import { FlameZoneSetting } from '../features/flames/FlameWallet';
 
 type Section = 'profile' | 'account' | 'privacy' | 'messaging' | 'notifications' | 'moments' | 'communities' | 'appearance' | 'security' | 'blocked' | 'install' | 'about';
 
@@ -207,7 +208,7 @@ function MomentsSection() {
 // ─── Notifications ────────────────────────────────────────────────────────────
 
 function NotificationsSection() {
-  const { state, mode } = useStore();
+  const { state } = useStore();
   const update = useSettingsUpdate();
   const n = state.settings.notifications;
   return (
@@ -218,7 +219,7 @@ function NotificationsSection() {
         <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description="Reactions to your messages and Moments." />
         {COMMUNITIES_ENABLED && <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Communities" description="Invitations, announcements, events and join activity." />}
         <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />
-        {mode === 'demo' && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame warnings" description="When a Legend Flame is about to go out." />}
+        <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame Streak warnings" description="When a Flame Streak is about to expire (a few hours before your day or your friend’s ends)." />
       </div>
       <DeviceNote>In-app notifications only. Push notifications need Firebase Cloud Messaging, which isn’t set up yet.</DeviceNote>
     </Panel>
@@ -399,6 +400,7 @@ function MessagingSection() {
   const update = useSettingsUpdate();
   const p = state.settings.privacy;
   return (
+    <>
     <Panel title="Messaging" subtitle="How conversations behave for you.">
       <div className="stack">
         <div className="field"><span>Who can message you</span>
@@ -411,6 +413,8 @@ function MessagingSection() {
         </div>
       </div>
     </Panel>
+    <FlameZoneSetting />
+    </>
   );
 }
 

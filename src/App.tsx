@@ -9,6 +9,7 @@ import { OverlayProvider } from './components/overlays';
 import { BottomBar, CommunityRail, PAGE_LABEL, Sidebar, Topbar } from './components/Navigation';
 import { RightRail } from './components/RightRail';
 import { HangoutProvider } from './state/hangout';
+import { FlamesProvider } from './features/flames/FlamesProvider';
 import { HomePage } from './pages/HomePage';
 import { SavedPage } from './pages/SavedPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -100,9 +101,11 @@ function Boot() {
   return (
     <StoreProvider key={user.uid} user={user} adapter={adapter} mode={appMode} onIncoming={onIncoming}>
       <HangoutProvider>
-        <OverlayProvider>
-          <Shell />
-        </OverlayProvider>
+        <FlamesProvider>
+          <OverlayProvider>
+            <Shell />
+          </OverlayProvider>
+        </FlamesProvider>
       </HangoutProvider>
     </StoreProvider>
   );

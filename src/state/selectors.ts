@@ -43,54 +43,6 @@ export function hasUnseen(state: AppState, group: StoryGroup): boolean {
   return group.moments.some(m => !m.viewerIds.includes(state.me.uid));
 }
 
-export type FlameTier = 'out' | 'spark' | 'burning' | 'blazing' | 'legendary';
-
-export function flameTier(streak: number): FlameTier {
-  if (streak >= 100) return 'legendary';
-  if (streak >= 30) return 'blazing';
-  if (streak >= 7) return 'burning';
-  if (streak >= 1) return 'spark';
-  return 'out';
-}
-
-export const TIER_LABEL: Record<FlameTier, string> = {
-  out: 'Burned out',
-  spark: 'Spark',
-  burning: 'Burning',
-  blazing: 'Blazing',
-  legendary: 'Legendary',
-};
-
-export interface FlameInfo {
-  mine: boolean;
-  theirs: boolean;
-  pending: boolean;
-  complete: boolean;
-  atRisk: boolean;
-  urgent: boolean;
-  msLeft: number;
-  tier: FlameTier;
-}
-
-export function flameInfo(state: AppState, f: FlameStreak): FlameInfo {
-  const today = utcDateKey();
-  const mine = f.contributions[state.me.uid] === today;
-  const theirs = f.contributions[f.friendId] === today;
-  const msLeft = msUntilUtcMidnight();
-  const complete = mine && theirs;
-  const atRisk = f.streakCount > 0 && !complete;
-  return {
-    mine,
-    theirs,
-    pending: f.pendingValidation && !mine,
-    complete,
-    atRisk,
-    urgent: atRisk && msLeft < 6 * 3_600_000,
-    msLeft,
-    tier: flameTier(f.streakCount),
-  };
-}
-
 export function onlineFriends(state: AppState) {
   return state.friendIds.map(id => state.users[id]).filter(u => u && u.status !== 'offline');
 }

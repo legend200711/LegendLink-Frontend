@@ -1,5 +1,5 @@
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Flame, ImagePlus, MessageCircle, UserCheck, UserMinus, UserPlus, UserX, Clock, UserRound } from 'lucide-react';
+import { ImagePlus, MessageCircle, UserCheck, UserMinus, UserPlus, UserX, Clock, UserRound } from 'lucide-react';
 import { Modal } from './Modal';
 import { ShareFlow, type ShareRequest } from './ShareFlow';
 import { StoryViewer, type StoryGroup } from './StoryViewer';
@@ -10,6 +10,7 @@ import { useStore, userOf } from '../state/store';
 import { navigate } from '../lib/router';
 import { errorMessage } from '../lib/util';
 import { COMMUNITIES_ENABLED } from '../lib/features';
+import { StreakPill } from '../features/flames/FlameStreaks';
 
 // Filters Studio is loaded on demand so it adds nothing to the app's startup.
 const FiltersStudio = lazy(() => import('../features/filters/FiltersStudio'));
@@ -94,7 +95,6 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
   const isFriend = state.friendIds.includes(uid);
   const incoming = state.requests.find(r => r.status === 'pending' && r.fromUid === uid && r.toUid === me);
   const outgoing = state.requests.find(r => r.status === 'pending' && r.fromUid === me && r.toUid === uid);
-  const flame = state.flames.find(f => f.friendId === uid && f.streakCount > 0);
   const sharedCommunities = state.communities.filter(c => c.members.some(m => m.uid === uid) && c.members.some(m => m.uid === me));
   useEffect(() => { if (!isMe) actions.ensureProfiles([uid]).catch(() => {}); }, [uid, isMe, actions]);
 
@@ -131,7 +131,7 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
         {user.bio && <p className="user-bio">{user.bio}</p>}
         <div className="chip-row">
           {isFriend && <Pill tone="green"><UserCheck size={12} aria-hidden="true" /> Friends</Pill>}
-          {flame && <Pill tone="blue"><Flame size={12} aria-hidden="true" /> {flame.streakCount}-day flame</Pill>}
+          {isFriend && <StreakPill friendId={uid} />}
           {COMMUNITIES_ENABLED && sharedCommunities.length > 0 && <Pill tone="muted">{sharedCommunities.length} shared {sharedCommunities.length === 1 ? 'community' : 'communities'}</Pill>}
         </div>
       </div>

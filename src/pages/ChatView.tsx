@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  ArrowDown, ArrowLeft, BellOff, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Copy, Ellipsis, Flame, Info, Paperclip,
+  ArrowDown, ArrowLeft, BellOff, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Copy, Ellipsis, Info, Paperclip,
   Pencil, Reply, RotateCcw, Search, Send, Shield, Smile, Trash2, X, CircleAlert,
 } from 'lucide-react';
 import type { MediaKind } from '../types';
 import type { ChatConversation, ChatMessage } from '../models';
-import { Avatar, DemoBadge, GroupAvatar, Pill, ProgressBar, statusLabel } from '../components/ui';
+import { Avatar, DemoBadge, GroupAvatar, ProgressBar, statusLabel } from '../components/ui';
 import { FilePreview, KindIcon, MediaPickerButton, MediaView } from '../components/Media';
 import { useConfirm, useToast } from '../components/feedback';
 import { useOverlays } from '../components/overlays';
@@ -13,6 +13,7 @@ import { ConversationInfo } from './ConversationInfo';
 import { conversationTitle, isAbort, otherParticipant, useStore, userOf } from '../state/store';
 import { clockTime, cx, dayLabel, errorMessage, formatBytes } from '../lib/util';
 import { navigate } from '../lib/router';
+import { StreakPill } from '../features/flames/FlameStreaks';
 
 const QUICK_REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
 const EMOJI_PICKER = ['😀', '😂', '🥹', '😍', '😎', '🤔', '😮', '😢', '🔥', '💙', '💚', '✨', '👏', '🙌', '👍', '💯', '🎉', '🎧', '🎮', '📸'];
@@ -35,7 +36,6 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
   const other = otherParticipant(state, conversation);
   const members = conversation.participantIds.filter(p => p !== me).map(p => userOf(state, p));
   const title = conversationTitle(state, conversation);
-  const flame = other ? state.flames.find(f => f.friendId === other.uid && f.streakCount > 0) : undefined;
 
   const [draft, setDraft] = useState('');
   const [file, setFile] = useState<{ file: File; kind: MediaKind } | null>(null);
@@ -229,7 +229,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
           </span>
         </button>
         <div className="chat-actions">
-          {flame && <Pill tone="orange" title="Legend Flame streak"><Flame size={12} aria-hidden="true" /> {flame.streakCount}</Pill>}
+          {other && <StreakPill friendId={other.uid} />}
           {conversation.source === 'demo' && mode === 'live' && <DemoBadge />}
           <button type="button" className={cx('icon-btn', searchOpen && 'active')} onClick={() => { setSearchOpen(v => !v); setQuery(''); }} aria-label="Search in conversation" aria-pressed={searchOpen}><Search size={18} /></button>
           <button type="button" className="icon-btn" onClick={() => setInfoOpen(true)} aria-label="Conversation info"><Info size={18} /></button>

@@ -11,8 +11,6 @@ import type {
   ChatMessage,
   CommunityPost,
   CommunityView,
-  FlameDay,
-  FlameStreak,
   FriendRequestView,
   NexusMoment,
   UserSettings,
@@ -76,7 +74,6 @@ export interface DemoWorld {
   conversations: ChatConversation[];
   messages: Record<string, ChatMessage[]>;
   moments: NexusMoment[];
-  flames: FlameStreak[];
   communities: CommunityView[];
   posts: CommunityPost[];
   notifications: AppNotification[];
@@ -243,44 +240,6 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
     moment('mo_me_5', ME, 9 * DAY, { mediaUrl: art('stage', 61), caption: 'Show night', audience: 'selected', selectedUids: ['maya', 'jordan'], viewerIds: ['maya', 'jordan'] }),
   ];
 
-  // ── Flames ───────────────────────────────────────────────────────────────
-  const today = utcDateKey(now);
-  const history = (streak: number, todayMe: boolean, todayThem: boolean, seed: number): FlameDay[] => {
-    const days: FlameDay[] = [];
-    for (let i = 13; i >= 0; i--) {
-      const date = utcDateKey(now - i * DAY);
-      if (i === 0) days.push({ date, me: todayMe, them: todayThem });
-      else if (i < streak) days.push({ date, me: true, them: true });
-      else days.push({ date, me: (i + seed) % 3 === 0, them: (i + seed) % 2 === 0 });
-    }
-    return days;
-  };
-  const flame = (friend: string, streak: number, best: number, todayMe: boolean, todayThem: boolean, seed: number): FlameStreak => ({
-    id: `flame_${dmId(ME, friend)}`,
-    participantIds: [ME, friend].sort() as [string, string],
-    friendId: friend,
-    streakCount: streak,
-    bestStreak: best,
-    lastCycleDate: todayMe && todayThem ? today : utcDateKey(now - DAY),
-    contributions: {
-      ...(todayMe ? { [ME]: today } : {}),
-      ...(todayThem ? { [friend]: today } : {}),
-    },
-    updatedAt: now - seed * HOUR,
-    startedAt: now - Math.max(streak, 1) * DAY,
-    history: history(streak, todayMe, todayThem, seed),
-    pendingValidation: false,
-    source: 'demo',
-  });
-  const flames: FlameStreak[] = [
-    flame('alex', 128, 128, true, true, 1),
-    flame('maya', 42, 42, true, true, 2),
-    flame('jordan', 17, 23, false, true, 3),
-    flame('riley', 9, 9, false, false, 4),
-    flame('zoe', 3, 11, true, false, 5),
-    { ...flame('sam', 0, 21, false, false, 6), lastCycleDate: utcDateKey(now - 3 * DAY), startedAt: now - 24 * DAY },
-  ];
-
   // ── Communities ──────────────────────────────────────────────────────────
   const members = (owner: string, list: [string, CommunityMembership['role']][], communityId: string): CommunityMembership[] => [
     { communityId, uid: owner, role: 'owner', joinedAt: now - 120 * DAY },
@@ -401,7 +360,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
     { id: 'n2', kind: 'friend_request', title: 'Nova Hayes sent you a friend request', body: 'Digital artist. Glow everything.', createdAt: now - 2 * HOUR, read: false, actorId: 'nova', route: '/friends/requests', refId: 'req_nova' },
     { id: 'n3', kind: 'reaction', title: 'Jordan Blake reacted 🔥 to your Moment', body: '“Blue flame energy”', createdAt: now - 1 * HOUR, read: false, actorId: 'jordan', route: '/moments/archive' },
     { id: 'n4', kind: 'community_invite', title: 'Riley Chen invited you to Neon Lens Society', body: 'Private community · 342 members', createdAt: now - 3 * HOUR, read: false, actorId: 'riley', route: '/communities/neon-lens', refId: 'neon-lens' },
-    { id: 'n5', kind: 'flame_warning', title: 'Your flame with Riley is at risk', body: 'Neither of you has shared media this cycle. Send a photo, video or audio before the daily reset.', createdAt: now - 30 * MINUTE, read: false, actorId: 'riley', route: '/flames' },
+    { id: 'n5', kind: 'flame_warning', title: 'Your Flame Streak with Jordan is about to expire', body: 'Neither of you has messaged today. Send Jordan a message to keep your 17-day streak going.', createdAt: now - 30 * MINUTE, read: false, actorId: 'jordan', route: '/friends/flames' },
     { id: 'n6', kind: 'moment', title: 'Alex Morgan viewed your Moment', body: '“Blue flame energy” · 4 views', createdAt: now - 4 * HOUR, read: true, actorId: 'alex', route: '/moments/archive' },
     { id: 'n7', kind: 'friend_request', title: 'Dante Cruz sent you a friend request', body: 'Beat maker from the east side.', createdAt: now - 1 * DAY, read: true, actorId: 'dante', route: '/friends/requests', refId: 'req_dante' },
     { id: 'n8', kind: 'reaction', title: 'Maya Rivers reacted 🔥 to your message', body: '“I did! That chorus is unreal.”', createdAt: now - 20 * MINUTE, read: true, actorId: 'maya', route: `/messages/${dmId(ME, 'maya')}` },
@@ -417,7 +376,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
   if (!include.social) {
     // Live mode: never show sample people or content. Moments and Flames stream from Firestore;
     // communities and notifications start empty (communities have no backend yet).
-    return { users: {}, friendIds, requests, conversations, messages, moments: [], flames: [], communities: [], posts: [], notifications: [] };
+    return { users: {}, friendIds, requests, conversations, messages, moments: [], communities: [], posts: [], notifications: [] };
   }
-  return { users, friendIds, requests, conversations, messages, moments, flames, communities, posts, notifications };
+  return { users, friendIds, requests, conversations, messages, moments, communities, posts, notifications };
 }

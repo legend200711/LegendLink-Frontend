@@ -327,6 +327,214 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Flame Streaks & Flame Points ──────────────────────────────────────────
+    // Server-side validation of daily messaging streaks between friends and of the
+    // points they award. See src/features/flames/core.ts and docs/FLAME_STREAKS.md.
+    //
+    // A "day" is floor((serverTime + offset) / 1 day) in the sender's pinned time zone
+    // (flameProfiles/{uid}.offset). A day completes only when both friends have a
+    // qualifying message on it; completing it awards points to both under create-only,
+    // deterministic transaction ids, so nothing can be counted or paid twice.
+
+    function flamePair(pairId) {
+      return pairId.split('__');
+    }
+
+    // Canonical id: exactly two different uids in sorted order (one id per pair).
+    function isFlamePair(pairId) {
+      return flamePair(pairId).size() == 2 && flamePair(pairId)[0] < flamePair(pairId)[1];
+    }
+
+    function inFlamePair(pairId) {
+      return isSignedIn() && isFlamePair(pairId) && request.auth.uid in flamePair(pairId);
+    }
+
+    function flameOther(pairId) {
+      return flamePair(pairId)[0] == request.auth.uid ? flamePair(pairId)[1] : flamePair(pairId)[0];
+    }
+
+    function flamePointsPerDay() {
+      return exists(/databases/$(database)/documents/flameConfig/points)
+        ? get(/databases/$(database)/documents/flameConfig/points).data.perStreakDay
+        : 10;
+    }
+
+    function flameDayOf(t, offset) {
+      return math.floor((t.toMillis() + offset * 60000) / 86400000.0);
+    }
+
+    function flameDayPath(pairId, day) {
+      return /databases/$(database)/documents/flameStreaks/$(pairId)/days/$(string(day));
+    }
+
+    // My contribution for `day`: a message I sent in our DM within the last 30 minutes,
+    // on that day in my pinned time zone, while we are friends.
+    function flameContributionOk(pairId, day) {
+      let me = request.auth.uid;
+      let c = request.resource.data[me];
+      let msg = get(/databases/$(database)/documents/conversations/$(flamePair(pairId)[0] + '_' + flamePair(pairId)[1])/messages/$(c.msg)).data;
+      return c.keys().hasOnly(['at', 'msg'])
+        && c.at == request.time
+        && c.msg is string
+        && exists(/databases/$(database)/documents/users/$(me)/friends/$(flameOther(pairId)))
+        && msg.senderId == me
+        && msg.createdAt is timestamp
+        && msg.createdAt <= request.time
+        && request.time < msg.createdAt + duration.value(30, 'm')
+        && (msg.get('text', '') != '' || msg.get('mediaUrl', '') != '')
+        && flameDayOf(msg.createdAt, get(/databases/$(database)/documents/flameProfiles/$(me)).data.offset) == int(day)
+        && getAfter(/databases/$(database)/documents/flameStreaks/$(pairId)).data.last[me].day == int(day);
+    }
+
+    // My latest qualifying day, written together with that day's contribution.
+    function flameLastOk(pairId, l, prevDay) {
+      return l.keys().hasOnly(['day', 'prev', 'at'])
+        && l.day is int
+        && l.day > prevDay
+        && l.prev == prevDay
+        && l.at == request.time
+        && getAfter(flameDayPath(pairId, l.day)).data[request.auth.uid].at == request.time;
+    }
+
+    function flameStreakCreateOk(pairId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['participantIds', 'count', 'best', 'lastDay', 'createdAt', 'last'])
+        && d.participantIds == flamePair(pairId)
+        && d.count == 0 && d.best == 0 && d.lastDay == 0
+        && d.createdAt == request.time
+        && d.last.keys().hasOnly([request.auth.uid])
+        && flameLastOk(pairId, d.last[request.auth.uid], 0);
+    }
+
+    // Completing day d: both contributions exist, the count is computed here, and both
+    // point awards are written in the same request.
+    function flameCompletionOk(pairId, o, n) {
+      let d = n.lastDay;
+      let day = getAfter(flameDayPath(pairId, d)).data;
+      let txId = 'streak_' + pairId + '_' + string(d);
+      return d is int
+        && d > o.lastDay
+        && d == n.last[request.auth.uid].day
+        && flamePair(pairId)[0] in day
+        && flamePair(pairId)[1] in day
+        && n.count == (o.lastDay == d - 1 ? o.count + 1 : 1)
+        && n.best == (n.count > o.best ? n.count : o.best)
+        && n.completedAt == request.time
+        && existsAfter(/databases/$(database)/documents/flameWallets/$(flamePair(pairId)[0])/transactions/$(txId))
+        && existsAfter(/databases/$(database)/documents/flameWallets/$(flamePair(pairId)[1])/transactions/$(txId));
+    }
+
+    function flameStreakUpdateOk(pairId) {
+      let me = request.auth.uid;
+      let o = resource.data;
+      let n = request.resource.data;
+      return n.diff(o).affectedKeys().hasOnly(['last', 'count', 'best', 'lastDay', 'completedAt'])
+        && n.participantIds == o.participantIds
+        && n.last.diff(o.last).affectedKeys() == [me].toSet()
+        && flameLastOk(pairId, n.last[me], me in o.last ? o.last[me].day : 0)
+        && (n.lastDay == o.lastDay
+              ? (n.count == o.count && n.best == o.best && n.get('completedAt', null) == o.get('completedAt', null))
+              : flameCompletionOk(pairId, o, n));
+    }
+
+    // Wallet changes only by exactly the amount of a ledger entry created in the same request.
+    function flameWalletOk(uid) {
+      let n = request.resource.data;
+      let o = resource == null ? {} : resource.data;
+      return n.keys().hasOnly(['uid', 'earned', 'balance', 'spent', 'lastTx', 'updatedAt'])
+        && n.uid == uid
+        && n.updatedAt == request.time
+        && n.get('spent', 0) == o.get('spent', 0)
+        && n.lastTx is string
+        && !exists(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx))
+        && existsAfter(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx))
+        && n.earned == o.get('earned', 0) + getAfter(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx)).data.amount
+        && n.balance == o.get('balance', 0) + getAfter(/databases/$(database)/documents/flameWallets/$(uid)/transactions/$(n.lastTx)).data.amount;
+    }
+
+    // A streak-day award: only for the day completed in this very request, for one of the pair.
+    function flameAwardOk(uid, txId) {
+      let t = request.resource.data;
+      return t.keys().hasOnly(['kind', 'amount', 'pairId', 'day', 'streak', 'friendId', 'at'])
+        && t.kind == 'streak_day'
+        && t.pairId is string
+        && isFlamePair(t.pairId)
+        && uid in flamePair(t.pairId)
+        && request.auth.uid in flamePair(t.pairId)
+        && t.friendId in flamePair(t.pairId)
+        && t.friendId != uid
+        && t.day is int
+        && txId == 'streak_' + t.pairId + '_' + string(t.day)
+        && t.amount == flamePointsPerDay()
+        && t.at == request.time
+        && get(/databases/$(database)/documents/flameStreaks/$(t.pairId)).data.lastDay < t.day
+        && getAfter(/databases/$(database)/documents/flameStreaks/$(t.pairId)).data.lastDay == t.day
+        && t.streak == getAfter(/databases/$(database)/documents/flameStreaks/$(t.pairId)).data.count
+        && getAfter(/databases/$(database)/documents/flameWallets/$(uid)).data.lastTx == txId;
+    }
+
+    function flameProfileShapeOk() {
+      let p = request.resource.data;
+      return p.keys().hasOnly(['zone', 'offset', 'updatedAt'])
+        && p.zone is string && p.zone.size() > 0 && p.zone.size() <= 64
+        && p.offset is int && p.offset >= -720 && p.offset <= 840 && p.offset % 15 == 0
+        && p.updatedAt == request.time;
+    }
+
+    // Each user's streak time zone. The offset can change at most once every 20 hours.
+    match /flameProfiles/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(uid) && flameProfileShapeOk();
+      allow update: if isOwner(uid) && flameProfileShapeOk()
+        && (request.resource.data.offset == resource.data.offset
+            || request.time > resource.data.updatedAt + duration.value(20, 'h'));
+      allow delete: if false;
+    }
+
+    match /flameStreaks/{pairId} {
+      allow get: if inFlamePair(pairId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+      allow create: if inFlamePair(pairId) && flameStreakCreateOk(pairId);
+      allow update: if inFlamePair(pairId) && flameStreakUpdateOk(pairId);
+      allow delete: if false;
+
+      match /days/{day} {
+        allow read: if inFlamePair(pairId);
+        allow create: if inFlamePair(pairId)
+          && request.resource.data.keys().hasOnly([request.auth.uid])
+          && flameContributionOk(pairId, day);
+        allow update: if inFlamePair(pairId)
+          && !(request.auth.uid in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid])
+          && flameContributionOk(pairId, day);
+        allow delete: if false;
+      }
+    }
+
+    // Balances and an immutable ledger. Owner-only reads; no spending until rewards are approved.
+    match /flameWallets/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isSignedIn() && flameWalletOk(uid);
+      allow delete: if false;
+
+      match /transactions/{txId} {
+        allow read: if isOwner(uid);
+        allow create: if isSignedIn() && flameAwardOk(uid, txId);
+        allow update, delete: if false;
+      }
+    }
+
+    // Points-award value and (later) the Flame Rewards catalog: set by the app owner in the
+    // Firebase console; read-only for clients.
+    match /flameConfig/{id} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /flameRewards/{rewardId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
     // ── Communities (Legends Hangout) ─────────────────────────────────────────
     // Roles live in communities/{id}/members/{uid}.role: owner > admin > moderator > member.
 
