@@ -270,12 +270,19 @@ describe('friendRequests collection', () => {
     await assertFails(getDoc(doc(db, 'friendRequests', 'req1')));
   });
 
-  test('no one can delete a friend request', async () => {
+  test('sender can withdraw a pending friend request; recipient cannot delete it', async () => {
     await seed('friendRequests/req1', {
       fromUid: 'userA', toUid: 'userB', status: 'pending',
     });
-    const db = authed('userA');
-    await assertFails(deleteDoc(doc(db, 'friendRequests', 'req1')));
+    await assertFails(deleteDoc(doc(authed('userB'), 'friendRequests', 'req1')));
+    await assertSucceeds(deleteDoc(doc(authed('userA'), 'friendRequests', 'req1')));
+  });
+
+  test('no one can delete an answered friend request', async () => {
+    await seed('friendRequests/req2', {
+      fromUid: 'userA', toUid: 'userB', status: 'accepted',
+    });
+    await assertFails(deleteDoc(doc(authed('userA'), 'friendRequests', 'req2')));
   });
 });
 
