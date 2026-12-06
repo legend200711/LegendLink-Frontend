@@ -1,0 +1,57 @@
+# Publishes firestore.rules and firestore.indexes.json to the live Firebase project.
+#
+# Runs when either file changes on main, or on demand (Actions → Deploy Firestore rules → Run workflow).
+#
+# One-time setup:
+#   1. Firebase console → Project settings → Service accounts → "Generate new private key" (downloads a .json file).
+#   2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret
+#      Name: FIREBASE_SERVICE_ACCOUNT   Value: the entire contents of that .json file.
+# The key never appears in the logs and is deleted from the runner when the job ends.
+name: Deploy Firestore rules
+
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules, firestore.indexes.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check for the service account secret
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is missing. See the setup steps at the top of this workflow file."
+            exit 1
+          fi
+
+      - name: Write credentials
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          echo "PROJECT_ID=$(node -e "process.stdout.write(require(process.argv[1]).project_id)" "$RUNNER_TEMP/sa.json")" >> "$GITHUB_ENV"
+
+      - name: Deploy rules and indexes
+        run: npx -y firebase-tools@13 deploy --only firestore:rules,firestore:indexes --project "$PROJECT_ID" --non-interactive
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
