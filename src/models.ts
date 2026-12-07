@@ -321,6 +321,42 @@ export interface PostComment {
   createdAt: number;
 }
 
+// ─── Friend walls ─────────────────────────────────────────────────────────────
+
+export type WallOccasion = 'message' | 'memory' | 'birthday' | 'congrats';
+/** Where a wall post lives: shown on the wall, waiting for the owner's approval, or hidden by the owner. */
+export type WallPostState = 'published' | 'pending' | 'hidden';
+
+export interface WallPost {
+  id: string;
+  ownerId: string;
+  authorId: string;
+  occasion: WallOccasion;
+  text?: string;
+  mediaUrl?: string;
+  mediaKind?: 'image' | 'video';
+  createdAt: number;
+  editedAt?: number;
+  /** One reaction per person: uid → emoji. */
+  reactions: Record<string, string>;
+  state: WallPostState;
+}
+
+export interface WallComment {
+  id: string;
+  authorId: string;
+  text: string;
+  /** Set on replies: the top-level comment being answered. */
+  parentId: string | null;
+  createdAt: number;
+  editedAt?: number;
+}
+
+export interface WallSettings {
+  allowPosts: boolean;
+  requireApproval: boolean;
+}
+
 export type SavedKind = 'post' | 'message' | 'community-message';
 
 export interface SavedItem {
@@ -416,7 +452,8 @@ export interface CommunityInvite {
 export type HangoutNotificationKind =
   | 'reaction' | 'reply' | 'mention' | 'comment'
   | 'community_invite' | 'community_announcement' | 'community_event' | 'community_join'
-  | 'friend_accepted';
+  | 'friend_accepted'
+  | 'wall_post' | 'wall_pending' | 'wall_comment' | 'wall_reaction';
 
 export interface HangoutNotification {
   id: string;

@@ -18,8 +18,9 @@ import { useSignOut } from '../components/Navigation';
 import { CommunityAvatar, ROLE_LABEL } from './communityUi';
 import { CompanionShowcase, ProfileFrame } from '../features/flames/rewards/RewardsUI';
 import { COMMUNITIES_ENABLED } from '../lib/features';
+import { WallTab } from '../features/wall/WallUI';
 
-type Tab = 'posts' | 'media' | 'moments' | 'friends' | 'about';
+type Tab = 'posts' | 'wall' | 'media' | 'moments' | 'friends' | 'about';
 
 /** Live profile doc (cover, presence, bio) for any user, including yourself. */
 function useLiveProfile(uid: string): LiveProfile | null {
@@ -49,15 +50,16 @@ function useUserPosts(uid: string, onlyPublic: boolean): HomePost[] | null {
   return posts;
 }
 
-export function ProfilePage({ uid: routeUid }: { uid?: string }) {
+/** `section` comes from the route: /profile/wall, /people/<uid>/wall, /profile/wall/pending. */
+export function ProfilePage({ uid: routeUid, section }: { uid?: string; section?: string[] }) {
   const { state, actions } = useStore();
   const uid = routeUid || state.me.uid;
   const isMe = uid === state.me.uid;
   useEffect(() => { if (!isMe) actions.ensureProfiles([uid]).catch(() => {}); }, [uid, isMe, actions]);
-  return <ProfileView key={uid} uid={uid} isMe={isMe} />;
+  return <ProfileView key={uid} uid={uid} isMe={isMe} section={section ?? []} />;
 }
 
-function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
+function ProfileView({ uid, isMe, section }: { uid: string; isMe: boolean; section: string[] }) {
   const { state, actions, mode } = useStore();
   const hang = useHangout();
   const toast = useToast();
@@ -71,7 +73,9 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
   const outgoing = state.requests.find(r => r.fromUid === state.me.uid && r.toUid === uid && r.status === 'pending');
   const incoming = state.requests.find(r => r.toUid === state.me.uid && r.fromUid === uid && r.status === 'pending');
   const posts = useUserPosts(uid, !isMe && !isFriend);
-  const [tab, setTab] = useState<Tab>('posts');
+  const wallRoute = section[0] === 'wall';
+  const [tab, setTab] = useState<Tab>(wallRoute ? 'wall' : 'posts');
+  useEffect(() => { if (wallRoute) setTab('wall'); }, [wallRoute, section[1]]);
   const [busy, setBusy] = useState('');
   const [avatarBusy, setAvatarBusy] = useState<number | null>(null);
   const [coverBusy, setCoverBusy] = useState<number | null>(null);
@@ -114,6 +118,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
 
   const tabs: { value: Tab; label: string; count?: number }[] = [
     { value: 'posts', label: 'Posts', count: posts?.length },
+    { value: 'wall', label: 'Wall' },
     { value: 'media', label: 'Media', count: media.length },
     { value: 'moments', label: 'Moments', count: moments.length },
     ...(isMe ? [{ value: 'friends' as Tab, label: 'Friends', count: friends.length }] : []),
@@ -219,6 +224,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
               : posts === null ? <div className="center-pad"><Spinner label="Loading posts" /></div>
               : posts.length ? <div className="feed">{posts.map(p => <PostCard key={p.id} post={p} />)}</div>
               : <EmptyState icon={<ImageIcon size={26} />} title="No posts yet" body={isMe ? 'Share something from Home.' : isFriend ? undefined : 'Only public posts are visible until you’re friends.'} />)}
+            {tab === 'wall' && <WallTab ownerId={uid} isMe={isMe} isFriend={isFriend} focusPending={section[1] === 'pending'} />}
             {tab === 'media' && (media.length ? (
               <div className="media-grid">
                 {media.map(p => <MediaView key={p.id} url={p.mediaUrl!} kind={p.mediaKind!} className="media-tile" compact />)}

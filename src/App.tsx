@@ -140,7 +140,7 @@ function Shell() {
     if (segments[0] === 'studio') navigate(START, { replace: true });
     if (segments[0] === 'communities' && !COMMUNITIES_ENABLED) navigate(START, { replace: true });
     // Old "profile/<settings section>" links now live under /settings.
-    if (segments[0] === 'profile' && segments[1]) navigate(`/settings/${segments[1]}`, { replace: true });
+    if (segments[0] === 'profile' && segments[1] && segments[1] !== 'wall') navigate(`/settings/${segments[1]}`, { replace: true });
   }, [segments.length, segments[0], segments[1]]);
 
   // Theme preferences.
@@ -195,7 +195,7 @@ function Shell() {
             {page === 'Communities' && COMMUNITIES_ENABLED && <CommunitiesPage communityId={segments[1]} section={segments[2]} channelId={segments[3]} />}
             {page === 'Notifications' && <NotificationsPage />}
             {page === 'Saved'         && <SavedPage />}
-            {page === 'Profile'       && <ProfilePage uid={segments[0] === 'people' ? segments[1] : undefined} />}
+            {page === 'Profile'       && <ProfilePage uid={segments[0] === 'people' ? segments[1] : undefined} section={segments.slice(segments[0] === 'people' ? 2 : 1)} />}
             {page === 'Settings'      && <SettingsPage section={segments[1]} />}
           </div>
         </main>

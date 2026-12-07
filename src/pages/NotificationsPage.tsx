@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AtSign, Bell, BellRing, CalendarDays, Camera, Check, CheckCheck, Crown, Flame, Heart, Megaphone, MessageCircle, MessageSquareReply, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import { AtSign, Bell, BellRing, CalendarDays, Camera, Check, CheckCheck, Crown, Flame, Heart, Megaphone, MessageCircle, MessageSquareReply, StickyNote, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import type { AppNotification, HangoutNotificationKind, NotificationKind } from '../models';
 import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented, Spinner } from '../components/ui';
 import { useConfirm, useToast } from '../components/feedback';
@@ -169,6 +169,10 @@ const LIVE_META: Record<HangoutNotificationKind | 'message' | 'friend_request', 
   community_announcement: { icon: Megaphone, label: 'Announcement', group: 'community' },
   community_event: { icon: CalendarDays, label: 'Event', group: 'community' },
   community_join: { icon: UserPlus, label: 'Community', group: 'community' },
+  wall_post: { icon: StickyNote, label: 'Wall post', group: 'social' },
+  wall_pending: { icon: StickyNote, label: 'Wall post to approve', group: 'social' },
+  wall_comment: { icon: MessageSquareReply, label: 'Wall comment', group: 'activity' },
+  wall_reaction: { icon: Heart, label: 'Wall reaction', group: 'activity' },
 };
 
 interface Row {

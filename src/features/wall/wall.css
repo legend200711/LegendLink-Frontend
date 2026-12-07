@@ -1,0 +1,69 @@
+/* Friend walls — midnight / navy / electric blue with a touch of neon green. */
+.wall { display: grid; gap: 14px; min-width: 0; }
+.wall .card { display: grid; gap: 12px; }
+.wall-owner-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.wall-owner-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wall-settings { display: grid; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.wall-blocked h3 { font-size: 0.82rem; font-weight: 700; color: var(--text-2); margin-bottom: 6px; }
+.wall-blocked ul { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.wall-blocked li { display: flex; align-items: center; gap: 10px; }
+.wall-blocked li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-queue { border-color: rgba(0, 166, 255, 0.35); background: linear-gradient(180deg, rgba(8, 123, 255, 0.08), transparent 70%), var(--glass); }
+.wall-queue .count, .wall-collapse .count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; font-size: 0.74rem; background: rgba(8, 123, 255, 0.25); color: var(--text); }
+.wall-collapse { display: flex; align-items: center; gap: 8px; width: 100%; font-weight: 600; text-align: left; }
+.wall-collapse .chev { margin-left: auto; transition: transform var(--t); }
+.wall-collapse .chev.open { transform: rotate(90deg); }
+.wall-composer { border-color: rgba(57, 255, 136, 0.18); }
+.wall-hint { font-size: 0.78rem; }
+.wall-note { padding: 0 4px; }
+.wall-list { display: grid; gap: 12px; min-width: 0; }
+.wall-more { display: grid; place-items: center; padding: 8px 0 16px; }
+
+.wall-post { position: relative; overflow: visible; }
+.wall-post::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: linear-gradient(180deg, var(--electric), var(--neon-blue)); opacity: 0.7; }
+.wall-post.occasion-birthday::before { background: linear-gradient(180deg, #ff6fb5, var(--neon-blue)); }
+.wall-post.occasion-congrats::before { background: linear-gradient(180deg, #ffd36b, var(--neon-green)); }
+.wall-post.occasion-memory::before { background: linear-gradient(180deg, var(--neon-green), var(--neon-blue)); }
+.wall-post.held { border-style: dashed; }
+.wall-byline { display: grid; gap: 4px; min-width: 0; }
+.wall-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-left: 2px; color: var(--muted); font-size: 0.76rem; }
+.wall-target { display: inline-flex; align-items: center; gap: 2px; color: var(--neon-blue); font-weight: 600; }
+.wall-target:hover { text-decoration: underline; }
+.wall-occasion { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(57, 255, 136, 0.08); border: 1px solid rgba(57, 255, 136, 0.22); color: var(--text-2); }
+.wall-post .post-tools { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+.wall-foot { gap: 6px; }
+.wall-react, .wall-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wall-like.active { color: var(--neon-blue); border-color: rgba(0, 166, 255, 0.55); background: rgba(8, 123, 255, 0.18); }
+.wall-mine { font-size: 1.05rem; line-height: 1; }
+.wall-react .emoji-pop { left: 0; right: auto; grid-template-columns: repeat(4, 1fr); width: 190px; }
+.wall-tally { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 0.82rem; color: var(--text-2); background: rgba(148, 174, 207, 0.08); border: 1px solid var(--line); }
+.wall-tally:hover { border-color: rgba(0, 166, 255, 0.5); }
+.wall-approve { justify-content: flex-start; }
+
+.wall-edit { display: grid; gap: 8px; }
+.wall-edit textarea { width: 100%; resize: vertical; }
+.wall-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.wall-thread { display: grid; gap: 8px; }
+.wall-reply { margin-left: 34px; }
+.comment-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.comment-actions button { font-size: 0.74rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+.comment-actions button:hover { color: var(--neon-blue); }
+
+.wall-people { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.wall-people li > button, .wall-people-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 12px; text-align: left; }
+.wall-people li > button:hover { background: rgba(var(--accent-rgb), 0.08); }
+.wall-people span:not(.wall-people-emoji) { display: grid; flex: 1; min-width: 0; }
+.wall-people small { color: var(--muted); font-size: 0.76rem; }
+.wall-people-emoji { font-size: 1.2rem; }
+.wall-reasons { display: grid; gap: 6px; }
+.wall-reason { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; }
+.wall-reason.active { border-color: rgba(0, 166, 255, 0.6); background: rgba(8, 123, 255, 0.12); }
+
+@media (max-width: 560px) {
+  .wall-reply { margin-left: 20px; }
+  .wall-foot { flex-direction: column; align-items: stretch; }
+  .wall-actions { justify-content: space-between; }
+  .wall-actions .btn { flex: 1; justify-content: center; }
+}

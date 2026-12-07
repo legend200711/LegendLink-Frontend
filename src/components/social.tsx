@@ -80,10 +80,13 @@ export interface ComposerSubmit { text: string; file?: File; kind?: MediaKind }
  * Message/post composer. `onSubmit` receives text and an optional file plus an
  * upload progress callback; the composer resets only after it resolves.
  */
-export function Composer({ placeholder, onSubmit, allowMedia = true, disabled, disabledText, replyTo, onCancelReply, submitLabel = 'Send', multiline = true, autoFocus, compact, extra }: {
+export function Composer({ placeholder, onSubmit, allowMedia = true, mediaKinds, maxLength = 4000, disabled, disabledText, replyTo, onCancelReply, submitLabel = 'Send', multiline = true, autoFocus, compact, extra }: {
   placeholder: string;
   onSubmit: (input: ComposerSubmit, onProgress: (pct: number) => void) => Promise<void>;
   allowMedia?: boolean;
+  /** Limit attachments to these kinds (default: photos, videos and audio). */
+  mediaKinds?: MediaKind[];
+  maxLength?: number;
   disabled?: boolean;
   disabledText?: string;
   replyTo?: { name: string; text: string } | null;
@@ -140,7 +143,7 @@ export function Composer({ placeholder, onSubmit, allowMedia = true, disabled, d
       )}
       <div className="composer-row">
         {allowMedia && (
-          <MediaPickerButton className="icon-btn" label="Add photo, video or audio" onPick={(f, kind) => setFile({ file: f, kind })} onError={m => toast(m, 'error')} disabled={busy}>
+          <MediaPickerButton className="icon-btn" kinds={mediaKinds} label={mediaKinds ? `Add ${mediaKinds.map(k => (k === 'image' ? 'photo' : k)).join(' or ')}` : 'Add photo, video or audio'} onPick={(f, kind) => setFile({ file: f, kind })} onError={m => toast(m, 'error')} disabled={busy}>
             <ImagePlus size={19} aria-hidden="true" />
           </MediaPickerButton>
         )}
@@ -153,7 +156,7 @@ export function Composer({ placeholder, onSubmit, allowMedia = true, disabled, d
           autoFocus={autoFocus}
           placeholder={placeholder}
           aria-label={placeholder}
-          maxLength={4000}
+          maxLength={maxLength}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && (!multiline || !('ontouchstart' in window))) { e.preventDefault(); submit(); }

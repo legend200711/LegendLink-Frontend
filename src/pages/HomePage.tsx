@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Crown, Globe, MessageCircle, Sparkles, Trash2, Users, Lock } from 'lucide-react';
-import type { HomePost, PostAudience, PostComment } from '../models';
+import type { HomePost, PostAudience, PostComment, WallPost } from '../models';
+import { loadWall, WallLoadMore, WallPostCard } from '../features/wall/WallUI';
 import { Avatar, EmptyState, Segmented, Spinner } from '../components/ui';
 import { MediaView } from '../components/Media';
 import { Composer, ReactionBar, RichText } from '../components/social';
@@ -119,21 +120,49 @@ function PostComposer() {
   );
 }
 
+const FEED_PAGE = 12;
+
+/** Wall posts from my wall and my friends' walls, for the home feed (live mode only). */
+function useFeedWalls(enabled: boolean, owners: string[], perWall: number): WallPost[] {
+  const [posts, setPosts] = useState<WallPost[]>([]);
+  const key = owners.join(',');
+  useEffect(() => {
+    if (!enabled || !key) { setPosts([]); return; }
+    let disposed = false;
+    let unsub = () => {};
+    loadWall().then(w => { if (!disposed) unsub = w.subscribeFeedWalls(key.split(','), perWall, setPosts); });
+    return () => { disposed = true; unsub(); };
+  }, [enabled, key, perWall]);
+  return posts;
+}
+
 function Feed() {
   const hang = useHangout();
-  const { state } = useStore();
+  const { state, actions } = useStore();
+  const [shown, setShown] = useState(FEED_PAGE);
   const blocked = new Set(state.blockedIds);
-  const posts = hang.feed.filter(p => !blocked.has(p.authorId));
+  const walls = useFeedWalls(hang.available, [state.me.uid, ...state.friendIds], Math.min(shown, 60));
+  useEffect(() => { if (hang.available) loadWall().then(w => w.setWallActorName(state.me.displayName)); }, [hang.available, state.me.displayName]);
+  const wallPeople = Array.from(new Set(walls.flatMap(p => [p.authorId, p.ownerId]))).join(',');
+  useEffect(() => { if (wallPeople) actions.ensureProfiles(wallPeople.split(',')).catch(() => {}); }, [wallPeople, actions]);
+
+  type Item = { key: string; at: number; post?: HomePost; wall?: WallPost };
+  const items: Item[] = [
+    ...hang.feed.filter(p => !blocked.has(p.authorId)).map(p => ({ key: `p_${p.authorId}_${p.id}`, at: p.createdAt, post: p })),
+    ...walls.filter(p => !blocked.has(p.authorId) && !blocked.has(p.ownerId)).map(p => ({ key: `w_${p.ownerId}_${p.id}`, at: p.createdAt, wall: p })),
+  ].sort((a, b) => b.at - a.at);
+  const visible = items.slice(0, shown);
   return (
     <section className="feed" aria-label="What’s happening">
       <h2 className="section-label">What’s happening</h2>
-      {!hang.feedReady ? <div className="center-pad"><Spinner label="Loading posts" /></div> : posts.length ? posts.map(p => <PostCard key={`${p.authorId}_${p.id}`} post={p} />) : (
+      {!hang.feedReady ? <div className="center-pad"><Spinner label="Loading posts" /></div> : visible.length ? visible.map(i => (i.post ? <PostCard key={i.key} post={i.post} /> : <WallPostCard key={i.key} post={i.wall!} showWall />)) : (
         <EmptyState
           icon={<Sparkles size={26} />}
           title="Nothing here yet"
           body={state.friendIds.length ? 'Posts from you and your friends show up here. Share the first one.' : 'Add friends to fill your feed, or share your first post.'}
         />
       )}
+      {hang.feedReady && <WallLoadMore more={items.length > shown} onMore={() => setShown(n => n + FEED_PAGE)} />}
     </section>
   );
 }
