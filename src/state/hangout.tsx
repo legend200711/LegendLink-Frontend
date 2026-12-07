@@ -153,7 +153,7 @@ export function HangoutProvider({ children }: { children: ReactNode }) {
 export function notificationAllowed(kind: string, prefs: UserSettings['notifications']): boolean {
   if (kind === 'message') return prefs.messages;
   if (kind === 'friend_request' || kind === 'friend_accepted') return prefs.friendRequests;
-  if (kind === 'reaction') return prefs.reactions;
+  if (kind === 'reaction' || kind === 'wall_reaction') return prefs.reactions;
   if (kind.startsWith('community_')) return COMMUNITIES_ENABLED && prefs.communityInvites;
   return true;
 }

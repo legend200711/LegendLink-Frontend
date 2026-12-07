@@ -1241,6 +1241,188 @@ service cloud.firestore {
       }
     }
 
+    // ── Friend walls (Legends Hangout) ────────────────────────────────────────
+    // walls/{owner}                          { allowPosts, requireApproval, updatedAt }
+    //                                        No document yet = friends may post, no approval needed.
+    // walls/{owner}/private/blocked          { uids }  people blocked from posting here (owner only)
+    // walls/{owner}/posts/{postId}           published: visible to the owner and the owner's friends
+    // walls/{owner}/posts/{postId}/comments/{commentId}   comments; replies set parentId
+    // walls/{owner}/pending/{postId}         waiting for approval: the owner and the post's author
+    // walls/{owner}/hidden/{postId}          hidden by the owner: the owner and the post's author
+    // Approving, hiding and unhiding move a post unchanged between these collections in one batch.
+
+    function wallDoc(owner) {
+      return /databases/$(database)/documents/walls/$(owner);
+    }
+
+    function wallSetting(owner, key, fallback) {
+      return exists(wallDoc(owner)) ? get(wallDoc(owner)).data.get(key, fallback) : fallback;
+    }
+
+    function wallBlockList(owner) {
+      return /databases/$(database)/documents/walls/$(owner)/private/blocked;
+    }
+
+    // Blocked by the owner anywhere in the app, or just from this wall.
+    function wallBlocked(owner, uid) {
+      return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(uid))
+        || (exists(wallBlockList(owner)) && uid in get(wallBlockList(owner)).data.uids);
+    }
+
+    function canViewWall(owner) {
+      return isOwner(owner) || isFriend(owner);
+    }
+
+    // A friend (never a stranger) writing on an open wall they aren't blocked from.
+    function canWriteOnWall(owner) {
+      return isSignedIn()
+        && request.auth.uid != owner
+        && isFriend(owner)
+        && wallSetting(owner, 'allowPosts', true) == true
+        && !wallBlocked(owner, request.auth.uid);
+    }
+
+    function wallOccasions() {
+      return ['message', 'memory', 'birthday', 'congrats'];
+    }
+
+    function wallTextOk(p) {
+      return (p.text == null || (p.text is string && p.text.size() <= 2000))
+        && ((p.text != null && p.text.size() > 0) || p.mediaUrl != null);
+    }
+
+    function wallPostShapeOk(owner) {
+      let p = request.resource.data;
+      return p.keys().hasOnly(['ownerId', 'authorId', 'occasion', 'text', 'mediaUrl', 'mediaKind', 'createdAt', 'reactions'])
+        && p.keys().hasAll(['ownerId', 'authorId', 'occasion', 'text', 'mediaUrl', 'mediaKind', 'createdAt', 'reactions'])
+        && p.ownerId == owner
+        && p.authorId == request.auth.uid
+        && p.occasion in wallOccasions()
+        && ((p.mediaUrl == null && p.mediaKind == null)
+            || (p.mediaUrl is string && p.mediaUrl.size() <= 1024 && p.mediaUrl.matches('https?://.+')
+                && p.mediaKind in ['image', 'video']))
+        && wallTextOk(p)
+        && p.createdAt == request.time
+        && p.reactions == {};
+    }
+
+    // The author changes the words or the occasion; media, author and date stay.
+    function wallEditOk() {
+      let p = request.resource.data;
+      return resource.data.authorId == request.auth.uid
+        && p.diff(resource.data).affectedKeys().hasOnly(['text', 'occasion', 'editedAt'])
+        && p.occasion in wallOccasions()
+        && wallTextOk(p)
+        && p.editedAt == request.time;
+    }
+
+    // The owner moves a post, unchanged, out of another collection of their wall.
+    function wallMovedFrom(owner, coll, postId) {
+      let from = /databases/$(database)/documents/walls/$(owner)/$(coll)/$(postId);
+      return isOwner(owner)
+        && exists(from)
+        && get(from).data == request.resource.data
+        && !existsAfter(from);
+    }
+
+    // One reaction per person: you set, change or remove only your own entry.
+    function wallReactionOk(owner) {
+      let before = resource.data.reactions;
+      let after = request.resource.data.reactions;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+        && after.get(request.auth.uid, null) in [null, '👍', '💙', '😂', '😮', '😢', '🔥', '👑', '🎉']
+        && !wallBlocked(owner, request.auth.uid);
+    }
+
+    function wallCommentOk(owner, postId) {
+      let c = request.resource.data;
+      return c.keys().hasOnly(['authorId', 'text', 'parentId', 'createdAt'])
+        && c.keys().hasAll(['authorId', 'text', 'parentId', 'createdAt'])
+        && c.authorId == request.auth.uid
+        && c.text is string && c.text.size() > 0 && c.text.size() <= 1000
+        && c.createdAt == request.time
+        && (c.parentId == null
+            || (c.parentId is string
+                && get(/databases/$(database)/documents/walls/$(owner)/posts/$(postId)/comments/$(c.parentId)).data.parentId == null));
+    }
+
+    match /walls/{owner} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(owner)
+        && request.resource.data.keys().hasOnly(['allowPosts', 'requireApproval', 'updatedAt'])
+        && request.resource.data.allowPosts is bool
+        && request.resource.data.requireApproval is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow read, delete: if isOwner(owner);
+        allow create, update: if isOwner(owner)
+          && docId == 'blocked'
+          && request.resource.data.keys().hasOnly(['uids'])
+          && request.resource.data.uids is list
+          && request.resource.data.uids.size() <= 1000;
+      }
+
+      match /posts/{postId} {
+        allow read: if canViewWall(owner);
+        allow create: if (wallPostShapeOk(owner)
+              && (isOwner(owner) || (canWriteOnWall(owner) && wallSetting(owner, 'requireApproval', false) == false)))
+          || wallMovedFrom(owner, 'pending', postId)
+          || wallMovedFrom(owner, 'hidden', postId);
+        allow update: if canViewWall(owner) && (wallReactionOk(owner) || wallEditOk());
+        allow delete: if isOwner(owner) || (isSignedIn() && resource.data.authorId == request.auth.uid);
+
+        match /comments/{commentId} {
+          allow read: if isOwner(owner)
+            || (isFriend(owner) && exists(/databases/$(database)/documents/walls/$(owner)/posts/$(postId)));
+          allow create: if canViewWall(owner)
+            && !wallBlocked(owner, request.auth.uid)
+            && exists(/databases/$(database)/documents/walls/$(owner)/posts/$(postId))
+            && wallCommentOk(owner, postId);
+          allow update: if canViewWall(owner)
+            && resource.data.authorId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 1000
+            && request.resource.data.editedAt == request.time;
+          allow delete: if isOwner(owner) || (isSignedIn() && resource.data.authorId == request.auth.uid);
+        }
+      }
+
+      match /pending/{postId} {
+        allow read: if isOwner(owner) || (isSignedIn() && resource.data.authorId == request.auth.uid);
+        allow create: if wallPostShapeOk(owner) && canWriteOnWall(owner);
+        allow update: if isSignedIn() && wallEditOk();
+        allow delete: if isOwner(owner) || (isSignedIn() && resource.data.authorId == request.auth.uid);
+      }
+
+      match /hidden/{postId} {
+        allow read: if isOwner(owner) || (isSignedIn() && resource.data.authorId == request.auth.uid);
+        allow create: if wallMovedFrom(owner, 'posts', postId);
+        allow update: if false;
+        allow delete: if isOwner(owner) || (isSignedIn() && resource.data.authorId == request.auth.uid);
+      }
+    }
+
+    // ── Reports ───────────────────────────────────────────────────────────────
+    // Write-only: members report wall posts and comments; reviewed in the Firebase console.
+    // The id is reporter + target, so the same person can't report the same thing twice.
+
+    match /reports/{reportId} {
+      allow create: if isSignedIn()
+        && reportId == request.auth.uid + '_' + request.resource.data.targetId
+        && request.resource.data.keys().hasOnly(['reporterUid', 'kind', 'ownerId', 'postId', 'commentId', 'targetId', 'authorId', 'reason', 'createdAt'])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.kind in ['wall_post', 'wall_comment']
+        && request.resource.data.targetId is string && request.resource.data.targetId.size() <= 300
+        && request.resource.data.reason in ['spam', 'harassment', 'inappropriate', 'other']
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+
     // ── Deny everything else ──────────────────────────────────────────────────
 
     match /{document=**} {

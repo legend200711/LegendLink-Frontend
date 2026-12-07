@@ -55,3 +55,6 @@ export function pageFromSegments(segments: string[]): Page {
 }
 
 export const profilePath = (uid: string, me?: string) => (uid === me ? '/profile' : `/people/${encodeURIComponent(uid)}`);
+
+/** A member's wall: /profile/wall for me, /people/<uid>/wall for anyone else. */
+export const wallPath = (uid: string, me?: string) => `${profilePath(uid, me)}/wall`;
