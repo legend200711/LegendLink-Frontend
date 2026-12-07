@@ -1,5 +1,6 @@
 /**
- * Flame Points economy: every number that decides how points are earned and spent.
+ * Flame Points economy: every number that decides how points are earned and spent, and how
+ * Legendary Companions grow.
  *
  * These are DEFAULTS. The live values come from the Firestore document `flameConfig/economy`
  * (set by the app owner in the Firebase console; clients can only read it), merged over these.
@@ -7,14 +8,32 @@
  * same document, so a change in the console applies to both the app and the server checks.
  *
  * Only the earning values (video 10 / gallery photo 5 / filtered camera photo 20) were approved.
- * Prices, caps, food effects and progression thresholds are PROVISIONAL placeholders until the
- * owner sets them in `flameConfig/economy`; see docs/FLAME_REWARDS.md.
+ * Prices, caps, food and care effects, cooldowns and evolution requirements are PROVISIONAL
+ * placeholders until the owner sets them in `flameConfig/economy`; see docs/FLAME_REWARDS.md.
  */
 
 export type EarnCategory = 'video' | 'photo' | 'camera_filter';
 export type ItemType = 'frame' | 'companion' | 'food';
+export type CareKind = 'water' | 'play' | 'pet';
+export type EvoStageKey = 's2' | 's3' | 's4';
 
-export interface FoodEffect { xp: number; happiness: number }
+export interface FoodEffect { xp: number; happiness: number; fullness: number }
+export interface CareEffect { xp: number; happiness: number; hydration: number; cooldownMin: number }
+
+/** What a companion needs before it can evolve into a stage. Every field must be reached. */
+export interface EvoReq {
+  /** All experience together (food + water + play and petting). */
+  totalXp: number;
+  feedXp: number;
+  waterXp: number;
+  /** Experience from playing and petting. */
+  careXp: number;
+  /** Different days (UTC) with at least one care action. Missed days never reset it. */
+  careDays: number;
+}
+export const EVO_FIELDS: (keyof EvoReq)[] = ['totalXp', 'feedXp', 'waterXp', 'careXp', 'careDays'];
+
+export interface Meters { fullness: number; hydration: number; happiness: number }
 
 export interface Economy {
   /** Points per qualifying media message, by category. */
@@ -25,13 +44,18 @@ export interface Economy {
   prices: Record<string, number>;
   /** Total Flame Points a user must have earned before an item can be bought, keyed `type_id`. */
   unlockEarned: Record<string, number>;
+  /** How many companions one member can own. */
+  maxCompanions: number;
   /** What each food does for a companion. */
   food: Record<string, FoodEffect>;
-  /** XP needed to reach level n+1 (index 0 = level 1 = 0 XP). Levels past the table add `xpPerExtraLevel`. */
-  levelXp: number[];
-  xpPerExtraLevel: number;
-  /** Level at which each companion appearance unlocks. */
-  appearanceLevel: Record<string, number>;
+  /** Free care actions: what each gives, and how long until it can be done again. */
+  care: Record<CareKind, CareEffect>;
+  /** Evolution requirements: `all` applies to every companion; a companion id overrides it per field. */
+  evolution: Record<string, Partial<Record<EvoStageKey, Partial<EvoReq>>>>;
+  /** Evolution stage at which each accessory can be given. */
+  accessoryStage: Record<string, number>;
+  /** Care meters (0–100): values for a new companion, slow drift per hour, and the floor they never drop below. */
+  meters: { start: Meters; decayPerHour: Meters; floor: Meters };
 }
 
 export const DEFAULT_ECONOMY: Economy = {
@@ -65,23 +89,45 @@ export const DEFAULT_ECONOMY: Economy = {
     frame_eternal_blaze: 1000,
     frame_nexus_storm: 2500,
   },
+  maxCompanions: 1,
   food: {
-    ember_berries: { xp: 15, happiness: 8 },
-    frost_fish: { xp: 35, happiness: 12 },
-    storm_steak: { xp: 65, happiness: 18 },
-    starlight_cake: { xp: 120, happiness: 30 },
+    ember_berries: { xp: 15, happiness: 8, fullness: 20 },
+    frost_fish: { xp: 35, happiness: 12, fullness: 30 },
+    storm_steak: { xp: 65, happiness: 18, fullness: 45 },
+    starlight_cake: { xp: 120, happiness: 30, fullness: 25 },
   },
-  levelXp: [0, 50, 120, 220, 350, 520, 740, 1000, 1320, 1700, 2150, 2700, 3350, 4100, 5000],
-  xpPerExtraLevel: 1000,
-  appearanceLevel: { classic: 1, ember: 3, frost: 5, shadow: 8, legendary: 12 },
+  care: {
+    water: { xp: 10, happiness: 3, hydration: 35, cooldownMin: 60 },
+    play: { xp: 6, happiness: 12, hydration: 0, cooldownMin: 30 },
+    pet: { xp: 2, happiness: 6, hydration: 0, cooldownMin: 10 },
+  },
+  evolution: {
+    all: {
+      s2: { totalXp: 150, feedXp: 50, waterXp: 40, careXp: 0, careDays: 2 },
+      s3: { totalXp: 600, feedXp: 200, waterXp: 150, careXp: 40, careDays: 5 },
+      s4: { totalXp: 1500, feedXp: 500, waterXp: 400, careXp: 100, careDays: 10 },
+    },
+  },
+  accessoryStage: { rune_collar: 1, storm_scarf: 2, star_pendant: 3, legend_crown: 4 },
+  meters: {
+    start: { fullness: 50, hydration: 50, happiness: 80 },
+    decayPerHour: { fullness: 2, hydration: 3, happiness: 0.5 },
+    floor: { fullness: 20, hydration: 20, happiness: 40 },
+  },
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function numMap(base: Record<string, number>, over: unknown): Record<string, number> {
-  const out = { ...base };
+function numMap<T extends object>(base: T, over: unknown): T {
+  const out = { ...base } as Record<string, number>;
   if (isObj(over)) for (const [k, v] of Object.entries(over)) if (isNum(v)) out[k] = v;
+  return out as T;
+}
+
+function mergeMapOf<T extends object>(base: Record<string, T>, over: unknown): Record<string, T> {
+  const out: Record<string, T> = { ...base };
+  if (isObj(over)) for (const [k, v] of Object.entries(over)) if (isObj(v)) out[k] = numMap((base[k] ?? {}) as T, v);
   return out;
 }
 
@@ -89,28 +135,48 @@ function numMap(base: Record<string, number>, over: unknown): Record<string, num
 export function mergeEconomy(raw: unknown): Economy {
   const d = DEFAULT_ECONOMY;
   if (!isObj(raw)) return d;
-  const food: Record<string, FoodEffect> = { ...d.food };
-  if (isObj(raw.food)) {
-    for (const [k, v] of Object.entries(raw.food)) {
-      if (isObj(v) && isNum(v.xp) && isNum(v.happiness)) food[k] = { xp: v.xp, happiness: v.happiness };
+  const limits = isObj(raw.limits) ? raw.limits : {};
+  const evolution: Economy['evolution'] = { ...d.evolution };
+  if (isObj(raw.evolution)) {
+    for (const [who, stages] of Object.entries(raw.evolution)) {
+      if (!isObj(stages)) continue;
+      const merged = { ...(evolution[who] ?? {}) };
+      for (const s of ['s2', 's3', 's4'] as EvoStageKey[]) if (isObj(stages[s])) merged[s] = numMap(merged[s] ?? {}, stages[s]);
+      evolution[who] = merged;
     }
   }
-  const limits = isObj(raw.limits) ? raw.limits : {};
-  const levelXp = Array.isArray(raw.levelXp) && raw.levelXp.length > 1 && raw.levelXp.every(isNum) ? (raw.levelXp as number[]) : d.levelXp;
+  const meters = isObj(raw.meters) ? raw.meters : {};
   return {
-    earn: numMap(d.earn, raw.earn) as Economy['earn'],
+    earn: numMap(d.earn, raw.earn),
     limits: {
       dailyAwards: isNum(limits.dailyAwards) ? limits.dailyAwards : d.limits.dailyAwards,
       dailyPoints: isNum(limits.dailyPoints) ? limits.dailyPoints : d.limits.dailyPoints,
     },
     prices: numMap(d.prices, raw.prices),
     unlockEarned: numMap(d.unlockEarned, raw.unlockEarned),
-    food,
-    levelXp,
-    xpPerExtraLevel: isNum(raw.xpPerExtraLevel) && raw.xpPerExtraLevel > 0 ? raw.xpPerExtraLevel : d.xpPerExtraLevel,
-    appearanceLevel: numMap(d.appearanceLevel, raw.appearanceLevel),
+    maxCompanions: isNum(raw.maxCompanions) && raw.maxCompanions >= 1 ? Math.floor(raw.maxCompanions) : d.maxCompanions,
+    food: mergeMapOf(d.food, raw.food),
+    care: mergeMapOf(d.care, raw.care) as Economy['care'],
+    evolution,
+    accessoryStage: numMap(d.accessoryStage, raw.accessoryStage),
+    meters: {
+      start: numMap(d.meters.start, meters.start),
+      decayPerHour: numMap(d.meters.decayPerHour, meters.decayPerHour),
+      floor: numMap(d.meters.floor, meters.floor),
+    },
   };
 }
 
 export const priceOf = (eco: Economy, type: ItemType, id: string): number => eco.prices[`${type}_${id}`] ?? 0;
 export const unlockEarnedOf = (eco: Economy, type: ItemType, id: string): number => eco.unlockEarned[`${type}_${id}`] ?? 0;
+
+/** The full requirement to evolve `companionId` into `stage` (2–4). */
+export function evoReq(eco: Economy, companionId: string, stage: number): EvoReq {
+  const key = `s${stage}` as EvoStageKey;
+  const own = eco.evolution[companionId]?.[key] ?? {};
+  const all = eco.evolution.all?.[key] ?? {};
+  const def = DEFAULT_ECONOMY.evolution.all[key] ?? {};
+  const out = {} as EvoReq;
+  for (const f of EVO_FIELDS) out[f] = own[f] ?? all[f] ?? def[f] ?? 0;
+  return out;
+}

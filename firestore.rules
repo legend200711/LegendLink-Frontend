@@ -553,8 +553,18 @@ service cloud.firestore {
       match /owned/{key} {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && flameOwnedCreateOk(uid, key);
-        allow update: if isOwner(uid) && flameCompanionFeedOk(uid);
+        allow update: if isOwner(uid) && resource.data.type == 'companion' && flameCompanionUpdateOk(uid);
         allow delete: if false;
+      }
+      match /slots/{kind} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && kind == 'companion' && flameSlotOk(uid);
+        allow delete: if false;
+      }
+      match /care/{careId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && flameCareCreateOk(uid, careId);
+        allow update, delete: if false;
       }
       match /pantry/{foodId} {
         allow read: if isOwner(uid);
@@ -628,18 +638,45 @@ service cloud.firestore {
       return flameEco().get(['earn', cat], {'video': 10, 'photo': 5, 'camera_filter': 20}.get(cat, 0));
     }
 
+    function flameFood(foodId, field) {
+      return flameEco().get(['food', foodId, field], {
+        'ember_berries': {'xp': 15, 'happiness': 8, 'fullness': 20},
+        'frost_fish': {'xp': 35, 'happiness': 12, 'fullness': 30},
+        'storm_steak': {'xp': 65, 'happiness': 18, 'fullness': 45},
+        'starlight_cake': {'xp': 120, 'happiness': 30, 'fullness': 25}
+      }.get([foodId, field], 0));
+    }
+
     function flameFoodXp(foodId) {
-      return flameEco().get(['food', foodId, 'xp'],
-        {'ember_berries': 15, 'frost_fish': 35, 'storm_steak': 65, 'starlight_cake': 120}.get(foodId, 0));
+      return flameFood(foodId, 'xp');
     }
 
-    function flameLevelXp() {
-      return flameEco().get(['levelXp'], [0, 50, 120, 220, 350, 520, 740, 1000, 1320, 1700, 2150, 2700, 3350, 4100, 5000]);
+    function flameCare(kind, field) {
+      return flameEco().get(['care', kind, field], {
+        'water': {'xp': 10, 'happiness': 3, 'hydration': 35, 'cooldownMin': 60},
+        'play': {'xp': 6, 'happiness': 12, 'hydration': 0, 'cooldownMin': 30},
+        'pet': {'xp': 2, 'happiness': 6, 'hydration': 0, 'cooldownMin': 10}
+      }.get([kind, field], 0));
     }
 
-    function flameAppearanceLevel(id) {
-      return flameEco().get(['appearanceLevel', id],
-        {'classic': 1, 'ember': 3, 'frost': 5, 'shadow': 8, 'legendary': 12}.get(id, 0));
+    function flameMeterStart(field) {
+      return flameEco().get(['meters', 'start', field], {'fullness': 50, 'hydration': 50, 'happiness': 80}.get(field, 0));
+    }
+
+    // Evolution requirement for companion `cid` to reach `stage`: the companion's own value,
+    // else the value for all companions, else the default.
+    function flameEvoReq(cid, stage, field) {
+      let s = 's' + string(stage);
+      return flameEco().get(['evolution', cid, s, field], flameEco().get(['evolution', 'all', s, field], {
+        's2': {'totalXp': 150, 'feedXp': 50, 'waterXp': 40, 'careXp': 0, 'careDays': 2},
+        's3': {'totalXp': 600, 'feedXp': 200, 'waterXp': 150, 'careXp': 40, 'careDays': 5},
+        's4': {'totalXp': 1500, 'feedXp': 500, 'waterXp': 400, 'careXp': 100, 'careDays': 10}
+      }.get([s, field], 0)));
+    }
+
+    function flameAccessoryStage(id) {
+      return flameEco().get(['accessoryStage', id],
+        {'rune_collar': 1, 'storm_scarf': 2, 'star_pendant': 3, 'legend_crown': 4}.get(id, 0));
     }
 
     // Points for a media message I sent less than 30 minutes ago: once per message (the id),
@@ -740,7 +777,9 @@ service cloud.firestore {
               : (txId == 'buy_' + t.itemType + '_' + t.itemId
                   && t.qty == 1
                   && t.amount == -price
-                  && getAfter(flameWalletDoc(uid, 'owned', t.itemType + '_' + t.itemId)).data.txId == txId));
+                  && getAfter(flameWalletDoc(uid, 'owned', t.itemType + '_' + t.itemId)).data.txId == txId
+                  && (t.itemType != 'companion'
+                        || getAfter(flameWalletDoc(uid, 'slots', 'companion')).data.lastTx == txId)));
     }
 
     function flameOwnedCreateOk(uid, key) {
@@ -755,8 +794,31 @@ service cloud.firestore {
         && getAfter(txPath).data.kind == 'purchase'
         && (d.type == 'frame'
               ? d.keys().hasOnly(['type', 'itemId', 'txId', 'at'])
-              : (d.keys().hasOnly(['type', 'itemId', 'txId', 'at', 'xp', 'feeds', 'happiness'])
-                  && d.xp == 0 && d.feeds == 0 && d.happiness == 80));
+              : (d.keys().hasOnly(['type', 'itemId', 'txId', 'at', 'stage', 'xp', 'feedXp', 'waterXp', 'careXp',
+                                   'feeds', 'waters', 'plays', 'pets', 'happiness', 'fullness', 'hydration',
+                                   'careDays', 'accessory'])
+                  && d.stage == 1
+                  && d.xp == 0 && d.feedXp == 0 && d.waterXp == 0 && d.careXp == 0
+                  && d.feeds == 0 && d.waters == 0 && d.plays == 0 && d.pets == 0
+                  && d.careDays == 0 && d.accessory == null
+                  && d.happiness == flameMeterStart('happiness')
+                  && d.fullness == flameMeterStart('fullness')
+                  && d.hydration == flameMeterStart('hydration')));
+    }
+
+    // Companions adopted so far: raised by one per companion purchase, up to maxCompanions.
+    function flameSlotOk(uid) {
+      let n = request.resource.data;
+      let o = resource == null ? {} : resource.data;
+      let txPath = flameWalletDoc(uid, 'transactions', n.lastTx);
+      return n.keys().hasOnly(['count', 'lastTx', 'updatedAt'])
+        && n.updatedAt == request.time
+        && n.lastTx is string
+        && !exists(txPath)
+        && getAfter(txPath).data.kind == 'purchase'
+        && getAfter(txPath).data.itemType == 'companion'
+        && n.count == o.get('count', 0) + 1
+        && n.count <= flameEco().get(['maxCompanions'], 1);
     }
 
     // Food stock: raised only by a food purchase, lowered by one only by a feeding, never below 0.
@@ -800,42 +862,148 @@ service cloud.firestore {
         && getAfter(flameWalletDoc(uid, 'owned', 'companion_' + f.companionId)).data.lastFeed == feedId;
     }
 
-    function flameCompanionFeedOk(uid) {
+    // ── Companion care. Every change is tied to one history entry (feedings/ or care/) written
+    // in the same request, so each action counts once and only gives its configured amounts.
+
+    function flameCompanionUpdateOk(uid) {
       let o = resource.data;
       let n = request.resource.data;
+      return n.get('lastFeed', '') != o.get('lastFeed', '') ? flameCompanionFeedOk(uid, o, n)
+        : n.get('lastCare', '') != o.get('lastCare', '') ? flameCompanionCareOk(uid, o, n)
+        : flameAccessoryOk(o, n);
+    }
+
+    // Older companions have no per-activity XP: everything they had came from food.
+    function flameFeedXpOf(o) {
+      return o.get('feedXp', o.xp - o.get('waterXp', 0) - o.get('careXp', 0));
+    }
+
+    function flameMeterOk(v, max) {
+      return v is int && v >= 0 && v <= 100 && v <= max;
+    }
+
+    // Days cared for (UTC): +1 on the first care action of a new day; never goes down.
+    function flameCareDayOk(o, n) {
+      let today = math.floor(request.time.toMillis() / 86400000.0);
+      let last = o.get('lastCareDay', -1);
+      return n.lastCareDay is int
+        && (n.lastCareDay == today || n.lastCareDay == today - 1)
+        && n.lastCareDay >= last
+        && n.careDays == o.get('careDays', 0) + (n.lastCareDay == last ? 0 : 1);
+    }
+
+    function flameCooldownOk(o, timeKey, kind) {
+      return request.time >= o.get(timeKey, timestamp.value(0)) + duration.value(flameCare(kind, 'cooldownMin'), 'm');
+    }
+
+    function flameCompanionFeedOk(uid, o, n) {
       let fPath = flameWalletDoc(uid, 'feedings', n.lastFeed);
       let f = getAfter(fPath).data;
-      return o.type == 'companion'
-        && n.diff(o).affectedKeys().hasOnly(['xp', 'feeds', 'happiness', 'lastFedAt', 'lastFeed'])
+      return n.diff(o).affectedKeys().hasOnly(['xp', 'feedXp', 'feeds', 'happiness', 'fullness', 'lastFedAt', 'lastFeed', 'careDays', 'lastCareDay'])
         && n.lastFeed is string
         && !exists(fPath)
         && f.companionId == o.itemId
         && n.xp == o.xp + f.xp
+        && n.feedXp == flameFeedXpOf(o) + f.xp
         && n.feeds == o.feeds + 1
         && n.happiness == f.happiness
-        && n.lastFedAt == request.time;
+        && flameMeterOk(n.fullness, o.get('fullness', flameMeterStart('fullness')) + flameFood(f.foodId, 'fullness'))
+        && n.lastFedAt == request.time
+        && flameCareDayOk(o, n);
     }
 
-    // Public profile display: only owned frames/companions, unlocked appearances, true XP.
+    // A care history entry: water, play, pet (free, configured XP) or an evolution.
+    function flameCareCreateOk(uid, careId) {
+      let c = request.resource.data;
+      return careId.matches('^care_[A-Za-z0-9]{8,40}$')
+        && flameIdOk(c.companionId)
+        && c.at == request.time
+        && (c.kind == 'evolve'
+              ? (c.keys().hasOnly(['companionId', 'kind', 'xp', 'stage', 'at']) && c.xp == 0 && c.stage is int)
+              : (c.kind in ['water', 'play', 'pet']
+                  && c.keys().hasOnly(['companionId', 'kind', 'xp', 'at'])
+                  && c.xp == flameCare(c.kind, 'xp')))
+        && getAfter(flameWalletDoc(uid, 'owned', 'companion_' + c.companionId)).data.lastCare == careId;
+    }
+
+    function flameCompanionCareOk(uid, o, n) {
+      let cPath = flameWalletDoc(uid, 'care', n.lastCare);
+      let c = getAfter(cPath).data;
+      return n.lastCare is string
+        && !exists(cPath)
+        && c.companionId == o.itemId
+        && (c.kind == 'water' ? flameWaterOk(o, n, c)
+            : c.kind == 'play' ? flamePlayPetOk(o, n, c, 'plays', 'lastPlayedAt')
+            : c.kind == 'pet' ? flamePlayPetOk(o, n, c, 'pets', 'lastPettedAt')
+            : c.kind == 'evolve' ? flameEvolveOk(o, n, c)
+            : false);
+    }
+
+    function flameWaterOk(o, n, c) {
+      return n.diff(o).affectedKeys().hasOnly(['xp', 'waterXp', 'waters', 'hydration', 'happiness', 'lastWateredAt', 'lastCare', 'careDays', 'lastCareDay'])
+        && flameCooldownOk(o, 'lastWateredAt', 'water')
+        && n.xp == o.xp + c.xp
+        && n.waterXp == o.get('waterXp', 0) + c.xp
+        && n.waters == o.get('waters', 0) + 1
+        && flameMeterOk(n.hydration, o.get('hydration', flameMeterStart('hydration')) + flameCare('water', 'hydration'))
+        && flameMeterOk(n.happiness, o.happiness + flameCare('water', 'happiness'))
+        && n.lastWateredAt == request.time
+        && flameCareDayOk(o, n);
+    }
+
+    function flamePlayPetOk(o, n, c, countKey, timeKey) {
+      return n.diff(o).affectedKeys().hasOnly(['xp', 'careXp', countKey, 'happiness', timeKey, 'lastCare', 'careDays', 'lastCareDay'])
+        && flameCooldownOk(o, timeKey, c.kind)
+        && n.xp == o.xp + c.xp
+        && n.careXp == o.get('careXp', 0) + c.xp
+        && n[countKey] == o.get(countKey, 0) + 1
+        && flameMeterOk(n.happiness, o.happiness + flameCare(c.kind, 'happiness'))
+        && n[timeKey] == request.time
+        && flameCareDayOk(o, n);
+    }
+
+    // Evolution: one stage at a time, only when every requirement for that stage is met.
+    // Nothing else changes, so all progress is kept.
+    function flameEvolveOk(o, n, c) {
+      let to = o.get('stage', 1) + 1;
+      let cid = o.itemId;
+      return n.diff(o).affectedKeys().hasOnly(['stage', 'lastCare'])
+        && to <= 4
+        && n.stage == to
+        && c.stage == to
+        && o.xp >= flameEvoReq(cid, to, 'totalXp')
+        && flameFeedXpOf(o) >= flameEvoReq(cid, to, 'feedXp')
+        && o.get('waterXp', 0) >= flameEvoReq(cid, to, 'waterXp')
+        && o.get('careXp', 0) >= flameEvoReq(cid, to, 'careXp')
+        && o.get('careDays', 0) >= flameEvoReq(cid, to, 'careDays');
+    }
+
+    function flameAccessoryOk(o, n) {
+      return n.diff(o).affectedKeys().hasOnly(['accessory'])
+        && (n.accessory == null
+            || (n.accessory is string
+                && flameAccessoryStage(n.accessory) >= 1
+                && flameAccessoryStage(n.accessory) <= o.get('stage', 1)));
+    }
+
+    // Public profile display: only owned frames and companions, reached forms, the companion's
+    // own accessory.
     function flameShowcaseOk(uid) {
       let s = request.resource.data;
-      return s.keys().hasOnly(['frameId', 'companionId', 'appearance', 'xp', 'feeds', 'updatedAt'])
+      return s.keys().hasOnly(['frameId', 'companionId', 'form', 'accessory', 'updatedAt'])
         && s.updatedAt == request.time
         && (s.frameId == null
               || (flameIdOk(s.frameId) && existsAfter(flameWalletDoc(uid, 'owned', 'frame_' + s.frameId))))
         && (s.companionId == null
-              ? (s.appearance == null && s.xp == 0 && s.feeds == 0)
+              ? (s.form == null && s.accessory == null)
               : (flameIdOk(s.companionId) && flameShowcaseCompanionOk(uid, s)));
     }
 
     function flameShowcaseCompanionOk(uid, s) {
       let c = getAfter(flameWalletDoc(uid, 'owned', 'companion_' + s.companionId)).data;
-      let lvl = flameAppearanceLevel(s.appearance);
-      return s.appearance is string
-        && lvl is int && lvl >= 1 && lvl <= flameLevelXp().size()
-        && c.xp >= flameLevelXp()[lvl - 1]
-        && s.xp == c.xp
-        && s.feeds == c.feeds;
+      return c.type == 'companion'
+        && s.form is int && s.form >= 1 && s.form <= c.get('stage', 1)
+        && s.accessory == c.get('accessory', null);
     }
 
     // Visible to every signed-in member; wallet balances stay private.

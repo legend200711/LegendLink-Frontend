@@ -24,7 +24,7 @@ export function FlameWalletTab({ sub = [] }: { sub?: string[] }) {
     <div className="fz-root">
       <RewardsNav section={section} />
       {section === 'frames' && <FramesTab />}
-      {section === 'companions' && <CompanionsTab id={sub[1]} />}
+      {section === 'companions' && <CompanionsTab sub={sub.slice(1)} />}
       {section === 'wallet' && <WalletView />}
     </div>
   );
@@ -38,7 +38,7 @@ function txTitle(t: WalletTx, friendName?: string): string {
     if (t.itemType === 'frame') return `Unlocked ${FRAME_BY_ID.get(t.itemId ?? '')?.name ?? 'a frame'}`;
     if (t.itemType === 'companion') {
       const c = COMPANION_BY_ID.get(t.itemId ?? '');
-      return `Unlocked ${c ? `${c.name} the ${c.title}` : 'a companion'}`;
+      return `Adopted ${c ? `${c.name} the ${c.title}` : 'a companion'}`;
     }
     return `Bought ${t.qty ?? 1} ${FOOD_BY_ID.get(t.itemId ?? '')?.name ?? 'food'}`;
   }
@@ -57,6 +57,7 @@ function WalletView() {
   const w = flames.wallet;
   const list = hist === 'earned' ? flames.txs.filter(t => t.amount > 0) : flames.txs.filter(t => t.kind === 'purchase' || t.kind === 'redeem');
   const txs = list.slice(0, shown);
+  const feedings = rewards.care.filter(c => c.kind === 'feed');
 
   return (
     <>
@@ -91,20 +92,20 @@ function WalletView() {
         ]} />
       }>
         {hist === 'feedings' ? (
-          rewards.feedings.length ? (
+          feedings.length ? (
             <ul className="fz-ledger" aria-label="Companion feeding history">
-              {rewards.feedings.slice(0, shown).map(f => {
+              {feedings.slice(0, shown).map(f => {
                 const c = COMPANION_BY_ID.get(f.companionId);
                 return (
                   <li key={f.id}>
-                    <span className="rw-food-emoji" aria-hidden="true">{FOOD_BY_ID.get(f.foodId)?.emoji ?? '🍽️'}</span>
-                    <span className="fz-tx-main"><b>Fed {c?.name ?? 'companion'} {FOOD_BY_ID.get(f.foodId)?.name ?? ''}</b><small>{new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
+                    <span className="rw-food-emoji" aria-hidden="true">{FOOD_BY_ID.get(f.foodId ?? '')?.emoji ?? '🍽️'}</span>
+                    <span className="fz-tx-main"><b>Fed {c?.name ?? 'companion'} {FOOD_BY_ID.get(f.foodId ?? '')?.name ?? ''}</b><small>{new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
                     <span className="fz-amount">+{f.xp} XP</span>
                   </li>
                 );
               })}
             </ul>
-          ) : <EmptyState compact icon={<Utensils size={24} />} title="No feedings yet" body="Unlock a Legendary Companion and feed it food bought with Flame Points." />
+          ) : <EmptyState compact icon={<Utensils size={24} />} title="No feedings yet" body="Adopt a Legendary Companion and feed it food bought with Flame Points." />
         ) : txs.length ? (
           <>
             <ul className="fz-ledger" aria-label={hist === 'earned' ? 'Earning history' : 'Reward purchases'}>

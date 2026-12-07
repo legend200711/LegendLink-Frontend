@@ -2,10 +2,11 @@
  * Flame Points spending, profile frames and Legendary Companions — pure logic (mirrors the rules).
  */
 import { EMPTY_WALLET, walletFromLedger } from '../src/features/flames/core';
-import { DEFAULT_ECONOMY as ECO, mergeEconomy, priceOf } from '../src/features/flames/rewards/economy';
+import { DEFAULT_ECONOMY as ECO, evoReq, mergeEconomy, priceOf } from '../src/features/flames/rewards/economy';
+import { COMPANIONS, STAGE_COUNT } from '../src/features/flames/rewards/catalog';
 import {
-  appearanceUnlocked, categoryFor, cosmetics, earnedAchievements, earnMedia, emptyRewards, feed, fullness, happinessNow, HAPPINESS_FLOOR,
-  levelInfo, purchase, purchaseBlocker, setShowcase, xpForLevel, type RewardsState,
+  careBlocker, careFor, categoryFor, companionOf, earnedAchievements, earnMedia, emptyRewards, evolutionProgress, evolve, feed, giveAccessory,
+  metersNow, purchase, purchaseBlocker, setShowcase, type RewardsState,
 } from '../src/features/flames/rewards/logic';
 
 const T = Date.UTC(2026, 11, 6, 12);
@@ -68,11 +69,12 @@ describe('earning', () => {
 
 describe('economy config', () => {
   test('owner overrides merge over defaults; malformed values are ignored', () => {
-    const eco = mergeEconomy({ earn: { video: 12, photo: 'x' }, prices: { frame_blue_flame: 99, frame_new_one: 10 }, levelXp: [0, 'bad'] });
+    const eco = mergeEconomy({ earn: { video: 12, photo: 'x' }, prices: { frame_blue_flame: 99, frame_new_one: 10 }, maxCompanions: 'two', care: { water: { xp: 'x', cooldownMin: 5 } } });
     expect(eco.earn).toEqual({ video: 12, photo: 5, camera_filter: 20 });
     expect(priceOf(eco, 'frame', 'blue_flame')).toBe(99);
     expect(priceOf(eco, 'frame', 'new_one')).toBe(10);
-    expect(eco.levelXp).toEqual(ECO.levelXp);
+    expect(eco.maxCompanions).toBe(1);
+    expect(eco.care.water).toEqual({ ...ECO.care.water, cooldownMin: 5 });
     expect(mergeEconomy(null)).toBe(ECO);
   });
 });
@@ -83,10 +85,10 @@ describe('profile frames', () => {
     st = ok(purchase(st, ECO, { type: 'frame', itemId: 'blue_flame', at: T }));
     expect(st.wallet).toEqual({ balance: 850, earned: 1000, spent: 150 });
     expect(purchase(st, ECO, { type: 'frame', itemId: 'blue_flame', at: T })).toEqual({ ok: false, reason: 'owned' });
-    expect(setShowcase(st, ECO, { frameId: 'electric_blue', companionId: null, appearance: null })).toEqual({ ok: false, reason: 'frame_locked' });
-    st = ok(setShowcase(st, ECO, { frameId: 'blue_flame', companionId: null, appearance: null }));
+    expect(setShowcase(st, ECO, { frameId: 'electric_blue', companionId: null, form: null })).toEqual({ ok: false, reason: 'frame_locked' });
+    st = ok(setShowcase(st, ECO, { frameId: 'blue_flame', companionId: null, form: null }));
     st = ok(purchase(st, ECO, { type: 'frame', itemId: 'electric_blue', at: T }));
-    st = ok(setShowcase(st, ECO, { frameId: 'electric_blue', companionId: null, appearance: null }));
+    st = ok(setShowcase(st, ECO, { frameId: 'electric_blue', companionId: null, form: null }));
     expect(st.showcase.frameId).toBe('electric_blue');
   });
 
@@ -100,69 +102,138 @@ describe('profile frames', () => {
 });
 
 describe('companions', () => {
-  const owned = () => ok(purchase(rich(2000), ECO, { type: 'companion', itemId: 'frost_fox', at: T }));
+  const owned = (st = rich(2000)) => ok(purchase(st, ECO, { type: 'companion', itemId: 'frost_fox', at: T }));
+  const comp = (st: RewardsState, id = 'frost_fox') => companionOf(st.owned[`companion_${id}`], ECO);
+  const LOW = mergeEconomy({
+    evolution: { all: { s2: { totalXp: 25, feedXp: 15, waterXp: 10, careXp: 0, careDays: 2 }, s3: { totalXp: 27, feedXp: 15, waterXp: 10, careXp: 2, careDays: 2 } } },
+  });
+  let n = 0;
+  const id = () => `care_test${String(++n).padStart(4, '0')}`;
 
-  test('unlocking deducts the price and starts at level 1, happy', () => {
-    const st = owned();
-    expect(st.wallet.balance).toBe(1600);
-    const c = st.owned.companion_frost_fox;
-    expect(c).toMatchObject({ xp: 0, feeds: 0, happiness: 80 });
-    expect(levelInfo(ECO, 0).level).toBe(1);
+  test('every companion has four named stages and a final legendary form', () => {
+    expect(COMPANIONS).toHaveLength(10);
+    for (const c of COMPANIONS) {
+      expect(c.stages).toHaveLength(STAGE_COUNT);
+      expect(new Set(c.stages.map(s => s.name)).size).toBe(STAGE_COUNT);
+      expect(c.stages.every(s => s.ability && s.description)).toBe(true);
+    }
+    expect(COMPANIONS[0].stages.map(s => s.name)).toEqual(['Baby Wolf', 'Shadow Wolf', 'Electric Wolf', 'Legendary Flame Wolf']);
   });
 
-  test('feeding uses food bought with points, adds XP and happiness, and is recorded', () => {
+  test('adopting deducts the price once and starts at stage 1 with fresh meters', () => {
+    const st = owned();
+    expect(st.wallet).toEqual({ balance: 1600, earned: 2000, spent: 400 });
+    expect(st.txs[0]).toMatchObject({ id: 'buy_companion_frost_fox', amount: -400 });
+    expect(comp(st)).toMatchObject({ stage: 1, xp: 0, feedXp: 0, waterXp: 0, careXp: 0, happiness: 80, fullness: 50, hydration: 50, careDays: 0, accessory: null });
+    expect(purchaseBlocker(st, ECO, { type: 'companion', itemId: 'frost_fox', at: T })).toBe('owned');
+    expect(purchase(st, ECO, { type: 'companion', itemId: 'frost_fox', at: T })).toEqual({ ok: false, reason: 'owned' });
+  });
+
+  test('one companion at first; the limit is configurable', () => {
+    const st = owned();
+    expect(purchaseBlocker(st, ECO, { type: 'companion', itemId: 'ice_bear', at: T })).toBe('companion_limit');
+    const two = mergeEconomy({ maxCompanions: 2 });
+    expect(purchaseBlocker(st, two, { type: 'companion', itemId: 'ice_bear', at: T })).toBeNull();
+    expect(purchaseBlocker(rich(100), ECO, { type: 'companion', itemId: 'ice_bear', at: T })).toBe('insufficient');
+  });
+
+  test('feeding uses food bought with points and adds feeding experience', () => {
     let st = owned();
     st = ok(purchase(st, ECO, { type: 'food', itemId: 'starlight_cake', qty: 3, nonce: 'nonce0001', at: T }));
     expect(st.wallet.balance).toBe(1600 - 3 * 60);
-    expect(st.pantry.starlight_cake).toBe(3);
     const r = ok(feed(st, ECO, { companionId: 'frost_fox', foodId: 'starlight_cake', feedId: 'feed_aaaaaaaa', at: T + 1000 }));
     expect(r.pantry.starlight_cake).toBe(2);
-    expect(r.owned.companion_frost_fox).toMatchObject({ xp: 120, feeds: 1, happiness: 100, lastFedAt: T + 1000 });
-    expect(r.levelUp).toBe(true);
-    expect(r.feedings[0]).toMatchObject({ companionId: 'frost_fox', foodId: 'starlight_cake', xp: 120 });
-    expect(r.wallet.balance).toBe(1600 - 180); // feeding itself costs nothing extra
+    expect(comp(r)).toMatchObject({ xp: 120, feedXp: 120, waterXp: 0, feeds: 1, happiness: 100, fullness: 75, lastFedAt: T + 1000, careDays: 1 });
+    expect(r.care[0]).toMatchObject({ kind: 'feed', companionId: 'frost_fox', foodId: 'starlight_cake', xp: 120 });
+    expect(r.wallet.balance).toBe(1600 - 180);
+    expect(feed(r, ECO, { companionId: 'frost_fox', foodId: 'starlight_cake', feedId: 'feed_aaaaaaaa', at: T })).toEqual({ ok: false, reason: 'duplicate' });
+    expect(feed(r, ECO, { companionId: 'frost_fox', foodId: 'frost_fish', feedId: 'feed_b', at: T })).toEqual({ ok: false, reason: 'no_food' });
+    expect(feed(r, ECO, { companionId: 'ice_bear', foodId: 'starlight_cake', feedId: 'feed_c', at: T })).toEqual({ ok: false, reason: 'not_owned' });
   });
 
-  test('cannot feed without food, a companion you do not own, or the same feeding twice', () => {
+  test('water is separate from food: hydration and watering experience, free, with a cooldown', () => {
     let st = owned();
-    expect(feed(st, ECO, { companionId: 'frost_fox', foodId: 'frost_fish', feedId: 'feed_x0000001', at: T })).toEqual({ ok: false, reason: 'no_food' });
-    st = ok(purchase(st, ECO, { type: 'food', itemId: 'frost_fish', qty: 2, nonce: 'nonce0002', at: T }));
-    expect(feed(st, ECO, { companionId: 'ice_bear', foodId: 'frost_fish', feedId: 'feed_x0000001', at: T })).toEqual({ ok: false, reason: 'not_owned' });
-    st = ok(feed(st, ECO, { companionId: 'frost_fox', foodId: 'frost_fish', feedId: 'feed_x0000001', at: T }));
-    expect(feed(st, ECO, { companionId: 'frost_fox', foodId: 'frost_fish', feedId: 'feed_x0000001', at: T })).toEqual({ ok: false, reason: 'duplicate' });
+    st = ok(careFor(st, ECO, { companionId: 'frost_fox', kind: 'water', careId: id(), at: T }));
+    expect(comp(st)).toMatchObject({ xp: 10, waterXp: 10, feedXp: 0, waters: 1, hydration: 85, lastWateredAt: T });
+    expect(st.care[0]).toMatchObject({ kind: 'water', xp: 10 });
+    expect(st.wallet.balance).toBe(1600);
+    expect(careBlocker(st, ECO, { companionId: 'frost_fox', kind: 'water', at: T + 59 * 60_000 })).toBe('cooldown');
+    expect(careBlocker(st, ECO, { companionId: 'frost_fox', kind: 'water', at: T + 60 * 60_000 })).toBeNull();
   });
 
-  test('progression: levels, appearances, accessories, effects, achievements', () => {
-    expect(xpForLevel(ECO, 1)).toBe(0);
-    expect(levelInfo(ECO, 49).level).toBe(1);
-    expect(levelInfo(ECO, 50).level).toBe(2);
-    expect(levelInfo(ECO, 5000).level).toBe(15);
-    expect(levelInfo(ECO, 6000).level).toBe(16); // past the table: +1000 per level
-    expect(appearanceUnlocked(ECO, 'ember', 119)).toBe(false);
-    expect(appearanceUnlocked(ECO, 'ember', 120)).toBe(true);
-    expect(cosmetics(1)).toEqual({ accessory: undefined, effects: [], animations: ['breathe'] });
-    expect(cosmetics(10).accessory).toBe('crown');
-    expect(cosmetics(10).effects).toEqual(['embers', 'sparks', 'halo']);
-    expect(earnedAchievements(ECO, { xp: 360, feeds: 26 })).toEqual(['first_meal', 'well_fed', 'level_5']);
-  });
-
-  test('display: active companion and appearance must be unlocked; XP follows feeding', () => {
+  test('play and petting add happiness and care experience', () => {
     let st = owned();
-    expect(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', appearance: 'ember' })).toEqual({ ok: false, reason: 'appearance_locked' });
-    st = ok(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', appearance: 'classic' }));
-    st = ok(purchase(st, ECO, { type: 'food', itemId: 'starlight_cake', qty: 1, nonce: 'nonce0003', at: T }));
-    st = ok(feed(st, ECO, { companionId: 'frost_fox', foodId: 'starlight_cake', feedId: 'feed_b0000001', at: T }));
-    expect(st.showcase).toMatchObject({ companionId: 'frost_fox', xp: 120, feeds: 1 });
-    st = ok(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', appearance: 'ember' }));
-    expect(setShowcase(st, ECO, { frameId: null, companionId: 'ice_bear', appearance: 'classic' })).toEqual({ ok: false, reason: 'companion_locked' });
+    st = ok(careFor(st, ECO, { companionId: 'frost_fox', kind: 'play', careId: id(), at: T }));
+    st = ok(careFor(st, ECO, { companionId: 'frost_fox', kind: 'pet', careId: id(), at: T }));
+    expect(comp(st)).toMatchObject({ xp: 8, careXp: 8, plays: 1, pets: 1, happiness: 98 });
+    expect(careFor(st, ECO, { companionId: 'frost_fox', kind: 'pet', careId: id(), at: T + 1000 })).toEqual({ ok: false, reason: 'cooldown' });
   });
 
-  test('taking a break is never punishing: happiness only drifts to a floor, nothing is lost', () => {
-    const c = { happiness: 100, lastFedAt: T, at: T };
-    expect(happinessNow(c, T)).toBe(100);
-    expect(happinessNow(c, T + 24 * 3_600_000)).toBe(88);
-    expect(happinessNow(c, T + 365 * 24 * 3_600_000)).toBe(HAPPINESS_FLOOR);
-    expect(fullness({ lastFedAt: T }, T + 365 * 24 * 3_600_000).state).toBe('hungry');
-    expect(fullness({ lastFedAt: T }, T + 3_600_000).state).toBe('full');
+  test('evolution needs every configured requirement and keeps all progress', () => {
+    let st = owned();
+    st = ok(purchase(st, LOW, { type: 'food', itemId: 'ember_berries', qty: 5, nonce: 'nonce0004', at: T }));
+    st = ok(feed(st, LOW, { companionId: 'frost_fox', foodId: 'ember_berries', feedId: 'feed_d0000001', at: T }));
+    expect(evolutionProgress(comp(st), LOW)).toMatchObject({ next: 2, ready: false });
+    expect(evolve(st, LOW, { companionId: 'frost_fox', careId: id(), at: T })).toEqual({ ok: false, reason: 'not_ready' });
+    st = ok(careFor(st, LOW, { companionId: 'frost_fox', kind: 'water', careId: id(), at: T }));
+    expect(evolve(st, LOW, { companionId: 'frost_fox', careId: id(), at: T })).toEqual({ ok: false, reason: 'not_ready' }); // only 1 care day
+    // A missed week doesn't erase anything; the next day of care counts.
+    const later = T + 8 * 86_400_000;
+    st = ok(careFor(st, LOW, { companionId: 'frost_fox', kind: 'pet', careId: id(), at: later }));
+    expect(comp(st).careDays).toBe(2);
+    const p = evolutionProgress(comp(st), LOW);
+    expect(p).toMatchObject({ next: 2, ready: true, progress: 1 });
+    const before = comp(st);
+    const evolved = ok(evolve(st, LOW, { companionId: 'frost_fox', careId: id(), at: later }));
+    expect(evolved.stage).toBe(2);
+    expect(comp(evolved)).toEqual({ ...before, stage: 2 });
+    expect(evolved.care[0]).toMatchObject({ kind: 'evolve', stage: 2, xp: 0 });
+    // Stage 3 has its own requirement (play/pet experience 2: already met by the pet).
+    expect(evolutionProgress(comp(evolved), LOW)).toMatchObject({ next: 3, ready: true });
+  });
+
+  test('requirements are configurable per companion and default for all', () => {
+    expect(evoReq(ECO, 'frost_fox', 2)).toEqual({ totalXp: 150, feedXp: 50, waterXp: 40, careXp: 0, careDays: 2 });
+    const eco = mergeEconomy({ evolution: { frost_fox: { s2: { totalXp: 999 } }, all: { s3: { careDays: 9 } } } });
+    expect(evoReq(eco, 'frost_fox', 2)).toEqual({ totalXp: 999, feedXp: 50, waterXp: 40, careXp: 0, careDays: 2 });
+    expect(evoReq(eco, 'ice_bear', 2).totalXp).toBe(150);
+    expect(evoReq(eco, 'ice_bear', 3).careDays).toBe(9);
+    expect(evoReq(eco, 'ice_bear', 3).totalXp).toBe(600);
+  });
+
+  test('the final stage cannot evolve further', () => {
+    const st = owned();
+    const maxed = { ...st, owned: { ...st.owned, companion_frost_fox: { ...st.owned.companion_frost_fox, stage: 4 } } };
+    expect(evolutionProgress(comp(maxed), ECO).next).toBeNull();
+    expect(evolve(maxed, ECO, { companionId: 'frost_fox', careId: id(), at: T })).toEqual({ ok: false, reason: 'max_stage' });
+  });
+
+  test('accessories unlock by stage; profile display shows reached forms only', () => {
+    let st = owned();
+    expect(giveAccessory(st, ECO, 'frost_fox', 'storm_scarf')).toEqual({ ok: false, reason: 'accessory_locked' });
+    st = ok(giveAccessory(st, ECO, 'frost_fox', 'rune_collar'));
+    expect(comp(st).accessory).toBe('rune_collar');
+    expect(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', form: 2 })).toEqual({ ok: false, reason: 'form_locked' });
+    st = ok(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', form: 1 }));
+    expect(st.showcase).toEqual({ frameId: null, companionId: 'frost_fox', form: 1, accessory: 'rune_collar' });
+    expect(setShowcase(st, ECO, { frameId: null, companionId: 'ice_bear', form: 1 })).toEqual({ ok: false, reason: 'companion_locked' });
+  });
+
+  test('records from before evolution keep their progress as feeding experience', () => {
+    const legacy = { key: 'companion_mystic_cat', type: 'companion' as const, itemId: 'mystic_cat', at: T, xp: 240, feeds: 3, happiness: 90 };
+    expect(companionOf(legacy, ECO)).toMatchObject({ stage: 1, xp: 240, feedXp: 240, waterXp: 0, hydration: 50, fullness: 50 });
+    expect(companionOf({ ...legacy, xp: 250, waterXp: 10 }, ECO).feedXp).toBe(240);
+  });
+
+  test('never punishing: meters drift slowly to a floor and care restores them', () => {
+    let st = owned();
+    const c = comp(st);
+    const year = T + 365 * 86_400_000;
+    expect(metersNow(c, ECO, c.at)).toEqual({ fullness: 50, hydration: 50, happiness: 80 });
+    expect(metersNow(c, ECO, year)).toEqual({ fullness: 20, hydration: 20, happiness: 40 });
+    st = ok(careFor(st, ECO, { companionId: 'frost_fox', kind: 'water', careId: id(), at: year }));
+    expect(metersNow(comp(st), ECO, year).hydration).toBe(55);
+    expect(st.owned.companion_frost_fox).toBeDefined(); // never lost
+    expect(earnedAchievements(comp(st))).toEqual(['first_drink']);
   });
 });

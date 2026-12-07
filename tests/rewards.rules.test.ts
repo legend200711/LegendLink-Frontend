@@ -8,7 +8,9 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { doc, getDoc, getDocs, collection, setDoc, updateDoc, writeBatch, increment, serverTimestamp, Timestamp, type Firestore } from 'firebase/firestore';
-import { awardMedia, buyFood, buyItem, feedCompanion, getEconomy, recordCapture, saveShowcase } from '../src/features/flames/rewards/liveRewards';
+import {
+  awardMedia, buyFood, buyItem, careForCompanion, evolveCompanion, feedCompanion, getEconomy, recordCapture, saveShowcase, setCompanionAccessory,
+} from '../src/features/flames/rewards/liveRewards';
 import { DEFAULT_ECONOMY, mergeEconomy, type EarnCategory } from '../src/features/flames/rewards/economy';
 import { dayNumber, walletFromLedger, type WalletTx } from '../src/features/flames/core';
 
@@ -66,6 +68,7 @@ const hash = (c: string) => Buffer.from(c).toString('hex').repeat(32).slice(0, 6
 const award = (messageId: string, category: EarnCategory, h: string, uid = A, eco = ECO) =>
   awardMedia(as(uid), uid, eco, { convId: CONV, messageId, category, mediaHash: h, offset: 0 });
 const today = () => dayNumber(Date.now(), 0);
+const utcDay = () => Math.floor(Date.now() / 86_400_000);
 
 /** A hand-built media award batch (what a modified client might send). */
 function forgedAward(db: Firestore, o: { messageId: string; category: EarnCategory; amount: number; h: string; day?: number; uid?: string; dayAwards?: number }) {
@@ -210,15 +213,16 @@ describe('spending: frames, companions, food', () => {
   test('companions unlock; food costs points; feeding deducts food and grows the companion', async () => {
     await fund(1000);
     await buyItem(as(A), A, ECO, 'companion', 'frost_fox');
-    expect(await read(`flameWallets/${A}/owned/companion_frost_fox`)).toMatchObject({ type: 'companion', xp: 0, feeds: 0, happiness: 80 });
+    expect(await read(`flameWallets/${A}/owned/companion_frost_fox`)).toMatchObject({
+      type: 'companion', stage: 1, xp: 0, feedXp: 0, waterXp: 0, careXp: 0, feeds: 0, waters: 0, happiness: 80, fullness: 50, hydration: 50, careDays: 0, accessory: null,
+    });
     await buyFood(as(A), A, ECO, 'storm_steak', 3);
     expect(await wallet()).toEqual({ balance: 1000 - 400 - 105, earned: 1000, spent: 505 });
     expect((await read(`flameWallets/${A}/pantry/storm_steak`))?.count).toBe(3);
-    const r = await feedCompanion(as(A), A, ECO, 'frost_fox', 'storm_steak');
-    expect(r).toEqual({ before: 0, after: 65 });
+    await feedCompanion(as(A), A, ECO, 'frost_fox', 'storm_steak');
     await feedCompanion(as(A), A, ECO, 'frost_fox', 'storm_steak');
     const c = await read(`flameWallets/${A}/owned/companion_frost_fox`);
-    expect(c).toMatchObject({ xp: 130, feeds: 2 });
+    expect(c).toMatchObject({ xp: 130, feedXp: 130, feeds: 2, fullness: 100, careDays: 1 });
     expect((await read(`flameWallets/${A}/pantry/storm_steak`))?.count).toBe(1);
     expect((await wallet()).balance).toBe(495); // feeding uses food, not extra points
     let feedings: Record<string, unknown>[] = [];
@@ -240,7 +244,7 @@ describe('spending: frames, companions, food', () => {
       const b = writeBatch(db);
       b.set(doc(base, 'feedings', 'feed_forged0001'), { companionId: 'ice_bear', foodId: 'frost_fish', xp, happiness: 90, at: serverTimestamp() });
       b.set(doc(base, 'pantry', 'frost_fish'), { count, lastFeed: 'feed_forged0001', updatedAt: serverTimestamp() }, { merge: true });
-      b.update(doc(base, 'owned', 'companion_ice_bear'), { xp, feeds: 1, happiness: 90, lastFedAt: serverTimestamp(), lastFeed: 'feed_forged0001' });
+      b.update(doc(base, 'owned', 'companion_ice_bear'), { xp, feedXp: xp, feeds: 1, happiness: 90, fullness: 80, lastFedAt: serverTimestamp(), lastFeed: 'feed_forged0001', careDays: 1, lastCareDay: utcDay() });
       return b.commit();
     };
     await assertFails(forged(999, increment(-1))); // more XP than the food gives
@@ -280,35 +284,172 @@ describe('profile display', () => {
     await fund(2000);
     await buyItem(as(A), A, ECO, 'frame', 'shadow_wolf');
     await buyItem(as(A), A, ECO, 'companion', 'midnight_dragon');
-    await saveShowcase(as(A), A, { frameId: 'shadow_wolf', companionId: 'midnight_dragon', appearance: 'classic' });
+    await saveShowcase(as(A), A, { frameId: 'shadow_wolf', companionId: 'midnight_dragon', form: 1 });
     const seen = await assertSucceeds(getDoc(doc(as(B), 'flameShowcase', A)));
-    expect(seen.data()).toMatchObject({ frameId: 'shadow_wolf', companionId: 'midnight_dragon', appearance: 'classic', xp: 0 });
+    expect(seen.data()).toMatchObject({ frameId: 'shadow_wolf', companionId: 'midnight_dragon', form: 1, accessory: null });
     await assertFails(getDoc(doc(as(B), 'flameWallets', A)));
     await assertFails(getDoc(doc(as(B), 'flameWallets', A, 'owned', 'frame_shadow_wolf')));
-    await assertFails(setDoc(doc(as(B), 'flameShowcase', A), { frameId: null, companionId: null, appearance: null, xp: 0, feeds: 0, updatedAt: serverTimestamp() }));
-    // Change frame back to none.
-    await saveShowcase(as(A), A, { frameId: null, companionId: 'midnight_dragon', appearance: 'classic' });
+    await assertFails(setDoc(doc(as(B), 'flameShowcase', A), { frameId: null, companionId: null, form: null, accessory: null, updatedAt: serverTimestamp() }));
+    await saveShowcase(as(A), A, { frameId: null, companionId: 'midnight_dragon', form: 1 });
   });
 
-  test('locked frames, companions, appearances and inflated XP are refused', async () => {
+  test('locked frames, companions, unreached forms and other accessories are refused', async () => {
     await fund(2000);
     await buyItem(as(A), A, ECO, 'companion', 'neon_tiger');
-    await assertFails(saveShowcase(as(A), A, { frameId: 'legendary_crown', companionId: null, appearance: null }));
-    await expect(saveShowcase(as(A), A, { frameId: null, companionId: 'ice_bear', appearance: 'classic' })).rejects.toThrow('companion_locked');
-    await assertFails(setDoc(doc(as(A), 'flameShowcase', A), { frameId: null, companionId: 'ice_bear', appearance: 'classic', xp: 0, feeds: 0, updatedAt: serverTimestamp() }));
-    await assertFails(saveShowcase(as(A), A, { frameId: null, companionId: 'neon_tiger', appearance: 'legendary' }));
-    await assertFails(setDoc(doc(as(A), 'flameShowcase', A), { frameId: null, companionId: 'neon_tiger', appearance: 'classic', xp: 5000, feeds: 0, updatedAt: serverTimestamp() }));
-    await assertSucceeds(saveShowcase(as(A), A, { frameId: null, companionId: 'neon_tiger', appearance: 'classic' }));
+    await assertFails(saveShowcase(as(A), A, { frameId: 'legendary_crown', companionId: null, form: null }));
+    await expect(saveShowcase(as(A), A, { frameId: null, companionId: 'ice_bear', form: 1 })).rejects.toThrow('companion_locked');
+    await assertFails(setDoc(doc(as(A), 'flameShowcase', A), { frameId: null, companionId: 'ice_bear', form: 1, accessory: null, updatedAt: serverTimestamp() }));
+    await expect(saveShowcase(as(A), A, { frameId: null, companionId: 'neon_tiger', form: 4 })).rejects.toThrow('form_locked');
+    await assertFails(setDoc(doc(as(A), 'flameShowcase', A), { frameId: null, companionId: 'neon_tiger', form: 4, accessory: null, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as(A), 'flameShowcase', A), { frameId: null, companionId: 'neon_tiger', form: 1, accessory: 'legend_crown', updatedAt: serverTimestamp() }));
+    await assertSucceeds(saveShowcase(as(A), A, { frameId: null, companionId: 'neon_tiger', form: 1 }));
+  });
+});
+
+describe('companion adoption, care and evolution', () => {
+  const fund = (points: number) => seed(`flameWallets/${A}`, { uid: A, balance: points, earned: points, spent: 0, lastTx: 'seed', updatedAt: Timestamp.now() });
+  const owned = (id: string) => read(`flameWallets/${A}/owned/companion_${id}`);
+  /** Requirements low enough to reach in a test. */
+  const LOW = { s2: { totalXp: 25, feedXp: 15, waterXp: 10, careXp: 0, careDays: 1 }, s3: { totalXp: 40, feedXp: 15, waterXp: 10, careXp: 6, careDays: 1 } };
+  const noCooldown = { water: { cooldownMin: 0 }, play: { cooldownMin: 0 }, pet: { cooldownMin: 0 } };
+
+  test('one companion per member: the second adoption and double charges are refused', async () => {
+    await fund(2000);
+    await buyItem(as(A), A, ECO, 'companion', 'frost_fox');
+    await expect(buyItem(as(A), A, ECO, 'companion', 'frost_fox')).rejects.toThrow('owned');
+    await expect(buyItem(as(A), A, ECO, 'companion', 'ice_bear')).rejects.toThrow('companion_limit');
+    expect(await wallet()).toEqual({ balance: 1600, earned: 2000, spent: 400 }); // charged once
+    expect((await read(`flameWallets/${A}/slots/companion`))?.count).toBe(1);
+    // A modified client that skips the check is refused by the server.
+    await assertFails(buyItem(as(A), A, { ...ECO, maxCompanions: 5 }, 'companion', 'ice_bear'));
+    // Forged: a companion without the slot counter.
+    const db = as(A);
+    const b = writeBatch(db);
+    b.set(doc(db, 'flameWallets', A, 'transactions', 'buy_companion_ice_bear'), { kind: 'purchase', amount: -500, itemType: 'companion', itemId: 'ice_bear', qty: 1, at: serverTimestamp() });
+    b.set(doc(db, 'flameWallets', A, 'owned', 'companion_ice_bear'), { type: 'companion', itemId: 'ice_bear', txId: 'buy_companion_ice_bear', at: serverTimestamp(), stage: 1, xp: 0, feedXp: 0, waterXp: 0, careXp: 0, feeds: 0, waters: 0, plays: 0, pets: 0, happiness: 80, fullness: 50, hydration: 50, careDays: 0, accessory: null });
+    b.set(doc(db, 'flameWallets', A), { uid: A, balance: increment(-500), spent: increment(500), lastTx: 'buy_companion_ice_bear', updatedAt: serverTimestamp() }, { merge: true });
+    await assertFails(b.commit());
+    // Owner raises the limit: a second companion can be adopted (multiple ownership is built in).
+    await seed('flameConfig/economy', { maxCompanions: 2 });
+    await assertSucceeds(buyItem(as(A), A, await getEconomy(as(A)), 'companion', 'ice_bear'));
+    expect((await read(`flameWallets/${A}/slots/companion`))?.count).toBe(2);
   });
 
-  test('progression: feeding levels the companion up and unlocks appearances; the display follows', async () => {
+  test('a new companion cannot start with progress', async () => {
     await fund(2000);
-    await buyItem(as(A), A, ECO, 'companion', 'mystic_cat');
-    await saveShowcase(as(A), A, { frameId: null, companionId: 'mystic_cat', appearance: 'classic' });
-    await assertFails(saveShowcase(as(A), A, { frameId: null, companionId: 'mystic_cat', appearance: 'ember' })); // level 3 = 120 XP
-    await buyFood(as(A), A, ECO, 'starlight_cake', 1);
-    await feedCompanion(as(A), A, ECO, 'mystic_cat', 'starlight_cake'); // +120 XP → level 3
-    expect((await read(`flameShowcase/${A}`))?.xp).toBe(120);
-    await assertSucceeds(saveShowcase(as(A), A, { frameId: null, companionId: 'mystic_cat', appearance: 'ember' }));
+    const db = as(A);
+    const b = writeBatch(db);
+    b.set(doc(db, 'flameWallets', A, 'transactions', 'buy_companion_frost_fox'), { kind: 'purchase', amount: -400, itemType: 'companion', itemId: 'frost_fox', qty: 1, at: serverTimestamp() });
+    b.set(doc(db, 'flameWallets', A, 'owned', 'companion_frost_fox'), { type: 'companion', itemId: 'frost_fox', txId: 'buy_companion_frost_fox', at: serverTimestamp(), stage: 4, xp: 0, feedXp: 0, waterXp: 0, careXp: 0, feeds: 0, waters: 0, plays: 0, pets: 0, happiness: 80, fullness: 50, hydration: 50, careDays: 0, accessory: null });
+    b.set(doc(db, 'flameWallets', A, 'slots', 'companion'), { count: 1, lastTx: 'buy_companion_frost_fox', updatedAt: serverTimestamp() });
+    b.set(doc(db, 'flameWallets', A), { uid: A, balance: increment(-400), spent: increment(400), lastTx: 'buy_companion_frost_fox', updatedAt: serverTimestamp() }, { merge: true });
+    await assertFails(b.commit());
+  });
+
+  test('water, play and pet give their configured experience, with cooldowns', async () => {
+    await fund(1000);
+    await buyItem(as(A), A, ECO, 'companion', 'frost_fox');
+    await careForCompanion(as(A), A, ECO, 'frost_fox', 'water');
+    await careForCompanion(as(A), A, ECO, 'frost_fox', 'play');
+    await careForCompanion(as(A), A, ECO, 'frost_fox', 'pet');
+    expect(await owned('frost_fox')).toMatchObject({ xp: 18, waterXp: 10, careXp: 8, feedXp: 0, waters: 1, plays: 1, pets: 1, hydration: 85, careDays: 1, lastCareDay: utcDay() });
+    // Cooldown: the client says so, and a client that ignores it is refused.
+    await expect(careForCompanion(as(A), A, ECO, 'frost_fox', 'water')).rejects.toThrow('cooldown');
+    const noWait = { ...ECO, care: { water: { ...ECO.care.water, cooldownMin: 0 }, play: { ...ECO.care.play, cooldownMin: 0 }, pet: { ...ECO.care.pet, cooldownMin: 0 } } };
+    await assertFails(careForCompanion(as(A), A, noWait, 'frost_fox', 'water'));
+    await assertFails(careForCompanion(as(A), A, noWait, 'frost_fox', 'play'));
+    // More XP than configured is refused.
+    await seed('flameConfig/economy', { care: noCooldown });
+    await assertFails(careForCompanion(as(A), A, { ...noWait, care: { ...noWait.care, water: { ...noWait.care.water, xp: 500 } } }, 'frost_fox', 'water'));
+    await assertSucceeds(careForCompanion(as(A), A, await getEconomy(as(A)), 'frost_fox', 'water'));
+    expect(await owned('frost_fox')).toMatchObject({ xp: 28, waterXp: 20, waters: 2, careDays: 1, hydration: 100 });
+    expect((await wallet()).balance).toBe(600); // care is free
+  });
+
+  test('food and water are separate: watering does not count as feeding', async () => {
+    await fund(1000);
+    await buyItem(as(A), A, ECO, 'companion', 'frost_fox');
+    await careForCompanion(as(A), A, ECO, 'frost_fox', 'water');
+    const db = as(A);
+    // Forged: watering that also adds feeding experience.
+    const b = writeBatch(db);
+    b.set(doc(db, 'flameWallets', A, 'care', 'care_forged0001'), { companionId: 'frost_fox', kind: 'pet', xp: 2, at: serverTimestamp() });
+    b.update(doc(db, 'flameWallets', A, 'owned', 'companion_frost_fox'), { xp: 12, careXp: 2, feedXp: 2, pets: 1, happiness: 80, lastPettedAt: serverTimestamp(), lastCare: 'care_forged0001' });
+    await assertFails(b.commit());
+    const c = await owned('frost_fox');
+    expect(c).toMatchObject({ feedXp: 0, waterXp: 10 });
+  });
+
+  test('evolution needs its configured requirements, goes one stage at a time and keeps all progress', async () => {
+    await fund(1000);
+    await buyItem(as(A), A, ECO, 'companion', 'frost_fox');
+    await buyFood(as(A), A, ECO, 'ember_berries', 2);
+    await feedCompanion(as(A), A, ECO, 'frost_fox', 'ember_berries');
+    await expect(evolveCompanion(as(A), A, ECO, 'frost_fox')).rejects.toThrow('not_ready');
+    // A modified client with low requirements is refused by the server (defaults apply).
+    await assertFails(evolveCompanion(as(A), A, mergeEconomy({ evolution: { all: { s2: { ...LOW.s2, waterXp: 0, totalXp: 15 } } } }), 'frost_fox'));
+    await seed('flameConfig/economy', { evolution: { all: LOW }, care: noCooldown });
+    const eco = await getEconomy(as(A));
+    await expect(evolveCompanion(as(A), A, eco, 'frost_fox')).rejects.toThrow('not_ready'); // no water yet
+    await assertFails(evolveCompanion(as(A), A, mergeEconomy({ evolution: { all: { s2: { ...LOW.s2, waterXp: 0, totalXp: 15 } } } }), 'frost_fox'));
+    await careForCompanion(as(A), A, eco, 'frost_fox', 'water');
+    expect(await evolveCompanion(as(A), A, eco, 'frost_fox')).toBe(2);
+    expect(await owned('frost_fox')).toMatchObject({ stage: 2, xp: 25, feedXp: 15, waterXp: 10, feeds: 1, waters: 1 });
+    let care: Record<string, unknown>[] = [];
+    await env.withSecurityRulesDisabled(async ctx => { care = (await getDocs(collection(ctx.firestore(), 'flameWallets', A, 'care'))).docs.map(d => d.data()); });
+    expect(care.filter(c => c.kind === 'evolve')).toEqual([expect.objectContaining({ companionId: 'frost_fox', stage: 2, xp: 0 })]);
+    // Skipping a stage or editing the stage directly is refused.
+    const db = as(A);
+    const skip = writeBatch(db);
+    skip.set(doc(db, 'flameWallets', A, 'care', 'care_forged0002'), { companionId: 'frost_fox', kind: 'evolve', xp: 0, stage: 4, at: serverTimestamp() });
+    skip.update(doc(db, 'flameWallets', A, 'owned', 'companion_frost_fox'), { stage: 4, lastCare: 'care_forged0002' });
+    await assertFails(skip.commit());
+    await assertFails(updateDoc(doc(db, 'flameWallets', A, 'owned', 'companion_frost_fox'), { stage: 3 }));
+    // Stage 3 also needs play experience.
+    await expect(evolveCompanion(as(A), A, eco, 'frost_fox')).rejects.toThrow('not_ready');
+    await careForCompanion(as(A), A, eco, 'frost_fox', 'play');
+    await feedCompanion(as(A), A, eco, 'frost_fox', 'ember_berries');
+    expect(await evolveCompanion(as(A), A, eco, 'frost_fox')).toBe(3);
+    await saveShowcase(as(A), A, { frameId: null, companionId: 'frost_fox', form: 3 });
+    await assertSucceeds(saveShowcase(as(A), A, { frameId: null, companionId: 'frost_fox', form: 2 })); // earlier forms stay available
+  });
+
+  test('evolution requirements can be set per companion', async () => {
+    await fund(1000);
+    await seed('flameConfig/economy', { evolution: { all: LOW, frost_fox: { s2: { totalXp: 500 } } }, care: noCooldown });
+    const eco = await getEconomy(as(A));
+    await buyItem(as(A), A, eco, 'companion', 'frost_fox');
+    await buyFood(as(A), A, eco, 'ember_berries', 1);
+    await feedCompanion(as(A), A, eco, 'frost_fox', 'ember_berries');
+    await careForCompanion(as(A), A, eco, 'frost_fox', 'water');
+    await expect(evolveCompanion(as(A), A, eco, 'frost_fox')).rejects.toThrow('not_ready');
+    await assertFails(evolveCompanion(as(A), A, mergeEconomy({ evolution: { all: LOW } }), 'frost_fox'));
+  });
+
+  test('accessories unlock by stage; the profile shows the companion’s own accessory', async () => {
+    await fund(1000);
+    await buyItem(as(A), A, ECO, 'companion', 'ice_bear');
+    await saveShowcase(as(A), A, { frameId: null, companionId: 'ice_bear', form: 1 });
+    await expect(setCompanionAccessory(as(A), A, ECO, 'ice_bear', 'legend_crown')).rejects.toThrow('accessory_locked');
+    await assertFails(setCompanionAccessory(as(A), A, { ...ECO, accessoryStage: { legend_crown: 1 } }, 'ice_bear', 'legend_crown'));
+    await setCompanionAccessory(as(A), A, ECO, 'ice_bear', 'rune_collar');
+    expect(await owned('ice_bear')).toMatchObject({ accessory: 'rune_collar' });
+    expect(await read(`flameShowcase/${A}`)).toMatchObject({ accessory: 'rune_collar', form: 1 });
+    await setCompanionAccessory(as(A), A, ECO, 'ice_bear', null);
+    expect((await read(`flameShowcase/${A}`))?.accessory).toBeNull();
+  });
+
+  test('companions adopted before evolution keep working and keep their progress', async () => {
+    await fund(1000);
+    // A record from the earlier companion version: XP from feeding only.
+    await seed(`flameWallets/${A}/owned/companion_mystic_cat`, { type: 'companion', itemId: 'mystic_cat', txId: 'buy_companion_mystic_cat', at: Timestamp.now(), xp: 120, feeds: 1, happiness: 80 });
+    await seed(`flameShowcase/${A}`, { frameId: null, companionId: 'mystic_cat', appearance: 'classic', xp: 120, feeds: 1, updatedAt: Timestamp.now() });
+    await careForCompanion(as(A), A, ECO, 'mystic_cat', 'water');
+    await buyFood(as(A), A, ECO, 'ember_berries', 1);
+    await feedCompanion(as(A), A, ECO, 'mystic_cat', 'ember_berries');
+    expect(await owned('mystic_cat')).toMatchObject({ xp: 145, feedXp: 135, waterXp: 10, feeds: 2, waters: 1 });
+    await seed('flameConfig/economy', { evolution: { all: LOW } });
+    expect(await evolveCompanion(as(A), A, await getEconomy(as(A)), 'mystic_cat')).toBe(2);
+    await assertSucceeds(saveShowcase(as(A), A, { frameId: null, companionId: 'mystic_cat', form: 2 }));
   });
 });

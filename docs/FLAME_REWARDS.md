@@ -55,33 +55,73 @@ writes the award with the Admin SDK. The data model stays the same.
 | What | Transaction id | Notes |
 |---|---|---|
 | Profile frame | `buy_frame_<id>` | Bought once and kept. Equip or change it any time. |
-| Companion | `buy_companion_<id>` | Bought once and kept. Starts at level 1, happiness 80. |
+| Companion | `buy_companion_<id>` | Adopted once and kept. Starts at stage 1 with starting meters. |
 | Food | `food_<random>` | 1 to 20 at a time, stored in `pantry/{foodId}`. |
 
 The price comes from `flameConfig/economy`. The balance can never go below zero, and `spent`
 goes up by exactly the price. Items listed in `unlockEarned` also need that much total
 **earned**; the exclusive animated frames use this.
 
-## Feeding and progression
+## Legendary Companions
 
-- Feeding uses one food from the pantry. Points were already spent when the food was bought.
-- Each feeding adds the food's XP to the companion and is recorded in `feedings/`.
-- Levels come from XP using `levelXp` in the economy config. Past the end of the table, every
-  `xpPerExtraLevel` XP adds a level.
-- Appearances (Classic, Ember, Frost, Shadow, Legendary) unlock at the levels in
-  `appearanceLevel`. The rules check this when a look is displayed on a profile.
-- Animations, accessories and visual effects unlock automatically at the levels in `PROGRESSION`
-  (`rewards/catalog.ts`).
-- **Never punishing.** Happiness drifts down slowly after a meal but never below 40. Hunger is
-  only a label. Companions never die, run away or lose their owner.
+### Shop and evolution preview
+
+The **Companion Shop** (Friends → Flame Wallet → Legendary Companions → Companion Shop) lists
+every companion with its baby form, price, all four stages and its final legendary form. Its
+**Preview evolution** page shows each stage's original artwork, name, ability and evolution
+requirements before purchase. Future stages are labelled *Preview* and the last one *Final ·
+preview*, so they are never confused with forms you have reached.
+
+### Adoption
+
+Adopting deducts the price, creates `owned/companion_<id>` (stage 1, zero XP, starting meters
+from `meters.start`) and records the transaction, all in one batch. It also bumps
+`slots/companion`, so the rules can enforce `maxCompanions` (default 1). The same companion can
+never be charged twice, because the transaction id is fixed. Raise `maxCompanions` to allow more
+companions later: the data model already keeps each one separately.
+
+### Care: food, water, play and petting
+
+| Action | Costs | Changes | History |
+|---|---|---|---|
+| Feed | One food from the pantry | Food XP, fullness, happiness | `feedings/` |
+| Water | Free, with a cooldown | Water XP, hydration, happiness | `care/` (`water`) |
+| Play | Free, with a cooldown | Care XP, happiness | `care/` (`play`) |
+| Pet | Free, with a cooldown | Care XP, happiness | `care/` (`pet`) |
+
+Food and water are separate actions with separate meters, XP and history. The rules check every
+value against the config: the XP added, meter bounds, cooldowns and the distinct days cared for
+(`careDays`).
+
+### Evolution
+
+Stages: 1 (baby) → 2 (shadow) → 3 (electric) → 4 (legendary). Each stage needs the total XP,
+feeding XP, watering XP, play-and-petting XP and days cared for that are set in
+`evolution`. When everything is met, the **Evolve** button plays the evolution animation and
+saves the new stage. XP, counters and history are never reset. Earlier forms stay available
+to show on your profile.
+
+Accessories and animations unlock by stage (`accessoryStage` and `ANIMATIONS` in `catalog.ts`).
+
+### Never punishing
+
+Meters drift slowly between visits but stop at `meters.floor`. They recover with normal care.
+Companions never die, run away, get sick or lose progress. Missed days don't undo anything, and
+there are no notifications about care.
+
+### Companions bought before this version
+
+Older companion records have no stage or meter fields. They are read as stage 1, with all of
+their XP counted as feeding XP and the starting meters. Their first care action writes the new
+fields. Nothing is lost.
 
 ## Privacy
 
 - `flameWallets/{uid}` and everything under it can be read only by its owner. That includes the
-  balance, ledger, owned items, pantry and feedings.
+  balance, ledger, owned items, pantry, slots and care history.
 - `flameShowcase/{uid}` is public to signed-in members. It holds only the equipped frame and the
-  displayed companion, with its look, XP and feed count. The rules check that every value
-  matches what the member actually owns.
+  displayed companion, its form (stage) and accessory. The rules check that the companion is
+  owned, the form has been reached and the accessory is the one it is wearing.
 
 ## Configuring the economy
 
@@ -93,28 +133,40 @@ earn:          { video: 10, photo: 5, camera_filter: 20 }
 limits:        { dailyAwards: 25, dailyPoints: 250 }
 prices:        { frame_blue_flame: 150, companion_frost_fox: 400, food_ember_berries: 10, … }
 unlockEarned:  { frame_eternal_blaze: 1000, frame_nexus_storm: 2500 }
-food:          { ember_berries: { xp: 15, happiness: 8 }, … }
-levelXp:       [0, 50, 120, 220, 350, 520, 740, 1000, 1320, 1700, 2150, 2700, 3350, 4100, 5000]
-xpPerExtraLevel: 1000
-appearanceLevel: { classic: 1, ember: 3, frost: 5, shadow: 8, legendary: 12 }
+maxCompanions: 1
+food:          { ember_berries: { xp: 15, happiness: 8, fullness: 20 }, … }
+care:          { water: { xp: 10, happiness: 3, hydration: 35, cooldownMin: 60 },
+                 play:  { xp: 6,  happiness: 12, hydration: 0, cooldownMin: 30 },
+                 pet:   { xp: 2,  happiness: 6,  hydration: 0, cooldownMin: 10 } }
+evolution:     { all: { s2: { totalXp: 150,  feedXp: 50,  waterXp: 40,  careXp: 0,   careDays: 2 },
+                        s3: { totalXp: 600,  feedXp: 200, waterXp: 150, careXp: 40,  careDays: 5 },
+                        s4: { totalXp: 1500, feedXp: 500, waterXp: 400, careXp: 100, careDays: 10 } } }
+accessoryStage: { rune_collar: 1, storm_scarf: 2, star_pendant: 3, legend_crown: 4 }
+meters:        { start: { fullness: 50, hydration: 50, happiness: 80 },
+                 decayPerHour: { fullness: 2, hydration: 3, happiness: 0.5 },
+                 floor: { fullness: 20, hydration: 20, happiness: 40 } }
 ```
 
-Only the earning values (10, 5 and 20) were specified. **Every price, limit, food effect and
-level threshold is a provisional placeholder** until you set it here. The full default list is
-`DEFAULT_ECONOMY` in `src/features/flames/rewards/economy.ts`, and the same defaults are written
-in `firestore.rules`. If you change a default in code, change both places.
+To give one companion its own evolution requirements, add an entry under its id, such as
+`evolution.midnight_dragon.s4`. Any value it leaves out falls back to `evolution.all`.
+
+Only the earning values (10, 5 and 20) were specified. **Every price, limit, food and care
+effect, cooldown and evolution requirement is a provisional placeholder** until you set it here.
+The full default list is `DEFAULT_ECONOMY` in `src/features/flames/rewards/economy.ts`, and the
+same defaults are written in `firestore.rules`. If you change a default in code, change both
+places.
 
 - To take an item off sale, set its price to `0`.
-- Appearance levels must stay within the `levelXp` table.
 
 ## Adding items later
 
-1. Add the item to `src/features/flames/rewards/catalog.ts`: `FRAMES`, `COMPANIONS`, `FOODS`,
-   `APPEARANCES` or `PROGRESSION`. Ids use lowercase letters, digits and underscores.
+1. Add the item to `src/features/flames/rewards/catalog.ts`: `FRAMES`, `COMPANIONS` (with
+   four `stages`), `FOODS`, `ACCESSORIES` or `ANIMATIONS`. Ids use lowercase letters, digits
+   and underscores.
 2. Give it a price in `flameConfig/economy.prices` (`frame_<id>`, `companion_<id>` or
-   `food_<id>`). For a food, also set `food.<id>`; for an appearance, `appearanceLevel.<id>`.
-3. New frame styles and species need artwork: add a style to `FrameArt.tsx` or a design to
-   `CompanionArt.tsx`.
+   `food_<id>`). For a food, also set `food.<id>`. For an accessory, set `accessoryStage.<id>`.
+3. New frame styles and species need artwork: add a style to `FrameArt.tsx`, or a head design,
+   baby body and power layers to `CompanionArt.tsx`.
 
 Nothing in the rules or the data has to change.
 
@@ -126,8 +178,9 @@ Nothing in the rules or the data has to change.
   - `logic.ts`: pure rules, used by demo mode and the tests.
   - `liveRewards.ts`: Firestore.
   - `RewardsProvider.tsx`: state and actions.
-  - `RewardsUI.tsx`: screens.
-  - `CompanionArt.tsx`, `FrameArt.tsx`: original SVG art.
+  - `RewardsUI.tsx`: wallet and frames screens.
+  - `CompanionUI.tsx`: Companion Shop, evolution preview, Sanctuary and evolution animation.
+  - `CompanionArt.tsx`, `FrameArt.tsx`: original SVG art (four forms per companion).
   - `media.ts`: fingerprints and camera captures.
   - `rewards.css`: styles.
 - Hooks into existing code:

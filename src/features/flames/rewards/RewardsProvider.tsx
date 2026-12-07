@@ -1,5 +1,5 @@
 /**
- * Flame Rewards state: the economy, owned frames and companions, food pantry, feeding history,
+ * Flame Rewards state: the economy, owned frames and companions, food pantry, care history,
  * my profile showcase and today's media earnings, plus the actions that change them.
  *
  * Live mode writes Firestore through liveRewards.ts (the security rules decide).
@@ -12,11 +12,12 @@ import { useToast } from '../../../components/feedback';
 import { dayNumber } from '../core';
 import { onMediaSent } from '../events';
 import { useFlames } from '../FlamesProvider';
-import { DEFAULT_ECONOMY, type EarnCategory, type Economy } from './economy';
+import { DEFAULT_ECONOMY, type CareKind, type EarnCategory, type Economy } from './economy';
 import { cameraCaptureFor, fingerprint, onCameraCapture } from './media';
 import {
-  categoryFor, earnMedia, emptyRewards, feed as feedLocal, levelInfo, nonce, purchase, purchaseBlocker, REASON_TEXT, setShowcase as setShowcaseLocal,
-  showcaseBlocker, EMPTY_SHOWCASE, type Feeding, type OwnedItem, type RewardsState, type Showcase,
+  careBlocker, careFor, categoryFor, earnMedia, emptyRewards, evolve as evolveLocal, feed as feedLocal, giveAccessory, nonce, ownedCompanions, purchase,
+  purchaseBlocker, REASON_TEXT, setShowcase as setShowcaseLocal, showcaseBlocker, EMPTY_SHOWCASE,
+  type CareEntry, type OwnedItem, type RewardsState, type Showcase,
 } from './logic';
 import { COMPANION_BY_ID, FOOD_BY_ID } from './catalog';
 
@@ -30,16 +31,25 @@ export interface RewardsValue {
   eco: Economy;
   owned: Record<string, OwnedItem>;
   pantry: Record<string, number>;
-  feedings: Feeding[];
+  /** Care history (feeding, watering, play, petting, evolution), newest first. */
+  care: CareEntry[];
   showcase: Showcase;
+  /** The companion shown in the Sanctuary: the one on my profile, else the first adopted. */
+  activeCompanionId: string | null;
   today: { awards: number; points: number };
   /** Why buying is blocked right now (null = can buy), using what the app knows. */
   blocker(type: 'frame' | 'companion' | 'food', itemId: string, qty?: number): string | null;
   buy(type: 'frame' | 'companion', itemId: string): Promise<void>;
   buyFood(foodId: string, qty: number): Promise<void>;
-  /** Feeds one food; returns the new level when the companion levelled up. */
-  feed(companionId: string, foodId: string): Promise<{ levelUp: number | null }>;
-  setShowcase(s: Pick<Showcase, 'frameId' | 'companionId' | 'appearance'>): Promise<void>;
+  feed(companionId: string, foodId: string): Promise<void>;
+  /** Why water / play / pet can't be done now (null = it can). */
+  careBlocker(companionId: string, kind: CareKind): string | null;
+  /** Water, play or pet. */
+  careFor(companionId: string, kind: CareKind): Promise<void>;
+  /** Evolves into the next stage; returns the new stage. */
+  evolve(companionId: string): Promise<number>;
+  setAccessory(companionId: string, accessory: string | null): Promise<void>;
+  setShowcase(s: Pick<Showcase, 'frameId' | 'companionId' | 'form'>): Promise<void>;
   /** Another member's public showcase (live: subscribes while used). */
   watchShowcase(uid: string, cb: (s: Showcase | null) => void): () => void;
 }
@@ -72,10 +82,10 @@ export function useShowcase(uid: string | undefined): Showcase | null {
 
 /** Demo friends' showcases (labelled demo data, like the rest of demo mode). */
 const DEMO_SHOWCASES: Record<string, Showcase> = {
-  alex: { frameId: 'nexus_storm', companionId: 'midnight_dragon', appearance: 'legendary', xp: 3400, feeds: 140 },
-  maya: { frameId: 'neon_phoenix', companionId: 'electric_phoenix', appearance: 'frost', xp: 420, feeds: 31 },
-  jordan: { frameId: 'shadow_wolf', companionId: 'blue_flame_wolf', appearance: 'ember', xp: 160, feeds: 12 },
-  riley: { frameId: 'blue_flame', companionId: null, appearance: null, xp: 0, feeds: 0 },
+  alex: { frameId: 'nexus_storm', companionId: 'midnight_dragon', form: 4, accessory: 'legend_crown' },
+  maya: { frameId: 'neon_phoenix', companionId: 'electric_phoenix', form: 3, accessory: 'star_pendant' },
+  jordan: { frameId: 'shadow_wolf', companionId: 'blue_flame_wolf', form: 2, accessory: 'storm_scarf' },
+  riley: { frameId: 'blue_flame', companionId: null, form: null, accessory: null },
 };
 
 export class RewardRefused extends Error {
@@ -97,7 +107,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const [eco, setEco] = useState<Economy>(DEFAULT_ECONOMY);
   const [owned, setOwned] = useState<Record<string, OwnedItem>>({});
   const [pantry, setPantry] = useState<Record<string, number>>({});
-  const [feedings, setFeedings] = useState<Feeding[]>([]);
+  const [care, setCare] = useState<CareEntry[]>([]);
   const [showcase, setShowcaseState] = useState<Showcase>(EMPTY_SHOWCASE);
   const [today, setToday] = useState({ awards: 0, points: 0 });
   const [ready, setReady] = useState(mode === 'demo');
@@ -123,7 +133,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       lr.getEconomy(db).then(e => { if (!disposed) setEco(e); });
       unsubs.push(lr.subscribeOwned(db, me, o => { setOwned(o); setReady(true); }, () => setReady(true)));
       unsubs.push(lr.subscribePantry(db, me, setPantry));
-      unsubs.push(lr.subscribeFeedings(db, me, setFeedings));
+      unsubs.push(lr.subscribeCare(db, me, setCare));
       unsubs.push(lr.subscribeShowcase(db, me, s => setShowcaseState(s ?? EMPTY_SHOWCASE)));
     }).catch(() => setReady(true));
     return () => { disposed = true; unsubs.forEach(u => u()); };
@@ -147,7 +157,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     demo.current = next;
     setOwned(next.owned);
     setPantry(next.pantry);
-    setFeedings(next.feedings);
+    setCare(next.care);
     setShowcaseState(next.showcase);
     setToday(next.earnDays[dayNumber(Date.now(), flamesRef.current.offsets[me] ?? 0)] ?? { awards: 0, points: 0 });
   }, [me]);
@@ -201,7 +211,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
 
   // ── Value ───────────────────────────────────────────────────────────────────
   const value = useMemo<RewardsValue>(() => {
-    const view = (): RewardsState => ({ ...emptyRewards(flames.wallet, flames.txs), owned, pantry, feedings, showcase });
+    const view = (): RewardsState => ({ ...emptyRewards(flames.wallet, flames.txs), owned, pantry, care, showcase });
     const runDemo = <T,>(fn: (st: RewardsState) => { ok: true; state: RewardsState & T } | { ok: false; reason: string }) => {
       const before = syncDemo();
       const res = fn(before);
@@ -213,8 +223,10 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       if (!live.current) throw new RewardRefused('error');
       try { return await fn(live.current); } catch (err) { throw new RewardRefused(reasonOf(err)); }
     };
+    const companions = ownedCompanions(owned);
+    const activeCompanionId = showcase.companionId && owned[`companion_${showcase.companionId}`] ? showcase.companionId : companions[0]?.itemId ?? null;
     return {
-      mode, ready, eco, owned, pantry, feedings, showcase, today,
+      mode, ready, eco, owned, pantry, care, showcase, today, activeCompanionId,
       blocker: (type, itemId, qty) => purchaseBlocker(view(), eco, { type, itemId, qty, at: Date.now() }),
       async buy(type, itemId) {
         const blocked = purchaseBlocker(view(), eco, { type, itemId, at: Date.now() });
@@ -231,16 +243,23 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       async feed(companionId, foodId) {
         if (!COMPANION_BY_ID.has(companionId) || !FOOD_BY_ID.has(foodId)) throw new RewardRefused('unknown_food');
         if ((pantry[foodId] ?? 0) < 1) throw new RewardRefused('no_food');
-        const before = owned[`companion_${companionId}`]?.xp ?? 0;
-        let after: number;
-        if (mode === 'demo') {
-          const st = runDemo(s => feedLocal(s, eco, { companionId, foodId, feedId: `feed_${nonce()}`, at: Date.now() }));
-          after = st.owned[`companion_${companionId}`]?.xp ?? before;
-        } else {
-          after = (await liveCall(({ db, lr }) => lr.feedCompanion(db, me, eco, companionId, foodId))).after;
-        }
-        const was = levelInfo(eco, before).level, now = levelInfo(eco, after).level;
-        return { levelUp: now > was ? now : null };
+        if (mode === 'demo') { runDemo(st => feedLocal(st, eco, { companionId, foodId, feedId: `feed_${nonce()}`, at: Date.now() })); return; }
+        await liveCall(({ db, lr }) => lr.feedCompanion(db, me, eco, companionId, foodId));
+      },
+      careBlocker: (companionId, kind) => careBlocker(view(), eco, { companionId, kind, at: Date.now() }),
+      async careFor(companionId, kind) {
+        const blocked = careBlocker(view(), eco, { companionId, kind, at: Date.now() });
+        if (blocked) throw new RewardRefused(blocked);
+        if (mode === 'demo') { runDemo(st => careFor(st, eco, { companionId, kind, careId: `care_${nonce()}`, at: Date.now() })); return; }
+        await liveCall(({ db, lr }) => lr.careForCompanion(db, me, eco, companionId, kind));
+      },
+      async evolve(companionId) {
+        if (mode === 'demo') return runDemo(st => evolveLocal(st, eco, { companionId, careId: `care_${nonce()}`, at: Date.now() })).stage;
+        return liveCall(({ db, lr }) => lr.evolveCompanion(db, me, eco, companionId));
+      },
+      async setAccessory(companionId, accessory) {
+        if (mode === 'demo') { runDemo(st => giveAccessory(st, eco, companionId, accessory)); return; }
+        await liveCall(({ db, lr }) => lr.setCompanionAccessory(db, me, eco, companionId, accessory));
       },
       async setShowcase(s) {
         const blocked = showcaseBlocker(view(), eco, s);
@@ -254,7 +273,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
         return live.current.lr.subscribeShowcase(live.current.db, uid, cb);
       },
     };
-  }, [mode, ready, eco, owned, pantry, feedings, showcase, today, flames.wallet, flames.txs, me, syncDemo, commitDemo]);
+  }, [mode, ready, eco, owned, pantry, care, showcase, today, flames.wallet, flames.txs, me, syncDemo, commitDemo]);
 
   return <RewardsContext.Provider value={value}>{children}</RewardsContext.Provider>;
 }
