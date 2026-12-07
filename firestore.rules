@@ -617,6 +617,47 @@ service cloud.firestore {
         'frame_blue_flame': 150, 'frame_electric_blue': 150, 'frame_shadow_wolf': 300,
         'frame_midnight_dragon': 400, 'frame_neon_phoenix': 400, 'frame_legendary_crown': 750,
         'frame_eternal_blaze': 600, 'frame_nexus_storm': 900,
+        'frame_shadow_reaper': 450,
+        'frame_toxic_lightning': 300,
+        'frame_frozen_kingdom': 300,
+        'frame_raven_wings': 450,
+        'frame_legendary_royalty': 800,
+        'frame_dragon_inferno': 800,
+        'frame_cosmic_legend': 1200,
+        'frame_midnight_guardian': 450,
+        'frame_electric_storm': 350,
+        'frame_blue_phoenix': 800,
+        'frame_eternal_shadow': 1200,
+        'frame_haunted_graveyard': 300,
+        'frame_pumpkin_king': 450,
+        'frame_phantom_spirit': 450,
+        'frame_haunted_forest': 300,
+        'frame_skeleton_king': 800,
+        'frame_midnight_witch': 450,
+        'frame_frozen_christmas': 300,
+        'frame_blue_winter_star': 450,
+        'frame_snowflake_crown': 300,
+        'frame_holiday_lights': 150,
+        'frame_ice_kingdom': 450,
+        'frame_winter_guardian': 800,
+        'frame_birthday_royalty': 300,
+        'frame_celebration_fireworks': 450,
+        'frame_legendary_birthday': 800,
+        'frame_birthday_flame': 300,
+        'frame_diamond_celebration': 1200,
+        'frame_wolf_spirit': 300,
+        'frame_phoenix_wings': 450,
+        'frame_dragon_guardian': 800,
+        'frame_tiger_fury': 450,
+        'frame_panther_shadow': 300,
+        'frame_arctic_fox': 300,
+        'frame_raven_spirit': 450,
+        'frame_lion_king': 800,
+        'frame_eternal_flame': 1000,
+        'frame_legendary_guardian': 1500,
+        'frame_legend_100': 500,
+        'frame_legend_365': 1000,
+        'frame_legend_1000': 2000,
         'companion_blue_flame_wolf': 400, 'companion_frost_fox': 400, 'companion_mystic_cat': 400,
         'companion_legendary_raven': 450, 'companion_shadow_panther': 500, 'companion_ice_bear': 500,
         'companion_neon_tiger': 550, 'companion_electric_phoenix': 650, 'companion_midnight_dragon': 700,
@@ -631,7 +672,21 @@ service cloud.firestore {
 
     function flameUnlockEarned(type, id) {
       return flameEco().get(['unlockEarned', type + '_' + id],
-        {'frame_eternal_blaze': 1000, 'frame_nexus_storm': 2500}.get(type + '_' + id, 0));
+        {'frame_eternal_blaze': 1000, 'frame_nexus_storm': 2500, 'frame_eternal_flame': 3000, 'frame_legendary_guardian': 5000}.get(type + '_' + id, 0));
+    }
+
+    // Best Flame Streak (days) needed to buy an item, e.g. the 100-Day Legend frame.
+    function flameUnlockStreak(type, id) {
+      return flameEco().get(['unlockStreak', type + '_' + id],
+        {'frame_legend_100': 100, 'frame_legend_365': 365, 'frame_legend_1000': 1000}.get(type + '_' + id, 0));
+    }
+
+    // The buyer names one of their own Flame Streaks (`proof`) whose best run meets the requirement.
+    function flameStreakUnlockOk(uid, t) {
+      let need = flameUnlockStreak(t.itemType, t.itemId);
+      return need == 0
+        || (t.get('proof', null) is string && isFlamePair(t.proof) && uid in flamePair(t.proof)
+            && get(/databases/$(database)/documents/flameStreaks/$(t.proof)).data.best >= need);
     }
 
     function flameEarnAmount(cat) {
@@ -761,13 +816,14 @@ service cloud.firestore {
       let price = flamePrice(t.itemType, t.itemId);
       let wallet = /databases/$(database)/documents/flameWallets/$(uid);
       return uid == request.auth.uid
-        && t.keys().hasOnly(['kind', 'amount', 'itemType', 'itemId', 'qty', 'at'])
+        && t.keys().hasOnly(['kind', 'amount', 'itemType', 'itemId', 'qty', 'at', 'proof'])
         && t.kind == 'purchase'
         && t.itemType in ['frame', 'companion', 'food']
         && flameIdOk(t.itemId)
         && price is int && price > 0
         && t.at == request.time
         && (exists(wallet) ? get(wallet).data.get('earned', 0) : 0) >= flameUnlockEarned(t.itemType, t.itemId)
+        && flameStreakUnlockOk(uid, t)
         && getAfter(wallet).data.lastTx == txId
         && (t.itemType == 'food'
               ? (txId.matches('^food_[A-Za-z0-9]{8,40}$')

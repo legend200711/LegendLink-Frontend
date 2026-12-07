@@ -8,25 +8,109 @@
  * and, for a food, its effect in `flameConfig/economy.food.<id>`. No other change is needed.
  */
 
+/** Rarity tiers. Each has its own look; rarity never sets a price (prices live in economy.ts). */
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'exclusive';
+export const RARITIES: { id: Rarity; name: string }[] = [
+  { id: 'common', name: 'Common' },
+  { id: 'rare', name: 'Rare' },
+  { id: 'epic', name: 'Epic' },
+  { id: 'legendary', name: 'Legendary' },
+  { id: 'mythic', name: 'Mythic' },
+  { id: 'exclusive', name: 'Exclusive' },
+];
+export const RARITY_BY_ID = new Map(RARITIES.map(r => [r.id, r]));
+
+export type FrameCollectionId = 'shadow_nexus' | 'halloween' | 'christmas' | 'birthday' | 'animal' | 'exclusive' | 'originals';
+export interface FrameCollection { id: FrameCollectionId; name: string; description: string }
+export const FRAME_COLLECTIONS: FrameCollection[] = [
+  { id: 'shadow_nexus', name: 'Shadow Nexus Collection', description: 'Blue fire, lightning, shadow and starlight: the signature Legends Hangout look.' },
+  { id: 'halloween', name: 'Halloween Collection', description: 'Graveyards, ghosts, pumpkins and witches under a midnight moon.' },
+  { id: 'christmas', name: 'Christmas Collection', description: 'Frost, falling snow, winter stars and glowing holiday lights.' },
+  { id: 'birthday', name: 'Birthday Collection', description: 'Crowns, candles, fireworks and diamonds for your big day.' },
+  { id: 'animal', name: 'Animal Collection', description: 'Spirits of the wild: wolves, dragons, big cats, foxes and ravens.' },
+  { id: 'exclusive', name: 'Exclusive Legendary Collection', description: 'Earned, never just bought: founders, long streaks and true legends.' },
+  { id: 'originals', name: 'Original Frames', description: 'The first Legends Hangout frames.' },
+];
+
 export interface FrameDef {
   id: string;
   name: string;
   description: string;
-  /** Visual style used by <FramedAvatar>. */
-  style: 'blue_flame' | 'electric_blue' | 'shadow_wolf' | 'midnight_dragon' | 'neon_phoenix' | 'legendary_crown' | 'eternal_blaze' | 'nexus_storm';
+  collection: FrameCollectionId;
+  /** Default rarity; `flameConfig/economy.rarity.<id>` overrides it. */
+  rarity: Rarity;
+  /** Has a subtle animation (a still version is shown where motion is reduced). */
   animated: boolean;
+  /** The animated effect, in words (e.g. "Drifting snow"). */
+  effect?: string;
+  /** Awarded by Legends Hangout rather than sold; says who receives it. */
+  awardedTo?: string;
+  /** Older frames from before collections: unlocked with total earned points. */
   exclusive?: boolean;
 }
 
+const F = (id: string, name: string, collection: FrameCollectionId, rarity: Rarity, description: string, effect?: string, extra: Partial<FrameDef> = {}): FrameDef =>
+  ({ id, name, collection, rarity, description, animated: Boolean(effect), ...(effect ? { effect } : {}), ...extra });
+
 export const FRAMES: FrameDef[] = [
-  { id: 'blue_flame', name: 'Blue Flame Frame', description: 'A ring of soft blue fire around your photo.', style: 'blue_flame', animated: false },
-  { id: 'electric_blue', name: 'Electric Blue Frame', description: 'A crackling electric-blue circuit ring.', style: 'electric_blue', animated: false },
-  { id: 'shadow_wolf', name: 'Shadow Wolf Frame', description: 'Twin wolf ears and claw marks in midnight steel.', style: 'shadow_wolf', animated: false },
-  { id: 'midnight_dragon', name: 'Midnight Dragon Frame', description: 'Dragon horns and scales wrapped around your photo.', style: 'midnight_dragon', animated: false },
-  { id: 'neon_phoenix', name: 'Neon Phoenix Frame', description: 'Neon wings rising from blue embers.', style: 'neon_phoenix', animated: false },
-  { id: 'legendary_crown', name: 'Legendary Crown Frame', description: 'A glowing crown for true legends.', style: 'legendary_crown', animated: true },
-  { id: 'eternal_blaze', name: 'Eternal Blaze', description: 'Exclusive animated frame: a living ring of blue fire.', style: 'eternal_blaze', animated: true, exclusive: true },
-  { id: 'nexus_storm', name: 'Nexus Storm', description: 'Exclusive animated frame: orbiting lightning and neon sparks.', style: 'nexus_storm', animated: true, exclusive: true },
+  // Shadow Nexus Collection
+  F('blue_flame', 'Blue Flame', 'shadow_nexus', 'common', 'A ring of soft blue fire around your photo.', 'Moving blue flames'),
+  F('shadow_reaper', 'Shadow Reaper', 'shadow_nexus', 'epic', 'A hooded reaper’s scythe and drifting shadow cloth.', 'Drifting shadow wisps'),
+  F('toxic_lightning', 'Toxic Lightning', 'shadow_nexus', 'rare', 'Jagged neon-green lightning crackling around a charged ring.', 'Lightning movement'),
+  F('frozen_kingdom', 'Frozen Kingdom', 'shadow_nexus', 'rare', 'Ice-crystal spires and the towers of a frozen castle.'),
+  F('raven_wings', 'Raven Wings', 'shadow_nexus', 'epic', 'Midnight raven wings folded around your photo.', 'Moving raven feathers'),
+  F('legendary_royalty', 'Legendary Royalty', 'shadow_nexus', 'legendary', 'A jewelled crown, laurels and a royal sapphire.', 'Glinting jewels'),
+  F('dragon_inferno', 'Dragon Inferno', 'shadow_nexus', 'legendary', 'A dragon coiled in a ring of blue inferno fire.', 'Moving blue flames'),
+  F('cosmic_legend', 'Cosmic Legend', 'shadow_nexus', 'mythic', 'A galaxy ring with orbiting planets and stars.', 'Floating stars'),
+  F('midnight_guardian', 'Midnight Guardian', 'shadow_nexus', 'epic', 'A crescent moon over a guardian’s shield and crossed swords.'),
+  F('electric_storm', 'Electric Storm', 'shadow_nexus', 'rare', 'Storm clouds with bolts striking the ring.', 'Lightning movement'),
+  F('blue_phoenix', 'Blue Phoenix', 'shadow_nexus', 'legendary', 'A blue phoenix spreading its wings beneath you.', 'Floating sparks'),
+  F('eternal_shadow', 'Eternal Shadow', 'shadow_nexus', 'mythic', 'Shadow tendrils and an orbit of glowing runes.', 'Glowing runes'),
+  // Halloween Collection
+  F('haunted_graveyard', 'Haunted Graveyard', 'halloween', 'rare', 'Tombstones, an iron fence and a full moon.'),
+  F('pumpkin_king', 'Pumpkin King', 'halloween', 'epic', 'A grinning jack-o’-lantern crown and curling vines.', 'Candle glow'),
+  F('phantom_spirit', 'Phantom Spirit', 'halloween', 'epic', 'Friendly ghosts circling in the mist.', 'Floating ghosts'),
+  F('haunted_forest', 'Haunted Forest', 'halloween', 'rare', 'Twisted bare trees and watching eyes.'),
+  F('skeleton_king', 'Skeleton King', 'halloween', 'legendary', 'A crowned skull and a ring of bones.'),
+  F('midnight_witch', 'Midnight Witch', 'halloween', 'epic', 'A witch’s hat, broomstick, moon and bats.', 'Fluttering bats'),
+  // Christmas Collection
+  F('frozen_christmas', 'Frozen Christmas', 'christmas', 'rare', 'A frosted wreath with holly and blue ornaments.'),
+  F('blue_winter_star', 'Blue Winter Star', 'christmas', 'epic', 'A shining winter star crowning a frosted ring.', 'Floating stars'),
+  F('snowflake_crown', 'Snowflake Crown', 'christmas', 'rare', 'A crown of crystal snowflakes.', 'Drifting snow'),
+  F('holiday_lights', 'Holiday Lights', 'christmas', 'common', 'A string of glowing holiday bulbs.', 'Gentle light glow'),
+  F('ice_kingdom', 'Ice Kingdom', 'christmas', 'epic', 'Hanging icicles and an ice-palace arch.'),
+  F('winter_guardian', 'Winter Guardian', 'christmas', 'legendary', 'Snowy pines guarding a frost shield.', 'Drifting snow'),
+  // Birthday Collection
+  F('birthday_royalty', 'Birthday Royalty', 'birthday', 'rare', 'A party crown with confetti and streamers.'),
+  F('celebration_fireworks', 'Celebration Fireworks', 'birthday', 'epic', 'Firework bursts blooming around your photo.', 'Gentle energy pulses'),
+  F('legendary_birthday', 'Legendary Birthday', 'birthday', 'legendary', 'A layered birthday cake with glowing candles.', 'Moving candle flames'),
+  F('birthday_flame', 'Birthday Flame', 'birthday', 'rare', 'A ring of birthday candles.', 'Moving candle flames'),
+  F('diamond_celebration', 'Diamond Celebration', 'birthday', 'mythic', 'Faceted diamonds set in a crystal ring.', 'Floating sparks'),
+  // Animal Collection
+  F('wolf_spirit', 'Wolf Spirit', 'animal', 'rare', 'A howling wolf spirit and a trail of paw prints.'),
+  F('phoenix_wings', 'Phoenix Wings', 'animal', 'epic', 'Great phoenix wings rising above your photo.', 'Floating sparks'),
+  F('dragon_guardian', 'Dragon Guardian', 'animal', 'legendary', 'A horned dragon head and wings guarding the ring.'),
+  F('tiger_fury', 'Tiger Fury', 'animal', 'epic', 'Tiger stripes, ears and slashing claws.'),
+  F('panther_shadow', 'Panther Shadow', 'animal', 'rare', 'Sleek panther ears and glowing eyes in the dark.'),
+  F('arctic_fox', 'Arctic Fox', 'animal', 'rare', 'Snowy fox ears and a fluffy tail wrapped around you.', 'Drifting snow'),
+  F('raven_spirit', 'Raven Spirit', 'animal', 'epic', 'A raven perched on the ring among falling feathers.', 'Moving raven feathers'),
+  F('lion_king', 'Lion King', 'animal', 'legendary', 'A radiant mane and a royal crown.'),
+  // Exclusive Legendary Collection
+  F('founder_frame', 'Founder Frame', 'exclusive', 'exclusive', 'For the members who founded Legends Hangout.', 'Glowing runes', { awardedTo: 'Awarded by Legends Hangout to founding members.' }),
+  F('og_legend', 'OG Legend', 'exclusive', 'exclusive', 'For the original legends of the community.', undefined, { awardedTo: 'Awarded by Legends Hangout to original members.' }),
+  F('eternal_flame', 'Eternal Flame', 'exclusive', 'mythic', 'Tall blue flames that never go out.', 'Moving blue flames'),
+  F('legendary_guardian', 'Legendary Guardian', 'exclusive', 'mythic', 'Guardian wings, a crown and a radiant shield.', 'Gentle energy pulses'),
+  F('legend_100', '100-Day Legend', 'exclusive', 'legendary', 'Proof of a 100-day Flame Streak.', 'Floating sparks'),
+  F('legend_365', '365-Day Legend', 'exclusive', 'mythic', 'A full year of Flame Streak. Truly legendary.', 'Glowing runes'),
+  F('legend_1000', '1,000-Day Legend', 'exclusive', 'exclusive', 'A 1,000-day Flame Streak. Only the rarest legends wear this.', 'Gentle energy pulses'),
+  // Original frames (kept as they were; members who own them keep them)
+  F('electric_blue', 'Electric Blue Frame', 'originals', 'common', 'A crackling electric-blue circuit ring.'),
+  F('shadow_wolf', 'Shadow Wolf Frame', 'originals', 'rare', 'Twin wolf ears and claw marks in midnight steel.'),
+  F('midnight_dragon', 'Midnight Dragon Frame', 'originals', 'rare', 'Dragon horns and scales wrapped around your photo.'),
+  F('neon_phoenix', 'Neon Phoenix Frame', 'originals', 'rare', 'Neon wings rising from blue embers.'),
+  F('legendary_crown', 'Legendary Crown Frame', 'originals', 'epic', 'A glowing crown for true legends.', 'Gentle energy pulses'),
+  F('eternal_blaze', 'Eternal Blaze', 'originals', 'exclusive', 'Exclusive animated frame: a living ring of blue fire.', 'Moving blue flames', { exclusive: true }),
+  F('nexus_storm', 'Nexus Storm', 'originals', 'exclusive', 'Exclusive animated frame: orbiting lightning and neon sparks.', 'Lightning movement', { exclusive: true }),
 ];
 
 export type Species = 'wolf' | 'dragon' | 'phoenix' | 'panther' | 'fox' | 'raven' | 'tiger' | 'cat' | 'bear' | 'hound';

@@ -277,6 +277,72 @@ describe('spending: frames, companions, food', () => {
   });
 });
 
+describe('legendary frame expansion (server)', () => {
+  const fund = (points: number, uid = A) => seed(`flameWallets/${uid}`, { uid, balance: points, earned: points, spent: 0, lastTx: 'seed', updatedAt: Timestamp.now() });
+  const PAIR = [A, B].sort().join('__');
+  const streak = (pairId: string, best: number, ids = pairId.split('__')) =>
+    seed(`flameStreaks/${pairId}`, { participantIds: ids, count: best, best, lastDay: 0, last: {}, updatedAt: Timestamp.now() });
+
+  test('new frames cost their configured price, once, and the history keeps every purchase', async () => {
+    await fund(2000);
+    await buyItem(as(A), A, ECO, 'frame', 'shadow_reaper');
+    await buyItem(as(A), A, ECO, 'frame', 'holiday_lights');
+    const spent = priceOf(ECO, 'frame', 'shadow_reaper') + priceOf(ECO, 'frame', 'holiday_lights');
+    expect(await wallet()).toEqual({ balance: 2000 - spent, earned: 2000, spent });
+    await expect(buyItem(as(A), A, ECO, 'frame', 'shadow_reaper')).rejects.toThrow('owned');
+    await assertFails(buyItem(as(A), A, { ...ECO, prices: { ...ECO.prices, frame_cosmic_legend: 1 } }, 'frame', 'cosmic_legend'));
+    const txs = await ledger(A);
+    expect(txs.map(t => t.id).sort()).toEqual(['buy_frame_holiday_lights', 'buy_frame_shadow_reaper']);
+    expect((await wallet()).balance).toBe(2000 - spent);
+  });
+
+  test('configured prices apply to new frames too', async () => {
+    await fund(500);
+    await seed('flameConfig/economy', { prices: { frame_tiger_fury: 40 } });
+    const eco = mergeEconomy((await read('flameConfig/economy')) ?? null);
+    await assertSucceeds(buyItem(as(A), A, eco, 'frame', 'tiger_fury'));
+    expect((await wallet()).balance).toBe(460);
+  });
+
+  test('streak frames need proof of a long enough Flame Streak the buyer is part of', async () => {
+    await fund(5000);
+    await streak(PAIR, 120);
+    await streak('bob__carol', 2000);
+    await assertFails(buyItem(as(A), A, ECO, 'frame', 'legend_100')); // no proof
+    await assertFails(buyItem(as(A), A, ECO, 'frame', 'legend_100', undefined, 'bob__carol')); // someone else's streak
+    await assertFails(buyItem(as(A), A, ECO, 'frame', 'legend_100', undefined, 'alice__nobody')); // no such streak
+    await assertFails(buyItem(as(A), A, ECO, 'frame', 'legend_365', undefined, PAIR)); // 120 < 365
+    await assertSucceeds(buyItem(as(A), A, ECO, 'frame', 'legend_100', undefined, PAIR));
+    expect((await wallet()).balance).toBe(5000 - priceOf(ECO, 'frame', 'legend_100'));
+    await streak(PAIR, 400);
+    await assertSucceeds(buyItem(as(A), A, ECO, 'frame', 'legend_365', undefined, PAIR));
+  });
+
+  test('earned-only and awarded frames are refused unless the conditions are met', async () => {
+    await fund(2999);
+    await assertFails(buyItem(as(A), A, { ...ECO, unlockEarned: {} }, 'frame', 'eternal_flame')); // needs 3000 earned
+    await fund(9000);
+    await assertSucceeds(buyItem(as(A), A, ECO, 'frame', 'eternal_flame'));
+    // Awarded frames have no price: no forged price or ownership gets them.
+    await assertFails(buyItem(as(A), A, { ...ECO, prices: { ...ECO.prices, frame_founder_frame: 100 } }, 'frame', 'founder_frame'));
+    await assertFails(buyItem(as(A), A, { ...ECO, prices: { ...ECO.prices, frame_og_legend: 1 } }, 'frame', 'og_legend'));
+    await assertFails(setDoc(doc(as(A), 'flameWallets', A, 'owned', 'frame_founder_frame'), { type: 'frame', itemId: 'founder_frame', txId: 'buy_frame_founder_frame', at: serverTimestamp() }));
+  });
+
+  test('only owned frames can be equipped; awarded frames equip once granted', async () => {
+    await fund(1000);
+    await assertFails(saveShowcase(as(A), A, { frameId: 'pumpkin_king', companionId: null, form: null }));
+    await buyItem(as(A), A, ECO, 'frame', 'pumpkin_king');
+    await assertSucceeds(saveShowcase(as(A), A, { frameId: 'pumpkin_king', companionId: null, form: null }));
+    await assertFails(saveShowcase(as(A), A, { frameId: 'founder_frame', companionId: null, form: null }));
+    await seed(`flameWallets/${A}/owned/frame_founder_frame`, { type: 'frame', itemId: 'founder_frame', txId: 'award_founder', at: Timestamp.now() }); // granted by the owner
+    await assertSucceeds(saveShowcase(as(A), A, { frameId: 'founder_frame', companionId: null, form: null }));
+    expect((await read(`flameShowcase/${A}`))?.frameId).toBe('founder_frame');
+    await assertSucceeds(saveShowcase(as(A), A, { frameId: null, companionId: null, form: null }));
+    expect(await read(`flameWallets/${A}/owned/frame_pumpkin_king`)).toBeTruthy(); // ownership stays
+  });
+});
+
 describe('profile display', () => {
   const fund = (points: number) => seed(`flameWallets/${A}`, { uid: A, balance: points, earned: points, spent: 0, lastTx: 'seed', updatedAt: Timestamp.now() });
 

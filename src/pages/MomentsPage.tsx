@@ -79,7 +79,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
                     <button type="button" key={m.id} className={cx('moment-card', unseen && 'unseen')} onClick={() => openStories(groups, gi, mi)} aria-label={`Moment from ${owner.displayName}, ${timeAgoLong(m.createdAt)}${unseen ? ', not viewed' : ''}`}>
                       <MomentThumb m={m} />
                       <span className="moment-card-info">
-                        <span className="moment-owner"><Avatar user={owner} size="xs" /> {owner.displayName}</span>
+                        <span className="moment-owner"><Avatar user={owner} framed size="xs" /> {owner.displayName}</span>
                         {m.caption && <span className="moment-caption clamp-2">{m.caption}</span>}
                         <span className="moment-meta"><Clock size={11} aria-hidden="true" /> {timeAgo(m.createdAt)} · {countdown(m.expiresAt - Date.now())} left</span>
                       </span>

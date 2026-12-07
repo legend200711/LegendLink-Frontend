@@ -2,24 +2,29 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { LoaderCircle, Users } from 'lucide-react';
 import type { AppUser, ChatConversation, UserStatus } from '../models';
 import { cx, initials, timeAgoLong } from '../lib/util';
+import { useAvatarFrame } from '../lib/avatarFrame';
 
 // ─── Avatars ──────────────────────────────────────────────────────────────────
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
-export function Avatar({ user, size = 'md', showStatus = false, className }: {
-  user?: Pick<AppUser, 'displayName' | 'color' | 'avatarUrl' | 'status'> | null;
+export function Avatar({ user, size = 'md', showStatus = false, className, framed = false }: {
+  user?: (Pick<AppUser, 'displayName' | 'color' | 'avatarUrl' | 'status'> & { uid?: string }) | null;
   size?: AvatarSize;
   showStatus?: boolean;
   className?: string;
+  /** Show the member's equipped profile frame around the photo (needs user.uid). */
+  framed?: boolean;
 }) {
+  const frame = useAvatarFrame();
   if (!user) return <span className={cx('avatar', `avatar-${size}`, className)} aria-hidden="true">?</span>;
-  return (
+  const el = (
     <span className={cx('avatar', `avatar-${size}`, `tone-${user.color}`, className)} aria-hidden="true">
       {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user.displayName)}
       {showStatus && <i className={cx('status-dot', `status-${user.status}`)} />}
     </span>
   );
+  return framed && frame && user.uid ? <>{frame({ uid: user.uid, size, children: el })}</> : el;
 }
 
 export function GroupAvatar({ conversation, members, size = 'md' }: { conversation: ChatConversation; members: AppUser[]; size?: AvatarSize }) {

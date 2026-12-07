@@ -73,7 +73,7 @@ export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string
                     {friends.map(u => (
                       <li key={u.uid} className="people-row">
                         <button type="button" className="people-row-main" onClick={() => openUser(u.uid)}>
-                          <Avatar user={u} showStatus />
+                          <Avatar user={u} framed showStatus />
                           <span><b>{u.displayName}</b><small>@{u.username} · {statusLabel(u.status, u.lastSeenAt)}</small></span>
                         </button>
                         <div className="people-row-actions">
@@ -101,7 +101,7 @@ export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string
                     return (
                       <li key={r.id} className="people-row">
                         <button type="button" className="people-row-main" onClick={() => openUser(u.uid)}>
-                          <Avatar user={u} showStatus />
+                          <Avatar user={u} framed showStatus />
                           <span><b>{u.displayName}</b><small>@{u.username} · {timeAgo(r.createdAt)} ago</small></span>
                         </button>
                         <div className="people-row-actions">
@@ -122,7 +122,7 @@ export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string
                     return (
                       <li key={r.id} className="people-row">
                         <button type="button" className="people-row-main" onClick={() => openUser(u.uid)}>
-                          <Avatar user={u} showStatus />
+                          <Avatar user={u} framed showStatus />
                           <span><b>{u.displayName}</b><small>@{u.username} · sent {timeAgo(r.createdAt)} ago</small></span>
                         </button>
                         <div className="people-row-actions">
@@ -210,7 +210,7 @@ function FindPeople({ onOpen }: { onOpen: (uid: string) => void }) {
               return (
                 <li key={u.uid} className="people-row">
                   <button type="button" className="people-row-main" onClick={() => onOpen(u.uid)}>
-                    <Avatar user={u} showStatus />
+                    <Avatar user={u} framed showStatus />
                     <span><b>{u.displayName}</b><small>@{u.username}{u.bio ? ` · ${u.bio}` : ''}</small></span>
                   </button>
                   <div className="people-row-actions">

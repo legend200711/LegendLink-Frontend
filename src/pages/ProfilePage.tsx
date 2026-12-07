@@ -238,7 +238,7 @@ function ProfileView({ uid, isMe }: { uid: string; isMe: boolean }) {
               <div className="people-grid">
                 {friends.map(f => (
                   <a key={f.uid} className="person-card glass" href={`#/people/${f.uid}`}>
-                    <Avatar user={f} size="lg" showStatus />
+                    <Avatar user={f} framed size="lg" showStatus />
                     <b>{f.displayName}</b>
                     <small>@{f.username}</small>
                   </a>

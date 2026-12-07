@@ -12,6 +12,8 @@
  * placeholders until the owner sets them in `flameConfig/economy`; see docs/FLAME_REWARDS.md.
  */
 
+import type { Rarity } from './catalog';
+
 export type EarnCategory = 'video' | 'photo' | 'camera_filter';
 export type ItemType = 'frame' | 'companion' | 'food';
 export type CareKind = 'water' | 'play' | 'pet';
@@ -44,6 +46,10 @@ export interface Economy {
   prices: Record<string, number>;
   /** Total Flame Points a user must have earned before an item can be bought, keyed `type_id`. */
   unlockEarned: Record<string, number>;
+  /** Best Flame Streak (days, with any friend) needed before an item can be bought, keyed `type_id`. */
+  unlockStreak: Record<string, number>;
+  /** Frame rarity overrides, keyed by frame id (defaults are in catalog.ts). Display only: never sets a price. */
+  rarity: Record<string, Rarity>;
   /** How many companions one member can own. */
   maxCompanions: number;
   /** What each food does for a companion. */
@@ -70,6 +76,48 @@ export const DEFAULT_ECONOMY: Economy = {
     frame_legendary_crown: 750,
     frame_eternal_blaze: 600,
     frame_nexus_storm: 900,
+    // Frame collections. Provisional placeholders: set the real prices in flameConfig/economy.
+    frame_shadow_reaper: 450,
+    frame_toxic_lightning: 300,
+    frame_frozen_kingdom: 300,
+    frame_raven_wings: 450,
+    frame_legendary_royalty: 800,
+    frame_dragon_inferno: 800,
+    frame_cosmic_legend: 1200,
+    frame_midnight_guardian: 450,
+    frame_electric_storm: 350,
+    frame_blue_phoenix: 800,
+    frame_eternal_shadow: 1200,
+    frame_haunted_graveyard: 300,
+    frame_pumpkin_king: 450,
+    frame_phantom_spirit: 450,
+    frame_haunted_forest: 300,
+    frame_skeleton_king: 800,
+    frame_midnight_witch: 450,
+    frame_frozen_christmas: 300,
+    frame_blue_winter_star: 450,
+    frame_snowflake_crown: 300,
+    frame_holiday_lights: 150,
+    frame_ice_kingdom: 450,
+    frame_winter_guardian: 800,
+    frame_birthday_royalty: 300,
+    frame_celebration_fireworks: 450,
+    frame_legendary_birthday: 800,
+    frame_birthday_flame: 300,
+    frame_diamond_celebration: 1200,
+    frame_wolf_spirit: 300,
+    frame_phoenix_wings: 450,
+    frame_dragon_guardian: 800,
+    frame_tiger_fury: 450,
+    frame_panther_shadow: 300,
+    frame_arctic_fox: 300,
+    frame_raven_spirit: 450,
+    frame_lion_king: 800,
+    frame_eternal_flame: 1000,
+    frame_legendary_guardian: 1500,
+    frame_legend_100: 500,
+    frame_legend_365: 1000,
+    frame_legend_1000: 2000,
     companion_blue_flame_wolf: 400,
     companion_frost_fox: 400,
     companion_mystic_cat: 400,
@@ -88,7 +136,15 @@ export const DEFAULT_ECONOMY: Economy = {
   unlockEarned: {
     frame_eternal_blaze: 1000,
     frame_nexus_storm: 2500,
+    frame_eternal_flame: 3000,
+    frame_legendary_guardian: 5000,
   },
+  unlockStreak: {
+    frame_legend_100: 100,
+    frame_legend_365: 365,
+    frame_legend_1000: 1000,
+  },
+  rarity: {},
   maxCompanions: 1,
   food: {
     ember_berries: { xp: 15, happiness: 8, fullness: 20 },
@@ -131,6 +187,13 @@ function mergeMapOf<T extends object>(base: Record<string, T>, over: unknown): R
   return out;
 }
 
+const RARITY_IDS: Rarity[] = ['common', 'rare', 'epic', 'legendary', 'mythic', 'exclusive'];
+function rarityMap(over: unknown): Record<string, Rarity> {
+  const out: Record<string, Rarity> = {};
+  if (isObj(over)) for (const [k, v] of Object.entries(over)) if (RARITY_IDS.includes(v as Rarity)) out[k] = v as Rarity;
+  return out;
+}
+
 /** Merges the owner's `flameConfig/economy` document over the defaults, ignoring malformed values. */
 export function mergeEconomy(raw: unknown): Economy {
   const d = DEFAULT_ECONOMY;
@@ -154,6 +217,8 @@ export function mergeEconomy(raw: unknown): Economy {
     },
     prices: numMap(d.prices, raw.prices),
     unlockEarned: numMap(d.unlockEarned, raw.unlockEarned),
+    unlockStreak: numMap(d.unlockStreak, raw.unlockStreak),
+    rarity: rarityMap(raw.rarity),
     maxCompanions: isNum(raw.maxCompanions) && raw.maxCompanions >= 1 ? Math.floor(raw.maxCompanions) : d.maxCompanions,
     food: mergeMapOf(d.food, raw.food),
     care: mergeMapOf(d.care, raw.care) as Economy['care'],
@@ -169,6 +234,7 @@ export function mergeEconomy(raw: unknown): Economy {
 
 export const priceOf = (eco: Economy, type: ItemType, id: string): number => eco.prices[`${type}_${id}`] ?? 0;
 export const unlockEarnedOf = (eco: Economy, type: ItemType, id: string): number => eco.unlockEarned[`${type}_${id}`] ?? 0;
+export const unlockStreakOf = (eco: Economy, type: ItemType, id: string): number => eco.unlockStreak[`${type}_${id}`] ?? 0;
 
 /** The full requirement to evolve `companionId` into `stage` (2–4). */
 export function evoReq(eco: Economy, companionId: string, stage: number): EvoReq {
@@ -180,3 +246,6 @@ export function evoReq(eco: Economy, companionId: string, stage: number): EvoReq
   for (const f of EVO_FIELDS) out[f] = own[f] ?? all[f] ?? def[f] ?? 0;
   return out;
 }
+
+/** A frame's rarity: the configured override, else the catalog default. Display only (never a price). */
+export const rarityOf = (eco: Economy, frame: { id: string; rarity: Rarity }): Rarity => eco.rarity[frame.id] ?? frame.rarity;

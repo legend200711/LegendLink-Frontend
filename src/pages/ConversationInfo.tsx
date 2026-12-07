@@ -62,7 +62,7 @@ export function ConversationInfo({ conversation, onClose }: { conversation: Chat
   return (
     <Modal open onClose={onClose} title={isGroup ? 'Group info' : 'Conversation info'} size="md" variant="sheet">
       <div className="info-hero">
-        {other ? <Avatar user={other} size="xl" showStatus /> : <GroupAvatar conversation={conversation} members={members.filter(m => m.uid !== me)} size="xl" />}
+        {other ? <Avatar user={other} framed size="xl" showStatus /> : <GroupAvatar conversation={conversation} members={members.filter(m => m.uid !== me)} size="xl" />}
         {editing ? (
           <div className="info-edit">
             <label className="field"><span>Group name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={60} /></label>

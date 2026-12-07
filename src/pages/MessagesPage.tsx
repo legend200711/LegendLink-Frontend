@@ -97,7 +97,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
               {online.slice(0, 8).map(u => (
                 <button key={u.uid} type="button" className="online-mini" title={`Message ${u.displayName}`} aria-label={`Message ${u.displayName}`}
                   onClick={async () => { const id = await actions.startDirect(u.uid).catch(() => null); if (id) navigate(`/messages/${id}`); }}>
-                  <Avatar user={u} size="sm" showStatus />
+                  <Avatar user={u} framed size="sm" showStatus />
                 </button>
               ))}
             </div>
@@ -130,7 +130,7 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
             return (
               <a key={c.id} href={`#/messages/${c.id}`} className={cx('convo-item', c.id === active?.id && 'selected', c.unreadCount > 0 && 'unread')} aria-current={c.id === active?.id ? 'true' : undefined}>
                 <div className="convo-avatar-wrap">
-                  {other ? <Avatar user={other} showStatus /> : <GroupAvatar conversation={c} members={members} />}
+                  {other ? <Avatar user={other} framed showStatus /> : <GroupAvatar conversation={c} members={members} />}
                 </div>
                 <span className="convo-text">
                   <b>{q ? highlight(conversationTitle(state, c), query) : conversationTitle(state, c)}</b>

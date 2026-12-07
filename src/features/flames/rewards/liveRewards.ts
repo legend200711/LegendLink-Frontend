@@ -87,7 +87,7 @@ export async function awardMedia(db: Firestore, me: string, eco: Economy, a: Awa
  * Unlocks a profile frame or adopts a companion (with the name its owner chose). Throws RewardError
  * with a reason when refused. The transaction id is fixed per item, so it can only ever be charged once.
  */
-export async function buyItem(db: Firestore, me: string, eco: Economy, type: 'frame' | 'companion', itemId: string, name?: string): Promise<void> {
+export async function buyItem(db: Firestore, me: string, eco: Economy, type: 'frame' | 'companion', itemId: string, name?: string, proof?: string): Promise<void> {
   const price = priceOf(eco, type, itemId);
   if (price <= 0) throw new RewardError('not_for_sale');
   const customName = normalizeName(name ?? '');
@@ -107,7 +107,8 @@ export async function buyItem(db: Firestore, me: string, eco: Economy, type: 'fr
     const wallet = w.data() ?? {};
     if ((Number(wallet.earned) || 0) < unlockEarnedOf(eco, type, itemId)) throw new RewardError('locked');
     if ((Number(wallet.balance) || 0) < price) throw new RewardError('insufficient');
-    tx.set(doc(base, 'transactions', txId), { kind: 'purchase', amount: -price, itemType: type, itemId, qty: 1, at: serverTimestamp() });
+    // `proof`: for streak-locked frames, my Flame Streak that meets the requirement (checked by the rules).
+    tx.set(doc(base, 'transactions', txId), { kind: 'purchase', amount: -price, itemType: type, itemId, qty: 1, ...(proof ? { proof } : {}), at: serverTimestamp() });
     if (type === 'companion') {
       const { key: _k, at: _a, ...fresh } = newCompanion(eco, itemId, 0, customName);
       tx.set(ownedRef, { ...fresh, txId, at: serverTimestamp() });

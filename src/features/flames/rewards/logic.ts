@@ -8,7 +8,7 @@
 import { applyTx, type Wallet, type WalletTx } from '../core';
 import { ACHIEVEMENTS, COMPANION_BY_ID, FOOD_BY_ID, FRAME_BY_ID, STAGE_COUNT } from './catalog';
 import {
-  DEFAULT_ECONOMY, EVO_FIELDS, evoReq, priceOf, unlockEarnedOf,
+  DEFAULT_ECONOMY, EVO_FIELDS, evoReq, priceOf, unlockEarnedOf, unlockStreakOf,
   type CareKind, type EarnCategory, type Economy, type EvoReq, type ItemType, type Meters,
 } from './economy';
 
@@ -326,7 +326,13 @@ export function earnMedia(st: RewardsState, eco: Economy, e: EarnInput): Result 
   return { ok: true, state: { ...next, mediaSeen: new Set([...st.mediaSeen, e.mediaHash]), earnDays: { ...st.earnDays, [e.day]: { awards: d.awards + 1, points: d.points + amount } } } };
 }
 
-export interface PurchaseInput { type: ItemType; itemId: string; qty?: number; nonce?: string; at: number; /** Companions: its custom name. */ name?: string }
+export interface PurchaseInput {
+  type: ItemType; itemId: string; qty?: number; nonce?: string; at: number;
+  /** Companions: its custom name. */
+  name?: string;
+  /** The buyer's best Flame Streak, in days (for streak-locked items). */
+  bestStreak?: number;
+}
 
 /** Why an item can't be bought right now (null = it can). */
 export function purchaseBlocker(st: RewardsState, eco: Economy, p: PurchaseInput): string | null {
@@ -340,6 +346,7 @@ export function purchaseBlocker(st: RewardsState, eco: Economy, p: PurchaseInput
   if (p.type !== 'food' && st.owned[ownedKey(p.type, p.itemId)]) return 'owned';
   if (p.type === 'companion' && ownedCompanions(st.owned).length >= eco.maxCompanions) return 'companion_limit';
   if (st.wallet.earned < unlockEarnedOf(eco, p.type, p.itemId)) return 'locked';
+  if ((p.bestStreak ?? 0) < unlockStreakOf(eco, p.type, p.itemId)) return 'streak_locked';
   if (st.wallet.balance < price * qty) return 'insufficient';
   return null;
 }
@@ -511,6 +518,7 @@ export const REASON_TEXT: Record<string, string> = {
   bad_quantity: 'Choose between 1 and 20.',
   owned: 'You already own this.',
   locked: 'Earn more Flame Points in total to unlock this.',
+  streak_locked: 'Reach a longer Flame Streak with a friend to unlock this.',
   insufficient: 'Not enough Flame Points yet.',
   not_owned: 'Adopt this companion first.',
   companion_limit: 'You can raise one companion for now. More companion slots may open later.',

@@ -12,7 +12,7 @@ import { useToast } from '../../../components/feedback';
 import { dayNumber } from '../core';
 import { onMediaSent } from '../events';
 import { useFlames } from '../FlamesProvider';
-import { DEFAULT_ECONOMY, type CareKind, type EarnCategory, type Economy } from './economy';
+import { DEFAULT_ECONOMY, unlockStreakOf, type CareKind, type EarnCategory, type Economy } from './economy';
 import { cameraCaptureFor, fingerprint, onCameraCapture } from './media';
 import {
   careBlocker, careFor, categoryFor, earnMedia, emptyRewards, evolve as evolveLocal, feed as feedLocal, giveAccessory, nameProblem, nonce, normalizeName,
@@ -20,6 +20,8 @@ import {
   type CareEntry, type OwnedItem, type RewardsState, type Showcase,
 } from './logic';
 import { COMPANION_BY_ID, FOOD_BY_ID } from './catalog';
+import { AvatarFrameProvider } from '../../../lib/avatarFrame';
+import { renderMemberFrame } from './AvatarFrame';
 
 type LiveRewards = typeof import('./liveRewards');
 
@@ -37,6 +39,8 @@ export interface RewardsValue {
   /** The companion shown in the Sanctuary: the one on my profile, else the first adopted. */
   activeCompanionId: string | null;
   today: { awards: number; points: number };
+  /** My best Flame Streak with any friend, in days (unlocks streak-locked frames). */
+  bestStreak: number;
   /** Why buying is blocked right now (null = can buy), using what the app knows. */
   blocker(type: 'frame' | 'companion' | 'food', itemId: string, qty?: number): string | null;
   /** Unlocks a frame, or adopts a companion with the name its owner chose. */
@@ -73,14 +77,51 @@ export function useRewardsOptional(): RewardsValue | null {
 export function useShowcase(uid: string | undefined): Showcase | null {
   const r = useRewardsOptional();
   const { state } = useStore();
-  const [other, setOther] = useState<Showcase | null>(null);
   const isMe = uid === state.me.uid;
+  const watch = r?.watchShowcase;
+  const [other, setOther] = useState<{ uid?: string; s: Showcase | null }>({ s: null });
   useEffect(() => {
-    if (!r || !uid || isMe) return;
-    return r.watchShowcase(uid, setOther);
-  }, [r, uid, isMe]);
+    if (!watch || !uid || isMe) return;
+    return watch(uid, s => setOther({ uid, s }));
+  }, [watch, uid, isMe]);
   if (!r || !uid) return null;
-  return isMe ? r.showcase : other;
+  return isMe ? r.showcase : other.uid === uid ? other.s : null;
+}
+
+type Unsub = () => void;
+interface ShowcaseEntry { value: Showcase | null; loaded: boolean; subs: Set<(s: Showcase | null) => void>; unsub?: Unsub; timer?: ReturnType<typeof setTimeout> }
+
+/**
+ * Other members' showcases, shared by every avatar on screen: one subscription per member,
+ * kept for a short while after the last avatar goes so scrolling back costs nothing.
+ */
+function showcaseStore(source: ((uid: string, cb: (s: Showcase | null) => void) => Unsub) | null) {
+  const entries = new Map<string, ShowcaseEntry>();
+  return {
+    watch(uid: string, cb: (s: Showcase | null) => void): Unsub {
+      let e = entries.get(uid);
+      if (!e) { e = { value: null, loaded: false, subs: new Set() }; entries.set(uid, e); }
+      const entry = e;
+      if (entry.timer) { clearTimeout(entry.timer); entry.timer = undefined; }
+      entry.subs.add(cb);
+      if (!entry.unsub && source) {
+        entry.unsub = source(uid, v => { entry.value = v; entry.loaded = true; entry.subs.forEach(f => f(v)); });
+      } else if (entry.loaded) cb(entry.value);
+      return () => {
+        entry.subs.delete(cb);
+        if (entry.subs.size) return;
+        entry.timer = setTimeout(() => {
+          if (entry.subs.size) return;
+          entry.unsub?.();
+          entries.delete(uid);
+        }, 30_000);
+      };
+    },
+    dispose() {
+      entries.forEach(e => { if (e.timer) clearTimeout(e.timer); e.unsub?.(); });
+      entries.clear();
+    },
+  };
 }
 
 /** Demo friends' showcases (labelled demo data, like the rest of demo mode). */
@@ -126,6 +167,14 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
 
   const myOffset = flames.offsets[me] ?? 0;
   const dayKey = dayNumber(flames.now, myOffset);
+
+  // Other members' showcases (frames on avatars), shared across the app.
+  const showcases = useMemo(() => showcaseStore(
+    mode === 'demo' ? (uid, cb) => { cb(DEMO_SHOWCASES[uid] ?? null); return () => {}; }
+      : ready && live.current ? (uid, cb) => live.current!.lr.subscribeShowcase(live.current!.db, uid, cb)
+        : null,
+  ), [mode, ready]);
+  useEffect(() => () => showcases.dispose(), [showcases]);
 
   // ── Live subscriptions ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -228,17 +277,21 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       if (!live.current) throw new RewardRefused('error');
       try { return await fn(live.current); } catch (err) { throw new RewardRefused(reasonOf(err)); }
     };
+    // My Flame Streak with the best run: its id is the proof for streak-locked frames.
+    const proofStreak = flames.streaks.filter(x => x.participantIds.includes(me)).sort((a, b) => b.best - a.best)[0];
+    const bestStreak = proofStreak?.best ?? 0;
     const companions = ownedCompanions(owned);
     const activeCompanionId = showcase.companionId && owned[`companion_${showcase.companionId}`] ? showcase.companionId : companions[0]?.itemId ?? null;
     return {
-      mode, ready, eco, owned, pantry, care, showcase, today, activeCompanionId,
-      blocker: (type, itemId, qty) => purchaseBlocker(view(), eco, { type, itemId, qty, at: Date.now() }),
+      mode, ready, eco, owned, pantry, care, showcase, today, activeCompanionId, bestStreak,
+      blocker: (type, itemId, qty) => purchaseBlocker(view(), eco, { type, itemId, qty, bestStreak, at: Date.now() }),
       async buy(type, itemId, rawName) {
         const name = type === 'companion' ? normalizeName(rawName ?? '') : undefined;
-        const blocked = purchaseBlocker(view(), eco, { type, itemId, at: Date.now() }) ?? (name !== undefined ? nameProblem(name) : null);
+        const blocked = purchaseBlocker(view(), eco, { type, itemId, bestStreak, at: Date.now() }) ?? (name !== undefined ? nameProblem(name) : null);
         if (blocked) throw new RewardRefused(blocked);
-        if (mode === 'demo') { runDemo(st => purchase(st, eco, { type, itemId, name, at: Date.now() })); return; }
-        await liveCall(({ db, lr }) => lr.buyItem(db, me, eco, type, itemId, name));
+        if (mode === 'demo') { runDemo(st => purchase(st, eco, { type, itemId, name, bestStreak, at: Date.now() })); return; }
+        const proof = unlockStreakOf(eco, type, itemId) > 0 ? proofStreak?.id : undefined;
+        await liveCall(({ db, lr }) => lr.buyItem(db, me, eco, type, itemId, name, proof));
       },
       async buyFood(foodId, qty) {
         const blocked = purchaseBlocker(view(), eco, { type: 'food', itemId: foodId, qty, at: Date.now() });
@@ -280,14 +333,14 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
         if (mode === 'demo') { runDemo(st => setShowcaseLocal(st, eco, s)); return; }
         await liveCall(({ db, lr }) => lr.saveShowcase(db, me, s));
       },
-      watchShowcase(uid, cb) {
-        if (mode === 'demo') { cb(DEMO_SHOWCASES[uid] ?? null); return () => {}; }
-        if (!live.current) { cb(null); return () => {}; }
-        return live.current.lr.subscribeShowcase(live.current.db, uid, cb);
-      },
+      watchShowcase: showcases.watch,
     };
-  }, [mode, ready, eco, owned, pantry, care, showcase, today, flames.wallet, flames.txs, me, syncDemo, commitDemo]);
+  }, [mode, ready, eco, owned, pantry, care, showcase, today, flames.wallet, flames.txs, me, syncDemo, commitDemo, showcases]);
 
-  return <RewardsContext.Provider value={value}>{children}</RewardsContext.Provider>;
+  return (
+    <RewardsContext.Provider value={value}>
+      <AvatarFrameProvider value={renderMemberFrame}>{children}</AvatarFrameProvider>
+    </RewardsContext.Provider>
+  );
 }
 

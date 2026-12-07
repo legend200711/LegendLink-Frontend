@@ -2,13 +2,17 @@
  * Flame Points spending, profile frames and Legendary Companions — pure logic (mirrors the rules).
  */
 import { EMPTY_WALLET, walletFromLedger } from '../src/features/flames/core';
-import { DEFAULT_ECONOMY as ECO, evoReq, mergeEconomy, priceOf } from '../src/features/flames/rewards/economy';
-import { COMPANIONS, STAGE_COUNT } from '../src/features/flames/rewards/catalog';
+import { readFileSync } from 'fs';
+import { dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
+import { DEFAULT_ECONOMY as ECO, evoReq, mergeEconomy, priceOf, rarityOf, unlockEarnedOf, unlockStreakOf } from '../src/features/flames/rewards/economy';
+import { COMPANIONS, FRAME_COLLECTIONS, FRAMES, RARITIES, STAGE_COUNT } from '../src/features/flames/rewards/catalog';
 import {
   careBlocker, careFor, categoryFor, companionOf, earnedAchievements, earnMedia, emptyRewards, evolutionProgress, evolve, feed, giveAccessory,
   metersNow, nameProblem, normalizeName, purchase, purchaseBlocker, rename, renameBlocker, safeName, setShowcase, type RewardsState,
 } from '../src/features/flames/rewards/logic';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const T = Date.UTC(2026, 11, 6, 12);
 const H = 'a'.repeat(64), H2 = 'b'.repeat(64), H3 = 'c'.repeat(64);
 const earn = (st: RewardsState, msg: string, category: 'video' | 'photo' | 'camera_filter', hash: string, day = 100) =>
@@ -98,6 +102,104 @@ describe('profile frames', () => {
     expect(purchaseBlocker(rich(1000), ECO, { type: 'frame', itemId: 'eternal_blaze', at: T })).toBeNull();
     expect(purchaseBlocker(rich(9999), mergeEconomy({ prices: { frame_blue_flame: 0 } }), { type: 'frame', itemId: 'blue_flame', at: T })).toBe('not_for_sale');
     expect(purchaseBlocker(rich(9999), ECO, { type: 'frame', itemId: 'gold_frame', at: T })).toBe('unknown_item');
+  });
+});
+
+describe('legendary profile frame expansion', () => {
+  const REQUESTED: Record<string, string[]> = {
+    shadow_nexus: ['Blue Flame', 'Shadow Reaper', 'Toxic Lightning', 'Frozen Kingdom', 'Raven Wings', 'Legendary Royalty', 'Dragon Inferno', 'Cosmic Legend', 'Midnight Guardian', 'Electric Storm', 'Blue Phoenix', 'Eternal Shadow'],
+    halloween: ['Haunted Graveyard', 'Pumpkin King', 'Phantom Spirit', 'Haunted Forest', 'Skeleton King', 'Midnight Witch'],
+    christmas: ['Frozen Christmas', 'Blue Winter Star', 'Snowflake Crown', 'Holiday Lights', 'Ice Kingdom', 'Winter Guardian'],
+    birthday: ['Birthday Royalty', 'Celebration Fireworks', 'Legendary Birthday', 'Birthday Flame', 'Diamond Celebration'],
+    animal: ['Wolf Spirit', 'Phoenix Wings', 'Dragon Guardian', 'Tiger Fury', 'Panther Shadow', 'Arctic Fox', 'Raven Spirit', 'Lion King'],
+    exclusive: ['Founder Frame', 'OG Legend', 'Eternal Flame', 'Legendary Guardian', '100-Day Legend', '365-Day Legend', '1,000-Day Legend'],
+  };
+  const artSrc = readFileSync(resolve(__dirname, '../src/features/flames/rewards/FrameArt.tsx'), 'utf8');
+  const rulesSrc = readFileSync(resolve(__dirname, '../firestore.rules'), 'utf8');
+
+  test('every requested frame is in its collection; ids are unique; original frames are kept', () => {
+    for (const [coll, names] of Object.entries(REQUESTED)) {
+      expect(FRAMES.filter(f => f.collection === coll).map(f => f.name)).toEqual(names);
+    }
+    expect(new Set(FRAMES.map(f => f.id)).size).toBe(FRAMES.length);
+    expect(FRAMES.length).toBe(51);
+    for (const id of ['blue_flame', 'electric_blue', 'shadow_wolf', 'midnight_dragon', 'neon_phoenix', 'legendary_crown', 'eternal_blaze', 'nexus_storm']) {
+      expect(FRAMES.some(f => f.id === id)).toBe(true); // owned frames keep their ids
+    }
+    expect(FRAMES.every(f => FRAME_COLLECTIONS.some(c => c.id === f.collection))).toBe(true);
+    expect(FRAMES.every(f => RARITIES.some(r => r.id === f.rarity))).toBe(true);
+  });
+
+  test('every frame has its own artwork (no shared or copied design)', () => {
+    const blocks = new Map<string, string>();
+    const re = /^ {2}([a-z0-9_]+): \{\n([\s\S]*?)\n {2}\},$/gm;
+    for (const m of artSrc.matchAll(re)) blocks.set(m[1], m[2].replace(/\s+/g, ' '));
+    for (const f of FRAMES) expect(blocks.has(f.id)).toBe(true);
+    const bodies = [...blocks.values()];
+    expect(new Set(bodies).size).toBe(bodies.length);
+  });
+
+  test('server default prices and unlock rules match the app defaults exactly', () => {
+    const map = (fn: string) => {
+      const body = rulesSrc.slice(rulesSrc.indexOf(`function ${fn}`));
+      const obj = body.slice(body.indexOf('{', body.indexOf('return')), body.indexOf('}', body.indexOf('return')) + 1);
+      return Object.fromEntries([...obj.matchAll(/'([a-z0-9_]+)':\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
+    };
+    const framePrices = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith('frame_')));
+    expect(framePrices(map('flameDefaultPrices'))).toEqual(framePrices(ECO.prices));
+    for (const f of FRAMES) {
+      expect(rulesSrc.includes(`'frame_${f.id}'`) || priceOf(ECO, 'frame', f.id) === 0).toBe(true);
+    }
+    expect(rulesSrc).toContain("{'frame_legend_100': 100, 'frame_legend_365': 365, 'frame_legend_1000': 1000}");
+    expect(ECO.unlockStreak).toEqual({ frame_legend_100: 100, frame_legend_365: 365, frame_legend_1000: 1000 });
+  });
+
+  test('awarded frames are never for sale', () => {
+    for (const f of FRAMES.filter(x => x.awardedTo)) {
+      expect(priceOf(ECO, 'frame', f.id)).toBe(0);
+      expect(purchaseBlocker(rich(99_999), ECO, { type: 'frame', itemId: f.id, at: T })).toBe('not_for_sale');
+    }
+    expect(FRAMES.filter(x => x.awardedTo).map(f => f.id)).toEqual(['founder_frame', 'og_legend']);
+  });
+
+  test('streak frames need a long enough best Flame Streak; earned frames need lifetime points', () => {
+    const st = rich(5000);
+    expect(purchaseBlocker(st, ECO, { type: 'frame', itemId: 'legend_100', at: T, bestStreak: 99 })).toBe('streak_locked');
+    expect(purchaseBlocker(st, ECO, { type: 'frame', itemId: 'legend_100', at: T })).toBe('streak_locked');
+    expect(purchaseBlocker(st, ECO, { type: 'frame', itemId: 'legend_100', at: T, bestStreak: 100 })).toBeNull();
+    expect(purchaseBlocker(st, ECO, { type: 'frame', itemId: 'legend_365', at: T, bestStreak: 364 })).toBe('streak_locked');
+    expect(purchaseBlocker(st, ECO, { type: 'frame', itemId: 'legend_1000', at: T, bestStreak: 1000 })).toBeNull();
+    const after = ok(purchase(st, ECO, { type: 'frame', itemId: 'legend_100', at: T, bestStreak: 120 }));
+    expect(after.wallet.balance).toBe(5000 - priceOf(ECO, 'frame', 'legend_100'));
+    expect(purchaseBlocker(rich(2999), ECO, { type: 'frame', itemId: 'eternal_flame', at: T })).toBe('locked');
+    expect(unlockEarnedOf(ECO, 'frame', 'legendary_guardian')).toBe(5000);
+    expect(unlockStreakOf(mergeEconomy({ unlockStreak: { frame_legend_100: 30 } }), 'frame', 'legend_100')).toBe(30);
+  });
+
+  test('rarity is configurable and never sets a price', () => {
+    const f = FRAMES.find(x => x.id === 'holiday_lights')!;
+    const eco = mergeEconomy({ rarity: { holiday_lights: 'mythic', blue_flame: 'not-a-rarity' } });
+    expect(rarityOf(ECO, f)).toBe(f.rarity);
+    expect(rarityOf(eco, f)).toBe('mythic');
+    expect(rarityOf(eco, FRAMES[0])).toBe(FRAMES[0].rarity); // invalid override ignored
+    expect(priceOf(eco, 'frame', 'holiday_lights')).toBe(priceOf(ECO, 'frame', 'holiday_lights'));
+    // Same rarity, different prices: price is not derived from rarity.
+    const legendary = FRAMES.filter(x => x.rarity === 'legendary' && priceOf(ECO, 'frame', x.id) > 0).map(x => priceOf(ECO, 'frame', x.id));
+    expect(new Set(legendary).size).toBeGreaterThan(1);
+  });
+
+  test('new frames can be bought, equipped, switched and removed; unowned ones cannot be equipped', () => {
+    let st = rich(2000);
+    st = ok(purchase(st, ECO, { type: 'frame', itemId: 'shadow_reaper', at: T }));
+    st = ok(purchase(st, ECO, { type: 'frame', itemId: 'pumpkin_king', at: T }));
+    expect(st.wallet.balance).toBe(2000 - priceOf(ECO, 'frame', 'shadow_reaper') - priceOf(ECO, 'frame', 'pumpkin_king'));
+    expect(setShowcase(st, ECO, { frameId: 'cosmic_legend', companionId: null, form: null })).toEqual({ ok: false, reason: 'frame_locked' });
+    st = ok(setShowcase(st, ECO, { frameId: 'shadow_reaper', companionId: null, form: null }));
+    st = ok(setShowcase(st, ECO, { frameId: 'pumpkin_king', companionId: null, form: null }));
+    expect(st.showcase.frameId).toBe('pumpkin_king');
+    st = ok(setShowcase(st, ECO, { frameId: null, companionId: null, form: null }));
+    expect(st.showcase.frameId).toBeNull();
+    expect(st.owned.frame_shadow_reaper).toBeTruthy(); // ownership stays
   });
 });
 

@@ -207,7 +207,7 @@ function MemberColumn({ ctx }: { ctx: Ctx }) {
   const row = ({ m, u }: typeof people[number]) => (
     <li key={m.uid}>
       <button type="button" className="member-mini" onClick={() => (m.uid === me ? navigate('/profile') : openUser(m.uid))}>
-        <Avatar user={u} size="sm" showStatus />
+        <Avatar user={u} framed size="sm" showStatus />
         <span><b>{u.displayName}</b>{m.role !== 'member' && <small>{ROLE_LABEL[m.role]}</small>}</span>
       </button>
     </li>
@@ -546,7 +546,7 @@ function ChannelView({ ctx, channel }: { ctx: Ctx; channel: HangoutChannel }) {
           const saved = hang.savedIds.has(`cm_${community.id}_${m.id}`);
           return (
             <article key={m.id} className={cx('cmsg', grouped && 'grouped', mine && 'mine')}>
-              {!grouped ? <Avatar user={author} size="md" /> : <span className="cmsg-gutter" aria-hidden="true">{clockTime(m.createdAt)}</span>}
+              {!grouped ? <Avatar user={author} framed size="md" /> : <span className="cmsg-gutter" aria-hidden="true">{clockTime(m.createdAt)}</span>}
               <div className="cmsg-body">
                 {!grouped && <header><b>{author.displayName}</b>{ROLE_BADGE(members.find(x => x.uid === m.authorId)?.role)}<time>{dayLabel(m.createdAt)} {clockTime(m.createdAt)}</time></header>}
                 {parent && <div className="cmsg-reply"><CornerUpLeft size={12} aria-hidden="true" /> {userOf(state, parent.authorId).displayName}: {parent.text?.slice(0, 80) ?? 'Media'}</div>}
@@ -680,7 +680,7 @@ function MembersSection({ ctx }: { ctx: Ctx }) {
               const u = userOf(state, r.uid);
               return (
                 <li key={r.uid} className="list-row">
-                  <Avatar user={u} size="md" />
+                  <Avatar user={u} framed size="md" />
                   <span className="list-text"><b>{u.displayName}</b><small>@{u.username} · asked {timeAgo(r.createdAt)} ago</small></span>
                   <span className="btn-row">
                     <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => run(`a${r.uid}`, async () => {
@@ -711,7 +711,7 @@ function MembersSection({ ctx }: { ctx: Ctx }) {
                 return (
                   <li key={m.uid} className="list-row">
                     <button type="button" className="list-main" onClick={() => (m.uid === me ? navigate('/profile') : openUser(m.uid))}>
-                      <Avatar user={u} size="md" showStatus />
+                      <Avatar user={u} framed size="md" showStatus />
                       <span className="list-text"><b>{u.displayName}{m.uid === me && ' (you)'}</b><small>@{u.username} · joined {dayLabel(m.joinedAt)}</small></span>
                     </button>
                     {ROLE_BADGE(m.role)}

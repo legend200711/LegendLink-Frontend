@@ -286,7 +286,7 @@ function LiveNotifications() {
                 <li key={r.key} className={cx('notif', !r.read && 'unread')}>
                   <button type="button" className="notif-main" onClick={() => open(r)}>
                     <span className="notif-avatar">
-                      {from ? <Avatar user={from} size="sm" /> : <span className="notif-icon tone-blue" aria-hidden="true"><meta.icon size={16} /></span>}
+                      {from ? <Avatar user={from} framed size="sm" /> : <span className="notif-icon tone-blue" aria-hidden="true"><meta.icon size={16} /></span>}
                       {from && <span className="notif-kind" aria-hidden="true"><meta.icon size={11} /></span>}
                     </span>
                     <span className="notif-text">

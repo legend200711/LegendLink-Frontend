@@ -171,7 +171,7 @@ export function PostCard({ post }: { post: HomePost }) {
     <article className="post-card">
       <header className="post-head">
         <button type="button" className="post-author" onClick={() => navigate(profilePath(post.authorId, me))}>
-          <Avatar user={author} size="md" showStatus />
+          <Avatar user={author} framed size="md" showStatus />
           <span><b>{author.displayName}</b><small>@{author.username} · {timeAgo(post.createdAt)} · {post.audience === 'public' ? <Globe size={11} aria-label="Everyone" /> : <Lock size={11} aria-label="Friends only" />}</small></span>
         </button>
         <span className="post-tools">

@@ -62,6 +62,65 @@ The price comes from `flameConfig/economy`. The balance can never go below zero,
 goes up by exactly the price. Items listed in `unlockEarned` also need that much total
 **earned**; the exclusive animated frames use this.
 
+## Profile Frames
+
+Friends → Flame Wallet → **Profile Frames** lists 51 frames in seven collections:
+
+| Collection | Frames |
+|---|---|
+| Shadow Nexus | Blue Flame, Shadow Reaper, Toxic Lightning, Frozen Kingdom, Raven Wings, Legendary Royalty, Dragon Inferno, Cosmic Legend, Midnight Guardian, Electric Storm, Blue Phoenix, Eternal Shadow |
+| Halloween | Haunted Graveyard, Pumpkin King, Phantom Spirit, Haunted Forest, Skeleton King, Midnight Witch |
+| Christmas | Frozen Christmas, Blue Winter Star, Snowflake Crown, Holiday Lights, Ice Kingdom, Winter Guardian |
+| Birthday | Birthday Royalty, Celebration Fireworks, Legendary Birthday, Birthday Flame, Diamond Celebration |
+| Animal | Wolf Spirit, Phoenix Wings, Dragon Guardian, Tiger Fury, Panther Shadow, Arctic Fox, Raven Spirit, Lion King |
+| Exclusive Legendary | Founder Frame, OG Legend, Eternal Flame, Legendary Guardian, 100-Day Legend, 365-Day Legend, 1,000-Day Legend |
+| Original Frames | The first seven frames. Their ids did not change, so members who bought them still own them. |
+
+In the shop you can filter by collection and by **Owned**, **Can unlock** or **Locked**. You can
+preview any frame on your own photo before buying, and buying asks you to confirm first. You
+can then equip, switch or unequip it. A locked frame says what it needs: lifetime points earned,
+a Flame Streak length, or that Legends Hangout awards it.
+
+### Unlock conditions
+
+- **Price**: `prices.frame_<id>`. Bought once with the `buy_frame_<id>` transaction.
+- **Lifetime points**: `unlockEarned.frame_<id>`. Defaults: Eternal Flame needs 3,000 earned,
+  and Legendary Guardian needs 5,000.
+- **Flame Streak**: `unlockStreak.frame_<id>`. The 100-, 365- and 1,000-Day Legend frames need
+  that best streak with any one friend. The purchase names the streak (`proof`), and the rules
+  check that the buyer belongs to it and that its `best` is long enough.
+- **Awarded**: Founder Frame and OG Legend have no price and cannot be bought. Join dates are
+  not something the rules can verify, so you grant these frames yourself. In the Firebase
+  console, create `flameWallets/{uid}/owned/frame_founder_frame` (or `frame_og_legend`) with
+  `{ type: 'frame', itemId: 'founder_frame', txId: 'award_founder', at: <now> }`. The member can
+  then equip it.
+
+### Rarity
+
+The rarities are Common, Rare, Epic, Legendary, Mythic and Exclusive, and each has its own badge
+and card colour. Every frame has a default rarity in `catalog.ts`. You can override it with
+`rarity: { <frameId>: 'mythic' }` in `flameConfig/economy`. Rarity only changes how a frame
+looks in the shop, never its price.
+
+### Artwork and where frames show
+
+Each frame is its own SVG drawing in `FrameArt.tsx`. The art stays outside the photo circle
+(tested), so faces are never covered. The equipped frame appears on:
+
+- profiles and the profile pop-up
+- friend lists, chat lists and chat headers
+- message senders
+- community member lists and messages
+- notifications, the Home feed, and Moments
+
+Avatars opt in with `<Avatar framed>`. The artwork loads separately, the first time a frame
+is shown.
+
+Motion (flames, sparks, lightning, snow, stars, runes, feathers, glows) is slow and never
+flashes. It plays only on large avatars (profiles and the shop preview). Small avatars in lists
+are drawn still. There is no motion when **Reduce motion** is on, or on devices with 2 or fewer
+CPU cores or 2 GB of memory or less.
+
 ## Legendary Companions
 
 ### Shop and evolution preview
@@ -172,7 +231,9 @@ only read it. Any field you leave out uses the default.
 earn:          { video: 10, photo: 5, camera_filter: 20 }
 limits:        { dailyAwards: 25, dailyPoints: 250 }
 prices:        { frame_blue_flame: 150, companion_frost_fox: 400, food_ember_berries: 10, … }
-unlockEarned:  { frame_eternal_blaze: 1000, frame_nexus_storm: 2500 }
+unlockEarned:  { frame_eternal_blaze: 1000, frame_nexus_storm: 2500, frame_eternal_flame: 3000, frame_legendary_guardian: 5000 }
+unlockStreak:  { frame_legend_100: 100, frame_legend_365: 365, frame_legend_1000: 1000 }
+rarity:        { holiday_lights: 'common', … }   (display only)
 maxCompanions: 1
 food:          { ember_berries: { xp: 15, happiness: 8, fullness: 20 }, … }
 care:          { water: { xp: 10, happiness: 3, hydration: 35, cooldownMin: 60 },
@@ -190,7 +251,8 @@ meters:        { start: { fullness: 50, hydration: 50, happiness: 80 },
 To give one companion its own evolution requirements, add an entry under its id, such as
 `evolution.midnight_dragon.s4`. Any value it leaves out falls back to `evolution.all`.
 
-Only the earning values (10, 5 and 20) were specified. **Every price, limit, food and care
+Only the earning values (10, 5 and 20) were specified. **Every price (including all frame
+prices and the lifetime-points requirements of the new frames), limit, food and care
 effect, cooldown and evolution requirement is a provisional placeholder** until you set it here.
 The full default list is `DEFAULT_ECONOMY` in `src/features/flames/rewards/economy.ts`, and the
 same defaults are written in `firestore.rules`. If you change a default in code, change both
@@ -205,7 +267,8 @@ places.
    and underscores.
 2. Give it a price in `flameConfig/economy.prices` (`frame_<id>`, `companion_<id>` or
    `food_<id>`). For a food, also set `food.<id>`. For an accessory, set `accessoryStage.<id>`.
-3. New frame styles and species need artwork: add a style to `FrameArt.tsx`, or a head design,
+3. New frames and species need artwork: add a design under the frame's id in `FrameArt.tsx`
+   (the tests check every frame has its own), or a head design,
    baby body and power layers to `CompanionArt.tsx`.
 
 Nothing in the rules or the data has to change.
@@ -220,13 +283,15 @@ Nothing in the rules or the data has to change.
   - `RewardsProvider.tsx`: state and actions.
   - `RewardsUI.tsx`: wallet and frames screens.
   - `CompanionUI.tsx`: Companion Shop, evolution preview, Sanctuary and evolution animation.
-  - `CompanionArt.tsx`, `FrameArt.tsx`: original SVG art (four forms per companion).
+  - `CompanionArt.tsx`, `FrameArt.tsx`: original SVG art (four forms per companion; one design per frame).
+  - `AvatarFrame.tsx`: frames on avatars across the app (loads the frame art on demand).
+- `src/lib/avatarFrame.tsx`: lets `<Avatar framed>` show frames without the UI kit depending on Flame Rewards.
   - `media.ts`: fingerprints and camera captures.
   - `rewards.css`: styles.
 - Hooks into existing code:
   - The store announces saved media messages (`emitMediaSent`).
   - Filters Studio registers filtered captures.
-  - Profiles and the profile pop-up show the frame and companion.
+  - Profiles and the profile pop-up show the frame and companion; `<Avatar framed>` shows the frame elsewhere.
 - Tests:
   - `tests/rewards.logic.test.ts`
   - `tests/rewards.rules.test.ts`, which needs the emulator: `npm run test:rules`.

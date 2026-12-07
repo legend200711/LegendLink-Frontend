@@ -139,7 +139,7 @@ export function StoryViewer({ groups, startGroup, startIndex = 0, onClose }: {
       className="story-modal"
       title={(
         <span className="story-title">
-          <Avatar user={owner} size="sm" />
+          <Avatar user={owner} framed size="sm" />
           <span>
             <b>{isMine ? 'Your Moment' : owner.displayName}</b>
             <small>{timeAgo(live.createdAt)} · {expired ? 'Expired' : `${countdown(remaining)} left`}</small>

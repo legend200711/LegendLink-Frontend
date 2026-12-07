@@ -222,7 +222,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
       <header className="chat-head">
         <button type="button" className="icon-btn chat-back" onClick={() => navigate('/messages')} aria-label="Back to conversations"><ArrowLeft size={20} /></button>
         <button type="button" className="chat-identity" onClick={() => (other ? openUser(other.uid) : setInfoOpen(true))}>
-          {other ? <Avatar user={other} showStatus /> : <GroupAvatar conversation={conversation} members={members} />}
+          {other ? <Avatar user={other} framed showStatus /> : <GroupAvatar conversation={conversation} members={members} />}
           <span>
             <b>{title} {conversation.muted && <BellOff size={13} aria-label="Muted" />}</b>
             <small className={cx(typers.length > 0 && 'typing-text')}>{subtitle}</small>
@@ -252,7 +252,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
         <div className="chat-privacy"><Shield size={13} aria-hidden="true" /> {conversation.source === 'live' ? 'Messages are visible only to conversation members.' : 'Demo conversation — messages stay in this browser.'}</div>
         {messages.length === 0 && (
           <div className="chat-empty">
-            {other ? <Avatar user={other} size="xl" /> : <GroupAvatar conversation={conversation} members={members} size="xl" />}
+            {other ? <Avatar user={other} framed size="xl" /> : <GroupAvatar conversation={conversation} members={members} size="xl" />}
             <b>Start the conversation</b>
             <span>Say hello to {other ? other.displayName.split(' ')[0] : conversation.name}.</span>
           </div>
@@ -277,7 +277,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
             <Fragment key={m.id}>
               {newDay && <div className="day-sep"><span>{dayLabel(m.createdAt)}</span></div>}
               <div id={`msg-${m.id}`} className={cx('msg', mine ? 'mine' : 'theirs', grouped && 'grouped', flash === m.id && 'flash', matches.includes(m.id) && 'match')}>
-                {!mine && (grouped ? <span className="msg-avatar-spacer" /> : <button type="button" className="msg-avatar" onClick={() => openUser(sender.uid)} aria-label={`View ${sender.displayName}`}><Avatar user={sender} size="sm" /></button>)}
+                {!mine && (grouped ? <span className="msg-avatar-spacer" /> : <button type="button" className="msg-avatar" onClick={() => openUser(sender.uid)} aria-label={`View ${sender.displayName}`}><Avatar user={sender} framed size="sm" /></button>)}
                 <div className="msg-body">
                   {!mine && conversation.kind === 'group' && !grouped && <span className="msg-sender">{sender.displayName}</span>}
                   <div className="msg-row">
