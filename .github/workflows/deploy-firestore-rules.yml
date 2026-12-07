@@ -2,11 +2,17 @@
 #
 # Runs when either file changes on main, or on demand (Actions → Deploy Firestore rules → Run workflow).
 #
-# One-time setup:
-#   1. Firebase console → Project settings → Service accounts → "Generate new private key" (downloads a .json file).
-#   2. GitHub repo → Settings → Secrets and variables → Actions → New repository secret
-#      Name: FIREBASE_SERVICE_ACCOUNT   Value: the entire contents of that .json file.
-# The key never appears in the logs and is deleted from the runner when the job ends.
+# One-time setup — EITHER of these (the first is preferred: no key to store):
+#
+#   A. Keyless (Workload Identity Federation). After the Google Cloud Shell setup in
+#      docs/DEPLOY_RULES.md, add two repository *variables* (Settings → Secrets and variables →
+#      Actions → Variables):
+#        GCP_WORKLOAD_PROVIDER  projects/<number>/locations/global/workloadIdentityPools/github/providers/legendlink
+#        GCP_SERVICE_ACCOUNT    github-rules-deployer@<project-id>.iam.gserviceaccount.com
+#
+#   B. Service account key. Firebase console → Project settings → Service accounts → "Generate new
+#      private key", then add a repository *secret* named FIREBASE_SERVICE_ACCOUNT holding the
+#      entire .json file. The key never appears in the logs and is deleted when the job ends.
 name: Deploy Firestore rules
 
 on:
@@ -17,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # lets the keyless login (A) request a short-lived Google token
 
 concurrency:
   group: firestore-rules
@@ -32,16 +39,32 @@ jobs:
         with:
           node-version: 20
 
-      - name: Check for the service account secret
+      - name: Choose how to sign in
+        id: mode
         env:
+          WIF: ${{ vars.GCP_WORKLOAD_PROVIDER }}
+          SA_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT }}
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          if [ -z "$SA" ]; then
-            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is missing. See the setup steps at the top of this workflow file."
+          if [ -n "$WIF" ] && [ -n "$SA_EMAIL" ]; then
+            echo "mode=keyless" >> "$GITHUB_OUTPUT"
+            echo "PROJECT_ID=$(printf '%s' "$SA_EMAIL" | sed -E 's/.*@([^.]+)\..*/\1/')" >> "$GITHUB_ENV"
+          elif [ -n "$SA" ]; then
+            echo "mode=key" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::No sign-in is set up. Add the GCP_WORKLOAD_PROVIDER and GCP_SERVICE_ACCOUNT variables (keyless) or the FIREBASE_SERVICE_ACCOUNT secret. See the top of this workflow file."
             exit 1
           fi
 
-      - name: Write credentials
+      - name: Sign in to Google Cloud (keyless)
+        if: steps.mode.outputs.mode == 'keyless'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Write credentials (key)
+        if: steps.mode.outputs.mode == 'key'
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
