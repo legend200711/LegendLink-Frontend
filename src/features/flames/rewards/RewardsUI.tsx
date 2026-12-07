@@ -79,7 +79,8 @@ export function SpendPanel() {
   const r = useRewards();
   const frames = FRAMES.filter(f => r.owned[`frame_${f.id}`]).length;
   const active = r.activeCompanionId ? COMPANION_BY_ID.get(r.activeCompanionId) : undefined;
-  const activeStage = active ? companionOf(r.owned[`companion_${active.id}`], r.eco).stage : 1;
+  const activeC = active ? companionOf(r.owned[`companion_${active.id}`], r.eco) : null;
+  const activeStage = activeC?.stage ?? 1;
   return (
     <div className="rw-spend">
       <a className="rw-spend-card" href="#/friends/wallet/frames">
@@ -88,7 +89,7 @@ export function SpendPanel() {
       </a>
       <a className="rw-spend-card" href="#/friends/wallet/companions">
         <CompanionArt species={active?.species ?? 'wolf'} stage={activeStage} size={64} still />
-        <span><b>Legendary Companions</b><small>{active ? `${active.name} · ${active.stages[activeStage - 1].name}` : 'Adopt a companion and raise it'}</small></span>
+        <span><b>Legendary Companions</b><small>{active && activeC ? `${activeC.name} · ${active.stages[activeStage - 1].name}` : 'Adopt, name and raise a companion'}</small></span>
       </a>
     </div>
   );

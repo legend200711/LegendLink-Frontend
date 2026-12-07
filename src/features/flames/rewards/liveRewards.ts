@@ -8,12 +8,12 @@
  *     earnDays/{day}                            { awards, points }   daily limits
  *     mediaSeen/{fingerprint}                   one reward per media file
  *     captures/{fingerprint}                    filtered photos taken with the in-app camera
- *     owned/{type_id}                           unlocked frames and companions (stage, experience, meters…)
+ *     owned/{type_id}                           unlocked frames and companions (custom name, stage, experience, meters…)
  *     slots/companion                           { count } companions adopted (limit: maxCompanions)
  *     pantry/{foodId}                           { count }
  *     feedings/{feedId}                         feeding history
- *     care/{careId}                             watering, play, petting and evolution history
- *   flameShowcase/{uid}                         public: equipped frame, displayed companion form
+ *     care/{careId}                             watering, play, petting, evolution and rename history
+ *   flameShowcase/{uid}                         public: equipped frame; displayed companion's form, name, stage and care summary
  */
 import {
   collection, doc, getDoc, increment, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp,
@@ -23,8 +23,9 @@ import { dayNumber } from '../core';
 import { mergeEconomy, priceOf, unlockEarnedOf, type EarnCategory, type Economy } from './economy';
 import type { CareKind } from './economy';
 import {
-  accessoryUnlocked, buyTxId, careDay, careReadyAt, companionKey, companionOf, evolutionProgress, mediaTxId, metersNow, newCompanion, nonce, ownedKey,
-  type CareEntry, type CareLogKind, type Companion, type OwnedItem, type Showcase,
+  accessoryUnlocked, buyTxId, careDay, careReadyAt, companionKey, companionOf, evolutionProgress, mediaTxId, metersNow, nameProblem, newCompanion, nextPreviousNames,
+  nonce, normalizeName, ownedKey, safeName,
+  type CareEntry, type CareLogKind, type Companion, type OwnedItem, type Showcase, type ShowcaseStats,
 } from './logic';
 
 type Unsub = () => void;
@@ -82,10 +83,18 @@ export async function awardMedia(db: Firestore, me: string, eco: Economy, a: Awa
   });
 }
 
-/** Unlocks a profile frame or adopts a companion. Throws RewardError with a reason when refused. */
-export async function buyItem(db: Firestore, me: string, eco: Economy, type: 'frame' | 'companion', itemId: string): Promise<void> {
+/**
+ * Unlocks a profile frame or adopts a companion (with the name its owner chose). Throws RewardError
+ * with a reason when refused. The transaction id is fixed per item, so it can only ever be charged once.
+ */
+export async function buyItem(db: Firestore, me: string, eco: Economy, type: 'frame' | 'companion', itemId: string, name?: string): Promise<void> {
   const price = priceOf(eco, type, itemId);
   if (price <= 0) throw new RewardError('not_for_sale');
+  const customName = normalizeName(name ?? '');
+  if (type === 'companion') {
+    const problem = nameProblem(customName);
+    if (problem) throw new RewardError(problem);
+  }
   const base = doc(db, 'flameWallets', me);
   const txId = buyTxId(type, itemId);
   const ownedRef = doc(base, 'owned', ownedKey(type, itemId));
@@ -100,7 +109,7 @@ export async function buyItem(db: Firestore, me: string, eco: Economy, type: 'fr
     if ((Number(wallet.balance) || 0) < price) throw new RewardError('insufficient');
     tx.set(doc(base, 'transactions', txId), { kind: 'purchase', amount: -price, itemType: type, itemId, qty: 1, at: serverTimestamp() });
     if (type === 'companion') {
-      const { key: _k, at: _a, ...fresh } = newCompanion(eco, itemId, 0);
+      const { key: _k, at: _a, ...fresh } = newCompanion(eco, itemId, 0, customName);
       tx.set(ownedRef, { ...fresh, txId, at: serverTimestamp() });
       tx.set(slotRef, { count: used + 1, lastTx: txId, updatedAt: serverTimestamp() });
     } else {
@@ -129,6 +138,25 @@ export async function buyFood(db: Firestore, me: string, eco: Economy, foodId: s
 
 const clamp100 = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
+/** Showcase fields for a displayed companion, copied from its record as it will be after this write. */
+function companionShowFields(d: DocumentData, form: number) {
+  const stage = Number(d.stage) || 1;
+  return {
+    companionId: String(d.itemId), form: Math.min(Math.max(1, form), stage), accessory: typeof d.accessory === 'string' ? d.accessory : null,
+    name: typeof d.customName === 'string' ? d.customName : null, stage, adoptedAt: d.at,
+    xp: Number(d.xp) || 0, careDays: Number(d.careDays) || 0, feeds: Number(d.feeds) || 0, waters: Number(d.waters) || 0,
+  };
+}
+const NO_COMPANION_FIELDS = { companionId: null, form: null, accessory: null, name: null, stage: null, adoptedAt: null, xp: null, careDays: null, feeds: null, waters: null };
+
+type Tx = Parameters<Parameters<typeof runTransaction>[1]>[0];
+
+/** If this companion is on my profile, updates its public details in the same transaction. */
+function syncShowcase(tx: Tx, showRef: ReturnType<typeof doc>, show: Showcase | null, after: DocumentData, form?: number) {
+  if (!show || show.companionId !== after.itemId) return;
+  tx.set(showRef, { frameId: show.frameId, ...companionShowFields(after, form ?? show.form ?? 1), updatedAt: serverTimestamp() });
+}
+
 function careDayFields(c: Companion) {
   const day = careDay(Date.now());
   return { careDays: c.careDays + (c.lastCareDay === day ? 0 : 1), lastCareDay: day };
@@ -142,8 +170,9 @@ export async function feedCompanion(db: Firestore, me: string, eco: Economy, com
   const feedId = `feed_${nonce()}`;
   const ownedRef = doc(base, 'owned', companionKey(companionId));
   const pantryRef = doc(base, 'pantry', foodId);
+  const showRef = doc(db, 'flameShowcase', me);
   await runTransaction(db, async tx => {
-    const [o, p] = await Promise.all([tx.get(ownedRef), tx.get(pantryRef)]);
+    const [o, p, s] = await Promise.all([tx.get(ownedRef), tx.get(pantryRef), tx.get(showRef)]);
     if (!o.exists()) throw new RewardError('not_owned');
     if ((Number(p.data()?.count) || 0) < 1) throw new RewardError('no_food');
     const c = companionOf(toOwned(o.id, o.data()), eco);
@@ -151,10 +180,12 @@ export async function feedCompanion(db: Firestore, me: string, eco: Economy, com
     const happiness = clamp100(m.happiness + (effect.happiness ?? 0));
     tx.set(doc(base, 'feedings', feedId), { companionId, foodId, xp: effect.xp, happiness, at: serverTimestamp() });
     tx.set(pantryRef, { count: increment(-1), lastFeed: feedId, updatedAt: serverTimestamp() }, { merge: true });
-    tx.update(ownedRef, {
+    const update = {
       xp: c.xp + effect.xp, feedXp: c.feedXp + effect.xp, feeds: c.feeds + 1, happiness,
       fullness: clamp100(m.fullness + (effect.fullness ?? 0)), lastFedAt: serverTimestamp(), lastFeed: feedId, ...careDayFields(c),
-    });
+    };
+    tx.update(ownedRef, update);
+    syncShowcase(tx, showRef, s.exists() ? toShowcase(s.data()) : null, { ...o.data(), ...update });
   });
 }
 
@@ -165,8 +196,9 @@ export async function careForCompanion(db: Firestore, me: string, eco: Economy, 
   const base = doc(db, 'flameWallets', me);
   const careId = `care_${nonce()}`;
   const ownedRef = doc(base, 'owned', companionKey(companionId));
+  const showRef = doc(db, 'flameShowcase', me);
   await runTransaction(db, async tx => {
-    const o = await tx.get(ownedRef);
+    const [o, s] = await Promise.all([tx.get(ownedRef), tx.get(showRef)]);
     if (!o.exists()) throw new RewardError('not_owned');
     const c = companionOf(toOwned(o.id, o.data()), eco);
     if (Date.now() < careReadyAt(c, eco, kind)) throw new RewardError('cooldown');
@@ -174,11 +206,13 @@ export async function careForCompanion(db: Firestore, me: string, eco: Economy, 
     const xp = Math.max(0, e.xp);
     tx.set(doc(base, 'care', careId), { companionId, kind, xp, at: serverTimestamp() });
     const common = { xp: c.xp + xp, lastCare: careId, ...careDayFields(c) };
-    tx.update(ownedRef, kind === 'water'
+    const update = kind === 'water'
       ? { ...common, waterXp: c.waterXp + xp, waters: c.waters + 1, hydration: clamp100(m.hydration + e.hydration), happiness: clamp100(m.happiness + e.happiness), lastWateredAt: serverTimestamp() }
       : kind === 'play'
         ? { ...common, careXp: c.careXp + xp, plays: c.plays + 1, happiness: clamp100(m.happiness + e.happiness), lastPlayedAt: serverTimestamp() }
-        : { ...common, careXp: c.careXp + xp, pets: c.pets + 1, happiness: clamp100(m.happiness + e.happiness), lastPettedAt: serverTimestamp() });
+        : { ...common, careXp: c.careXp + xp, pets: c.pets + 1, happiness: clamp100(m.happiness + e.happiness), lastPettedAt: serverTimestamp() };
+    tx.update(ownedRef, update);
+    syncShowcase(tx, showRef, s.exists() ? toShowcase(s.data()) : null, { ...o.data(), ...update });
   });
 }
 
@@ -197,10 +231,9 @@ export async function evolveCompanion(db: Firestore, me: string, eco: Economy, c
     if (!p.ready) throw new RewardError('not_ready');
     tx.set(doc(base, 'care', careId), { companionId, kind: 'evolve', xp: 0, stage: p.next, at: serverTimestamp() });
     tx.update(ownedRef, { stage: p.next, lastCare: careId });
+    // A profile that showed the newest form keeps showing the newest form.
     const show = s.exists() ? toShowcase(s.data()) : null;
-    if (show?.companionId === companionId && (show.form ?? 1) === c.stage) {
-      tx.set(showRef, { frameId: show.frameId, companionId, form: p.next, accessory: c.accessory, updatedAt: serverTimestamp() });
-    }
+    syncShowcase(tx, showRef, show, { ...o.data(), stage: p.next }, (show?.form ?? 1) === c.stage ? p.next : undefined);
     return p.next;
   });
 }
@@ -215,8 +248,38 @@ export async function setCompanionAccessory(db: Firestore, me: string, eco: Econ
     const c = companionOf(toOwned(o.id, o.data()), eco);
     if (accessory !== null && !accessoryUnlocked(eco, accessory, c.stage)) throw new RewardError('accessory_locked');
     tx.update(ownedRef, { accessory });
-    const show = s.exists() ? toShowcase(s.data()) : null;
-    if (show?.companionId === companionId) tx.set(showRef, { frameId: show.frameId, companionId, form: Math.min(show.form ?? 1, c.stage), accessory, updatedAt: serverTimestamp() });
+    syncShowcase(tx, showRef, s.exists() ? toShowcase(s.data()) : null, { ...o.data(), accessory });
+  });
+}
+
+/**
+ * Renames a companion I own. Free. Only the name changes: its adoption date, care, experience and
+ * evolution stay. The old name is added to `previousNames` and a rename entry to its history.
+ */
+export async function renameCompanion(db: Firestore, me: string, eco: Economy, companionId: string, rawName: string): Promise<string> {
+  const name = normalizeName(rawName);
+  const problem = nameProblem(name);
+  if (problem) throw new RewardError(problem);
+  const base = doc(db, 'flameWallets', me);
+  const careId = `care_${nonce()}`;
+  const ownedRef = doc(base, 'owned', companionKey(companionId));
+  const showRef = doc(db, 'flameShowcase', me);
+  return runTransaction(db, async tx => {
+    const [o, s] = await Promise.all([tx.get(ownedRef), tx.get(showRef)]);
+    if (!o.exists()) throw new RewardError('not_owned');
+    const c = companionOf(toOwned(o.id, o.data()), eco);
+    if (name === c.name) throw new RewardError('same_name');
+    const stored = o.data().previousNames;
+    const update = {
+      customName: name,
+      previousNames: nextPreviousNames(Array.isArray(stored) ? stored : [], c.name),
+      lastRenamedAt: serverTimestamp(),
+      lastCare: careId,
+    };
+    tx.set(doc(base, 'care', careId), { companionId, kind: 'rename', xp: 0, from: c.name, to: name, at: serverTimestamp() });
+    tx.update(ownedRef, update);
+    syncShowcase(tx, showRef, s.exists() ? toShowcase(s.data()) : null, { ...o.data(), ...update });
+    return name;
   });
 }
 
@@ -224,15 +287,15 @@ export async function setCompanionAccessory(db: Firestore, me: string, eco: Econ
 export async function saveShowcase(db: Firestore, me: string, s: Pick<Showcase, 'frameId' | 'companionId' | 'form'>): Promise<void> {
   const showRef = doc(db, 'flameShowcase', me);
   await runTransaction(db, async tx => {
-    let accessory: string | null = null;
+    let fields: Record<string, unknown> = NO_COMPANION_FIELDS;
     if (s.companionId) {
       const o = await tx.get(doc(db, 'flameWallets', me, 'owned', companionKey(s.companionId)));
       if (!o.exists()) throw new RewardError('companion_locked');
       const stage = Number(o.data().stage) || 1;
       if (!s.form || s.form > stage) throw new RewardError('form_locked');
-      accessory = typeof o.data().accessory === 'string' ? o.data().accessory : null;
+      fields = companionShowFields(o.data(), s.form);
     }
-    tx.set(showRef, { frameId: s.frameId, companionId: s.companionId, form: s.companionId ? s.form : null, accessory, updatedAt: serverTimestamp() });
+    tx.set(showRef, { frameId: s.frameId, ...fields, updatedAt: serverTimestamp() });
   });
 }
 
@@ -253,6 +316,9 @@ export function toOwned(key: string, x: DocumentData | undefined): OwnedItem {
     lastPlayedAt: ms(d.lastPlayedAt) || undefined, lastPettedAt: ms(d.lastPettedAt) || undefined,
     careDays: num(d.careDays), lastCareDay: num(d.lastCareDay),
     accessory: typeof d.accessory === 'string' ? d.accessory : null,
+    customName: safeName(d.customName) ?? undefined,
+    previousNames: Array.isArray(d.previousNames) ? d.previousNames.filter((n: unknown): n is string => safeName(n) !== null) : undefined,
+    lastRenamedAt: ms(d.lastRenamedAt) || undefined,
   };
 }
 
@@ -286,7 +352,11 @@ export function subscribeCare(db: Firestore, me: string, onChange: (c: CareEntry
     snap => {
       other = snap.docs.map(d => {
         const x = d.data({ serverTimestamps: 'estimate' });
-        return { id: d.id, companionId: String(x.companionId), kind: x.kind as CareLogKind, xp: Number(x.xp) || 0, at: ms(x.at) || Date.now(), ...(typeof x.stage === 'number' ? { stage: x.stage } : {}) };
+        return {
+          id: d.id, companionId: String(x.companionId), kind: x.kind as CareLogKind, xp: Number(x.xp) || 0, at: ms(x.at) || Date.now(),
+          ...(typeof x.stage === 'number' ? { stage: x.stage } : {}),
+          ...(x.kind === 'rename' ? { from: safeName(x.from) ?? '', to: safeName(x.to) ?? '' } : {}),
+        };
       });
       emit();
     },
@@ -303,11 +373,17 @@ export function subscribeEarnDay(db: Firestore, me: string, day: number, onChang
 export function toShowcase(x: DocumentData | undefined): Showcase | null {
   if (!x) return null;
   const companionId = typeof x.companionId === 'string' ? x.companionId : null;
+  // Showcases saved before names existed have no details; they show the art and form only.
+  const stats: ShowcaseStats | null = companionId && typeof x.stage === 'number' ? {
+    name: safeName(x.name), stage: x.stage, adoptedAt: ms(x.adoptedAt),
+    xp: Number(x.xp) || 0, careDays: Number(x.careDays) || 0, feeds: Number(x.feeds) || 0, waters: Number(x.waters) || 0,
+  } : null;
   return {
     frameId: typeof x.frameId === 'string' ? x.frameId : null,
     companionId,
     form: companionId ? (typeof x.form === 'number' ? x.form : 1) : null,
     accessory: typeof x.accessory === 'string' ? x.accessory : null,
+    stats,
   };
 }
 

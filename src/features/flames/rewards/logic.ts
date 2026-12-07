@@ -1,7 +1,7 @@
 /**
  * Pure rules of Flame Points spending and Legendary Companions.
  *
- * `earnMedia`, `purchase`, `feed`, `careFor`, `evolve`, `giveAccessory` and `setShowcase` mirror what firestore.rules enforces in live
+ * `earnMedia`, `purchase`, `feed`, `careFor`, `evolve`, `rename`, `giveAccessory` and `setShowcase` mirror what firestore.rules enforces in live
  * mode. Demo mode runs them locally, and the unit tests check them. Live mode writes Firestore,
  * where the rules are what actually decide.
  */
@@ -35,6 +35,46 @@ export function nonce(): string {
   return Array.from(a, b => (b % 36).toString(36)).join('');
 }
 
+// ─── Companion names ──────────────────────────────────────────────────────────
+
+/** Longest name, in characters. */
+export const NAME_MAX = 20;
+/** Previous names kept on the companion record (the full list is in its care history). */
+export const PREV_NAMES_MAX = 10;
+/**
+ * Letters and numbers from any language, with single spaces, apostrophes, hyphens and dots
+ * between them; it starts and ends with a letter or number. The same pattern is in firestore.rules.
+ */
+export const NAME_RE = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}'. -]{0,18}[\p{L}\p{M}\p{N}])?$/u;
+
+/** What a typed name becomes before it is checked and saved: trimmed, single spaces, NFC. */
+export function normalizeName(raw: string): string {
+  return raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+
+/** Why a (normalized) name can't be used, or null when it can. */
+export function nameProblem(name: string): 'name_required' | 'name_too_long' | 'name_invalid' | null {
+  if (!name) return 'name_required';
+  if ([...name].length > NAME_MAX) return 'name_too_long';
+  if (!NAME_RE.test(name) || name.includes('  ')) return 'name_invalid';
+  return null;
+}
+
+/** A stored name that is safe to show, or null (stored data is checked again before display). */
+export function safeName(v: unknown): string | null {
+  return typeof v === 'string' && nameProblem(v) === null ? v : null;
+}
+
+/** The name to show: the custom name, or for companions adopted before naming, the catalog name. */
+export function companionName(o: Pick<OwnedItem, 'customName' | 'itemId'>): string {
+  return safeName(o.customName) ?? COMPANION_BY_ID.get(o.itemId)?.name ?? 'Your companion';
+}
+
+/** Previous names after a rename: the old name is added, keeping the newest PREV_NAMES_MAX. */
+export function nextPreviousNames(prev: string[], oldName: string): string[] {
+  return [...prev, oldName].slice(-PREV_NAMES_MAX);
+}
+
 // ─── Companions ───────────────────────────────────────────────────────────────
 
 export interface OwnedItem {
@@ -62,11 +102,18 @@ export interface OwnedItem {
   careDays?: number;
   lastCareDay?: number;
   accessory?: string | null;
+  /** The owner's name for it. Missing on companions adopted before naming existed. */
+  customName?: string;
+  previousNames?: string[];
+  lastRenamedAt?: number;
 }
 
 /** A companion with every field filled in. Records from before evolution count food XP as all XP. */
-export type Companion = Required<Omit<OwnedItem, 'lastFedAt' | 'lastWateredAt' | 'lastPlayedAt' | 'lastPettedAt' | 'lastCareDay'>>
-  & Pick<OwnedItem, 'lastFedAt' | 'lastWateredAt' | 'lastPlayedAt' | 'lastPettedAt' | 'lastCareDay'>;
+type OptionalKeys = 'lastFedAt' | 'lastWateredAt' | 'lastPlayedAt' | 'lastPettedAt' | 'lastCareDay' | 'customName' | 'lastRenamedAt';
+export type Companion = Required<Omit<OwnedItem, OptionalKeys>> & Pick<OwnedItem, OptionalKeys> & {
+  /** Display name (see companionName). */
+  name: string;
+};
 
 export function companionOf(o: OwnedItem, eco: Economy): Companion {
   const xp = o.xp ?? 0;
@@ -87,6 +134,8 @@ export function companionOf(o: OwnedItem, eco: Economy): Companion {
     hydration: o.hydration ?? eco.meters.start.hydration,
     careDays: o.careDays ?? 0,
     accessory: o.accessory ?? null,
+    previousNames: (o.previousNames ?? []).filter(n => safeName(n) !== null),
+    name: companionName(o),
   };
 }
 
@@ -194,12 +243,40 @@ export function earnedAchievements(c: Pick<Companion, 'feeds' | 'waters' | 'play
 
 // ─── Local engine (demo mode, tests) ──────────────────────────────────────────
 
-export type CareLogKind = 'feed' | CareKind | 'evolve';
-export interface CareEntry { id: string; companionId: string; kind: CareLogKind; xp: number; at: number; foodId?: string; stage?: number }
-/** Public profile display. `form` is the evolution stage shown (any reached stage). */
-export interface Showcase { frameId: string | null; companionId: string | null; form: number | null; accessory: string | null }
+export type CareLogKind = 'feed' | CareKind | 'evolve' | 'rename';
+export interface CareEntry {
+  id: string; companionId: string; kind: CareLogKind; xp: number; at: number;
+  foodId?: string; stage?: number;
+  /** Renames: the old and new name. */
+  from?: string; to?: string;
+}
 
-export const EMPTY_SHOWCASE: Showcase = { frameId: null, companionId: null, form: null, accessory: null };
+/** What a profile shows about the displayed companion. Copied from its record; the rules check it matches. */
+export interface ShowcaseStats {
+  /** Null for companions adopted before naming (the catalog name is shown). */
+  name: string | null;
+  stage: number;
+  adoptedAt: number;
+  xp: number;
+  careDays: number;
+  feeds: number;
+  waters: number;
+}
+/** Public profile display. `form` is the evolution stage shown (any reached stage). */
+export interface Showcase { frameId: string | null; companionId: string | null; form: number | null; accessory: string | null; stats: ShowcaseStats | null }
+
+export const EMPTY_SHOWCASE: Showcase = { frameId: null, companionId: null, form: null, accessory: null, stats: null };
+
+export function showcaseStats(c: Companion): ShowcaseStats {
+  return { name: safeName(c.customName), stage: c.stage, adoptedAt: c.at, xp: c.xp, careDays: c.careDays, feeds: c.feeds, waters: c.waters };
+}
+
+/** Keeps a displayed companion's profile details in step with its record. */
+function syncShowcase(st: RewardsState, eco: Economy, o: OwnedItem): RewardsState {
+  if (st.showcase.companionId !== o.itemId) return st;
+  const c = companionOf(o, eco);
+  return { ...st, showcase: { ...st.showcase, form: Math.min(st.showcase.form ?? 1, c.stage), accessory: c.accessory, stats: showcaseStats(c) } };
+}
 
 export interface RewardsState {
   wallet: Wallet;
@@ -249,7 +326,7 @@ export function earnMedia(st: RewardsState, eco: Economy, e: EarnInput): Result 
   return { ok: true, state: { ...next, mediaSeen: new Set([...st.mediaSeen, e.mediaHash]), earnDays: { ...st.earnDays, [e.day]: { awards: d.awards + 1, points: d.points + amount } } } };
 }
 
-export interface PurchaseInput { type: ItemType; itemId: string; qty?: number; nonce?: string; at: number }
+export interface PurchaseInput { type: ItemType; itemId: string; qty?: number; nonce?: string; at: number; /** Companions: its custom name. */ name?: string }
 
 /** Why an item can't be bought right now (null = it can). */
 export function purchaseBlocker(st: RewardsState, eco: Economy, p: PurchaseInput): string | null {
@@ -280,18 +357,23 @@ export function purchase(st: RewardsState, eco: Economy, p: PurchaseInput): Resu
     return { ok: true, state: { ...next, pantry: { ...st.pantry, [p.itemId]: (st.pantry[p.itemId] ?? 0) + qty } } };
   }
   const key = ownedKey(p.type, p.itemId);
+  if (p.type === 'companion') {
+    const problem = nameProblem(p.name ?? '');
+    if (problem) return fail(problem);
+  }
   const next = withTx(st, { id: buyTxId(p.type, p.itemId), kind: 'purchase', amount: -price, at: p.at, itemType: p.type, itemId: p.itemId, qty: 1 });
-  const item: OwnedItem = p.type === 'companion' ? newCompanion(eco, p.itemId, p.at) : { key, type: 'frame', itemId: p.itemId, at: p.at };
+  const item: OwnedItem = p.type === 'companion' ? newCompanion(eco, p.itemId, p.at, p.name!) : { key, type: 'frame', itemId: p.itemId, at: p.at };
   return { ok: true, state: { ...next, owned: { ...st.owned, [key]: item } } };
 }
 
-/** A freshly adopted companion: stage 1, no experience, starting meters from the economy. */
-export function newCompanion(eco: Economy, itemId: string, at: number): OwnedItem {
+/** A freshly adopted companion: its chosen name, stage 1, no experience, starting meters from the economy. */
+export function newCompanion(eco: Economy, itemId: string, at: number, customName: string): OwnedItem {
   const m = eco.meters.start;
   return {
     key: companionKey(itemId), type: 'companion', itemId, at, stage: 1,
     xp: 0, feedXp: 0, waterXp: 0, careXp: 0, feeds: 0, waters: 0, plays: 0, pets: 0,
     happiness: m.happiness, fullness: m.fullness, hydration: m.hydration, careDays: 0, accessory: null,
+    customName, previousNames: [],
   };
 }
 
@@ -306,8 +388,9 @@ function getCompanion(st: RewardsState, eco: Economy, companionId: string): Comp
   return o && o.type === 'companion' ? companionOf(o, eco) : null;
 }
 
-function putCompanion(st: RewardsState, c: OwnedItem, entry: CareEntry): RewardsState {
-  return { ...st, owned: { ...st.owned, [c.key]: c }, care: [entry, ...st.care] };
+function putCompanion(st: RewardsState, eco: Economy, c: OwnedItem, entry: CareEntry | null): RewardsState {
+  const { name: _n, ...stored } = c as OwnedItem & { name?: string };
+  return syncShowcase({ ...st, owned: { ...st.owned, [c.key]: stored }, care: entry ? [entry, ...st.care] : st.care }, eco, stored);
 }
 
 export interface FeedInput { companionId: string; foodId: string; feedId: string; at: number }
@@ -325,7 +408,7 @@ export function feed(st: RewardsState, eco: Economy, f: FeedInput): Result {
     happiness: clamp100(m.happiness + (effect.happiness ?? 0)), fullness: clamp100(m.fullness + (effect.fullness ?? 0)),
     lastFedAt: f.at, ...careDayUpdate(c, f.at),
   };
-  const next = putCompanion(st, updated, { id: f.feedId, companionId: f.companionId, kind: 'feed', foodId: f.foodId, xp: effect.xp, at: f.at });
+  const next = putCompanion(st, eco, updated, { id: f.feedId, companionId: f.companionId, kind: 'feed', foodId: f.foodId, xp: effect.xp, at: f.at });
   return { ok: true, state: { ...next, pantry: { ...st.pantry, [f.foodId]: st.pantry[f.foodId] - 1 } } };
 }
 
@@ -354,7 +437,7 @@ export function careFor(st: RewardsState, eco: Economy, i: CareInput): Result {
       ? { waterXp: c.waterXp + xp, hydration: clamp100(m.hydration + e.hydration), happiness: clamp100(m.happiness + e.happiness) }
       : { careXp: c.careXp + xp, happiness: clamp100(m.happiness + e.happiness) }),
   };
-  return { ok: true, state: putCompanion(st, updated, { id: i.careId, companionId: i.companionId, kind: i.kind, xp, at: i.at }) };
+  return { ok: true, state: putCompanion(st, eco, updated, { id: i.careId, companionId: i.companionId, kind: i.kind, xp, at: i.at }) };
 }
 
 export interface EvolveInput { companionId: string; careId: string; at: number }
@@ -366,19 +449,39 @@ export function evolve(st: RewardsState, eco: Economy, i: EvolveInput): Result<R
   if (p.next === null) return fail('max_stage');
   if (!p.ready) return fail('not_ready');
   const updated: OwnedItem = { ...c, stage: p.next };
-  let next = putCompanion(st, updated, { id: i.careId, companionId: i.companionId, kind: 'evolve', xp: 0, stage: p.next, at: i.at });
-  // A companion on the profile shows its newest form.
-  if (st.showcase.companionId === i.companionId && (st.showcase.form ?? 1) === c.stage) next = { ...next, showcase: { ...st.showcase, form: p.next } };
+  // A companion on the profile that showed its newest form keeps showing its newest form.
+  const before = st.showcase.companionId === i.companionId && (st.showcase.form ?? 1) === c.stage ? { ...st, showcase: { ...st.showcase, form: p.next } } : st;
+  const next = putCompanion(before, eco, updated, { id: i.careId, companionId: i.companionId, kind: 'evolve', xp: 0, stage: p.next, at: i.at });
   return { ok: true, state: { ...next, stage: p.next } };
+}
+
+export interface RenameInput { companionId: string; name: string; careId: string; at: number }
+
+/** Why a companion can't take this (normalized) name (null = it can). */
+export function renameBlocker(st: RewardsState, eco: Economy, companionId: string, name: string): string | null {
+  const c = getCompanion(st, eco, companionId);
+  if (!c) return 'not_owned';
+  const problem = nameProblem(name);
+  if (problem) return problem;
+  if (name === c.name) return 'same_name';
+  return null;
+}
+
+/** Renames a companion. Everything else (adoption date, care, evolution) stays; the old name is kept in its history. */
+export function rename(st: RewardsState, eco: Economy, i: RenameInput): Result {
+  const blocked = renameBlocker(st, eco, i.companionId, i.name);
+  if (blocked) return fail(blocked);
+  if (st.care.some(x => x.id === i.careId)) return fail('duplicate');
+  const c = getCompanion(st, eco, i.companionId)!;
+  const updated: OwnedItem = { ...c, customName: i.name, previousNames: nextPreviousNames(c.previousNames, c.name), lastRenamedAt: i.at };
+  return { ok: true, state: putCompanion(st, eco, updated, { id: i.careId, companionId: i.companionId, kind: 'rename', xp: 0, from: c.name, to: i.name, at: i.at }) };
 }
 
 export function giveAccessory(st: RewardsState, eco: Economy, companionId: string, accessory: string | null): Result {
   const c = getCompanion(st, eco, companionId);
   if (!c) return fail('not_owned');
   if (accessory !== null && !accessoryUnlocked(eco, accessory, c.stage)) return fail('accessory_locked');
-  const updated: OwnedItem = { ...c, accessory };
-  const showcase = st.showcase.companionId === companionId ? { ...st.showcase, accessory } : st.showcase;
-  return { ok: true, state: { ...st, owned: { ...st.owned, [c.key]: updated }, showcase } };
+  return { ok: true, state: putCompanion(st, eco, { ...c, accessory }, null) };
 }
 
 /** Validates a profile display change the same way the rules do. */
@@ -395,7 +498,7 @@ export function setShowcase(st: RewardsState, eco: Economy, s: Pick<Showcase, 'f
   const blocked = showcaseBlocker(st, eco, s);
   if (blocked) return fail(blocked);
   const c = s.companionId ? getCompanion(st, eco, s.companionId) : null;
-  return { ok: true, state: { ...st, showcase: { frameId: s.frameId, companionId: s.companionId, form: s.companionId ? s.form : null, accessory: c?.accessory ?? null } } };
+  return { ok: true, state: { ...st, showcase: { frameId: s.frameId, companionId: s.companionId, form: s.companionId ? s.form : null, accessory: c?.accessory ?? null, stats: c ? showcaseStats(c) : null } } };
 }
 
 export const REASON_TEXT: Record<string, string> = {
@@ -424,4 +527,8 @@ export const REASON_TEXT: Record<string, string> = {
   frame_locked: 'Unlock this frame first.',
   companion_locked: 'Adopt this companion first.',
   bad_nonce: 'Please try again.',
+  name_required: 'Give your companion a name.',
+  name_too_long: `Names can be up to ${NAME_MAX} characters.`,
+  name_invalid: 'Use letters and numbers, with single spaces, apostrophes, hyphens or dots between them.',
+  same_name: 'That’s already its name.',
 };

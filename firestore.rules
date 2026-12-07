@@ -796,7 +796,9 @@ service cloud.firestore {
               ? d.keys().hasOnly(['type', 'itemId', 'txId', 'at'])
               : (d.keys().hasOnly(['type', 'itemId', 'txId', 'at', 'stage', 'xp', 'feedXp', 'waterXp', 'careXp',
                                    'feeds', 'waters', 'plays', 'pets', 'happiness', 'fullness', 'hydration',
-                                   'careDays', 'accessory'])
+                                   'careDays', 'accessory', 'customName', 'previousNames'])
+                  && flameNameOk(d.customName)
+                  && d.previousNames == []
                   && d.stage == 1
                   && d.xp == 0 && d.feedXp == 0 && d.waterXp == 0 && d.careXp == 0
                   && d.feeds == 0 && d.waters == 0 && d.plays == 0 && d.pets == 0
@@ -862,6 +864,14 @@ service cloud.firestore {
         && getAfter(flameWalletDoc(uid, 'owned', 'companion_' + f.companionId)).data.lastFeed == feedId;
     }
 
+    // A companion's custom name: 1–20 letters or numbers (any language) with single spaces,
+    // apostrophes, hyphens or dots between them. Same pattern as NAME_RE in rewards/logic.ts.
+    function flameNameOk(name) {
+      return name is string
+        && name.matches("^[\\p{L}\\p{N}]([\\p{L}\\p{M}\\p{N}'. -]{0,18}[\\p{L}\\p{M}\\p{N}])?$")
+        && !name.matches('.*  .*');
+    }
+
     // ── Companion care. Every change is tied to one history entry (feedings/ or care/) written
     // in the same request, so each action counts once and only gives its configured amounts.
 
@@ -912,7 +922,7 @@ service cloud.firestore {
         && flameCareDayOk(o, n);
     }
 
-    // A care history entry: water, play, pet (free, configured XP) or an evolution.
+    // A care history entry: water, play, pet (free, configured XP), an evolution or a rename.
     function flameCareCreateOk(uid, careId) {
       let c = request.resource.data;
       return careId.matches('^care_[A-Za-z0-9]{8,40}$')
@@ -920,6 +930,9 @@ service cloud.firestore {
         && c.at == request.time
         && (c.kind == 'evolve'
               ? (c.keys().hasOnly(['companionId', 'kind', 'xp', 'stage', 'at']) && c.xp == 0 && c.stage is int)
+              : c.kind == 'rename'
+              ? (c.keys().hasOnly(['companionId', 'kind', 'xp', 'from', 'to', 'at']) && c.xp == 0
+                  && flameNameOk(c.from) && flameNameOk(c.to) && c.from != c.to)
               : (c.kind in ['water', 'play', 'pet']
                   && c.keys().hasOnly(['companionId', 'kind', 'xp', 'at'])
                   && c.xp == flameCare(c.kind, 'xp')))
@@ -936,6 +949,7 @@ service cloud.firestore {
             : c.kind == 'play' ? flamePlayPetOk(o, n, c, 'plays', 'lastPlayedAt')
             : c.kind == 'pet' ? flamePlayPetOk(o, n, c, 'pets', 'lastPettedAt')
             : c.kind == 'evolve' ? flameEvolveOk(o, n, c)
+            : c.kind == 'rename' ? flameRenameOk(o, n, c)
             : false);
     }
 
@@ -978,6 +992,18 @@ service cloud.firestore {
         && o.get('careDays', 0) >= flameEvoReq(cid, to, 'careDays');
     }
 
+    // Renaming (free): only the name changes. The old name goes to the end of previousNames (the
+    // newest 10 are kept) and to the rename history entry. Companions adopted before names existed
+    // had no custom name, so their old name (the catalog name) is taken from the entry.
+    function flameRenameOk(o, n, c) {
+      let prev = o.get('previousNames', []);
+      return n.diff(o).affectedKeys().hasOnly(['customName', 'previousNames', 'lastRenamedAt', 'lastCare'])
+        && c.from == o.get('customName', c.from)
+        && n.customName == c.to
+        && n.lastRenamedAt == request.time
+        && n.previousNames == (prev.size() < 10 ? prev.concat([c.from]) : prev[1:10].concat([c.from]));
+    }
+
     function flameAccessoryOk(o, n) {
       return n.diff(o).affectedKeys().hasOnly(['accessory'])
         && (n.accessory == null
@@ -986,16 +1012,19 @@ service cloud.firestore {
                 && flameAccessoryStage(n.accessory) <= o.get('stage', 1)));
     }
 
-    // Public profile display: only owned frames and companions, reached forms, the companion's
-    // own accessory.
+    // Public profile display: only owned frames and companions, reached forms. A displayed
+    // companion's name, accessory, stage, adoption date and care summary are copies of its record.
     function flameShowcaseOk(uid) {
       let s = request.resource.data;
-      return s.keys().hasOnly(['frameId', 'companionId', 'form', 'accessory', 'updatedAt'])
+      return s.keys().hasOnly(['frameId', 'companionId', 'form', 'accessory', 'name', 'stage', 'adoptedAt',
+                               'xp', 'careDays', 'feeds', 'waters', 'updatedAt'])
         && s.updatedAt == request.time
         && (s.frameId == null
               || (flameIdOk(s.frameId) && existsAfter(flameWalletDoc(uid, 'owned', 'frame_' + s.frameId))))
         && (s.companionId == null
-              ? (s.form == null && s.accessory == null)
+              ? (s.get('form', null) == null && s.get('accessory', null) == null && s.get('name', null) == null
+                  && s.get('stage', null) == null && s.get('adoptedAt', null) == null && s.get('xp', null) == null
+                  && s.get('careDays', null) == null && s.get('feeds', null) == null && s.get('waters', null) == null)
               : (flameIdOk(s.companionId) && flameShowcaseCompanionOk(uid, s)));
     }
 
@@ -1003,7 +1032,14 @@ service cloud.firestore {
       let c = getAfter(flameWalletDoc(uid, 'owned', 'companion_' + s.companionId)).data;
       return c.type == 'companion'
         && s.form is int && s.form >= 1 && s.form <= c.get('stage', 1)
-        && s.accessory == c.get('accessory', null);
+        && s.accessory == c.get('accessory', null)
+        && s.name == c.get('customName', null)
+        && s.stage == c.get('stage', 1)
+        && s.adoptedAt == c.at
+        && s.xp == c.get('xp', 0)
+        && s.careDays == c.get('careDays', 0)
+        && s.feeds == c.get('feeds', 0)
+        && s.waters == c.get('waters', 0);
     }
 
     // Visible to every signed-in member; wallet balances stay private.

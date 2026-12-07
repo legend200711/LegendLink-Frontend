@@ -15,8 +15,8 @@ import { useFlames } from '../FlamesProvider';
 import { DEFAULT_ECONOMY, type CareKind, type EarnCategory, type Economy } from './economy';
 import { cameraCaptureFor, fingerprint, onCameraCapture } from './media';
 import {
-  careBlocker, careFor, categoryFor, earnMedia, emptyRewards, evolve as evolveLocal, feed as feedLocal, giveAccessory, nonce, ownedCompanions, purchase,
-  purchaseBlocker, REASON_TEXT, setShowcase as setShowcaseLocal, showcaseBlocker, EMPTY_SHOWCASE,
+  careBlocker, careFor, categoryFor, earnMedia, emptyRewards, evolve as evolveLocal, feed as feedLocal, giveAccessory, nameProblem, nonce, normalizeName,
+  ownedCompanions, purchase, purchaseBlocker, REASON_TEXT, rename as renameLocal, renameBlocker, setShowcase as setShowcaseLocal, showcaseBlocker, EMPTY_SHOWCASE,
   type CareEntry, type OwnedItem, type RewardsState, type Showcase,
 } from './logic';
 import { COMPANION_BY_ID, FOOD_BY_ID } from './catalog';
@@ -31,7 +31,7 @@ export interface RewardsValue {
   eco: Economy;
   owned: Record<string, OwnedItem>;
   pantry: Record<string, number>;
-  /** Care history (feeding, watering, play, petting, evolution), newest first. */
+  /** Care history (feeding, watering, play, petting, evolution, renames), newest first. */
   care: CareEntry[];
   showcase: Showcase;
   /** The companion shown in the Sanctuary: the one on my profile, else the first adopted. */
@@ -39,7 +39,8 @@ export interface RewardsValue {
   today: { awards: number; points: number };
   /** Why buying is blocked right now (null = can buy), using what the app knows. */
   blocker(type: 'frame' | 'companion' | 'food', itemId: string, qty?: number): string | null;
-  buy(type: 'frame' | 'companion', itemId: string): Promise<void>;
+  /** Unlocks a frame, or adopts a companion with the name its owner chose. */
+  buy(type: 'frame' | 'companion', itemId: string, name?: string): Promise<void>;
   buyFood(foodId: string, qty: number): Promise<void>;
   feed(companionId: string, foodId: string): Promise<void>;
   /** Why water / play / pet can't be done now (null = it can). */
@@ -49,6 +50,8 @@ export interface RewardsValue {
   /** Evolves into the next stage; returns the new stage. */
   evolve(companionId: string): Promise<number>;
   setAccessory(companionId: string, accessory: string | null): Promise<void>;
+  /** Renames a companion (free); returns the saved name. */
+  rename(companionId: string, name: string): Promise<string>;
   setShowcase(s: Pick<Showcase, 'frameId' | 'companionId' | 'form'>): Promise<void>;
   /** Another member's public showcase (live: subscribes while used). */
   watchShowcase(uid: string, cb: (s: Showcase | null) => void): () => void;
@@ -81,11 +84,13 @@ export function useShowcase(uid: string | undefined): Showcase | null {
 }
 
 /** Demo friends' showcases (labelled demo data, like the rest of demo mode). */
+const DAY = 86_400_000;
+/** Demo mode only: the sample members' profile companions. */
 const DEMO_SHOWCASES: Record<string, Showcase> = {
-  alex: { frameId: 'nexus_storm', companionId: 'midnight_dragon', form: 4, accessory: 'legend_crown' },
-  maya: { frameId: 'neon_phoenix', companionId: 'electric_phoenix', form: 3, accessory: 'star_pendant' },
-  jordan: { frameId: 'shadow_wolf', companionId: 'blue_flame_wolf', form: 2, accessory: 'storm_scarf' },
-  riley: { frameId: 'blue_flame', companionId: null, form: null, accessory: null },
+  alex: { frameId: 'nexus_storm', companionId: 'midnight_dragon', form: 4, accessory: 'legend_crown', stats: { name: 'Reaper', stage: 4, adoptedAt: Date.now() - 64 * DAY, xp: 1720, careDays: 41, feeds: 58, waters: 47 } },
+  maya: { frameId: 'neon_phoenix', companionId: 'electric_phoenix', form: 3, accessory: 'star_pendant', stats: { name: 'Blaze', stage: 3, adoptedAt: Date.now() - 23 * DAY, xp: 690, careDays: 14, feeds: 26, waters: 21 } },
+  jordan: { frameId: 'shadow_wolf', companionId: 'blue_flame_wolf', form: 2, accessory: 'storm_scarf', stats: { name: 'Shadow', stage: 2, adoptedAt: Date.now() - 9 * DAY, xp: 210, careDays: 6, feeds: 9, waters: 8 } },
+  riley: { frameId: 'blue_flame', companionId: null, form: null, accessory: null, stats: null },
 };
 
 export class RewardRefused extends Error {
@@ -228,11 +233,12 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     return {
       mode, ready, eco, owned, pantry, care, showcase, today, activeCompanionId,
       blocker: (type, itemId, qty) => purchaseBlocker(view(), eco, { type, itemId, qty, at: Date.now() }),
-      async buy(type, itemId) {
-        const blocked = purchaseBlocker(view(), eco, { type, itemId, at: Date.now() });
+      async buy(type, itemId, rawName) {
+        const name = type === 'companion' ? normalizeName(rawName ?? '') : undefined;
+        const blocked = purchaseBlocker(view(), eco, { type, itemId, at: Date.now() }) ?? (name !== undefined ? nameProblem(name) : null);
         if (blocked) throw new RewardRefused(blocked);
-        if (mode === 'demo') { runDemo(st => purchase(st, eco, { type, itemId, at: Date.now() })); return; }
-        await liveCall(({ db, lr }) => lr.buyItem(db, me, eco, type, itemId));
+        if (mode === 'demo') { runDemo(st => purchase(st, eco, { type, itemId, name, at: Date.now() })); return; }
+        await liveCall(({ db, lr }) => lr.buyItem(db, me, eco, type, itemId, name));
       },
       async buyFood(foodId, qty) {
         const blocked = purchaseBlocker(view(), eco, { type: 'food', itemId: foodId, qty, at: Date.now() });
@@ -260,6 +266,13 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       async setAccessory(companionId, accessory) {
         if (mode === 'demo') { runDemo(st => giveAccessory(st, eco, companionId, accessory)); return; }
         await liveCall(({ db, lr }) => lr.setCompanionAccessory(db, me, eco, companionId, accessory));
+      },
+      async rename(companionId, rawName) {
+        const name = normalizeName(rawName);
+        const blocked = renameBlocker(view(), eco, companionId, name);
+        if (blocked) throw new RewardRefused(blocked);
+        if (mode === 'demo') { runDemo(st => renameLocal(st, eco, { companionId, name, careId: `care_${nonce()}`, at: Date.now() })); return name; }
+        return liveCall(({ db, lr }) => lr.renameCompanion(db, me, eco, companionId, name));
       },
       async setShowcase(s) {
         const blocked = showcaseBlocker(view(), eco, s);

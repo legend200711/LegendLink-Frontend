@@ -6,7 +6,7 @@ import { DEFAULT_ECONOMY as ECO, evoReq, mergeEconomy, priceOf } from '../src/fe
 import { COMPANIONS, STAGE_COUNT } from '../src/features/flames/rewards/catalog';
 import {
   careBlocker, careFor, categoryFor, companionOf, earnedAchievements, earnMedia, emptyRewards, evolutionProgress, evolve, feed, giveAccessory,
-  metersNow, purchase, purchaseBlocker, setShowcase, type RewardsState,
+  metersNow, nameProblem, normalizeName, purchase, purchaseBlocker, rename, renameBlocker, safeName, setShowcase, type RewardsState,
 } from '../src/features/flames/rewards/logic';
 
 const T = Date.UTC(2026, 11, 6, 12);
@@ -102,7 +102,7 @@ describe('profile frames', () => {
 });
 
 describe('companions', () => {
-  const owned = (st = rich(2000)) => ok(purchase(st, ECO, { type: 'companion', itemId: 'frost_fox', at: T }));
+  const owned = (st = rich(2000)) => ok(purchase(st, ECO, { type: 'companion', itemId: 'frost_fox', name: 'Rime', at: T }));
   const comp = (st: RewardsState, id = 'frost_fox') => companionOf(st.owned[`companion_${id}`], ECO);
   const LOW = mergeEconomy({
     evolution: { all: { s2: { totalXp: 25, feedXp: 15, waterXp: 10, careXp: 0, careDays: 2 }, s3: { totalXp: 27, feedXp: 15, waterXp: 10, careXp: 2, careDays: 2 } } },
@@ -215,7 +215,7 @@ describe('companions', () => {
     expect(comp(st).accessory).toBe('rune_collar');
     expect(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', form: 2 })).toEqual({ ok: false, reason: 'form_locked' });
     st = ok(setShowcase(st, ECO, { frameId: null, companionId: 'frost_fox', form: 1 }));
-    expect(st.showcase).toEqual({ frameId: null, companionId: 'frost_fox', form: 1, accessory: 'rune_collar' });
+    expect(st.showcase).toEqual({ frameId: null, companionId: 'frost_fox', form: 1, accessory: 'rune_collar', stats: expect.objectContaining({ name: 'Rime', stage: 1 }) });
     expect(setShowcase(st, ECO, { frameId: null, companionId: 'ice_bear', form: 1 })).toEqual({ ok: false, reason: 'companion_locked' });
   });
 
@@ -235,5 +235,82 @@ describe('companions', () => {
     expect(metersNow(comp(st), ECO, year).hydration).toBe(55);
     expect(st.owned.companion_frost_fox).toBeDefined(); // never lost
     expect(earnedAchievements(comp(st))).toEqual(['first_drink']);
+  });
+});
+
+describe('companion names', () => {
+  const adopt = (name?: string, st = rich(2000)) => purchase(st, ECO, { type: 'companion', itemId: 'blue_flame_wolf', name, at: T });
+  const wolf = (st: RewardsState) => companionOf(st.owned.companion_blue_flame_wolf, ECO);
+  let n = 0;
+  const id = () => `care_name${String(++n).padStart(4, '0')}`;
+
+  test('names are tidied and checked the same way as the server', () => {
+    expect(normalizeName('  Shadow   Wolf \n')).toBe('Shadow Wolf');
+    for (const good of ['Shadow', 'Reaper', 'Blaze', 'Storm', 'R2', 'Zoë', 'Ryū the Bold', 'Mr. Fluffy', "D'Artagnan", 'Jean-Luc', 'S'.repeat(20), '影']) {
+      expect([good, nameProblem(normalizeName(good))]).toEqual([good, null]);
+    }
+    expect(nameProblem('')).toBe('name_required');
+    expect(nameProblem('S'.repeat(21))).toBe('name_too_long');
+    for (const bad of ['<b>Shadow</b>', 'a&b', '-Shadow', 'Shadow.', 'Two  spaces', 'tab\tname', 'emoji 🐺', 'line\nbreak', '"quoted"', '\u202Eevil']) {
+      expect([bad, nameProblem(bad)]).toEqual([bad, expect.stringMatching(/^name_/)]);
+    }
+    expect(safeName('<script>')).toBeNull();
+    expect(safeName(42)).toBeNull();
+    expect(safeName('Shadow')).toBe('Shadow');
+  });
+
+  test('adopting needs a valid name and saves it with the companion', () => {
+    expect(adopt()).toEqual({ ok: false, reason: 'name_required' });
+    expect(adopt('<b>x</b>')).toEqual({ ok: false, reason: 'name_invalid' });
+    const st = ok(adopt('Shadow'));
+    expect(wolf(st)).toMatchObject({ name: 'Shadow', customName: 'Shadow', previousNames: [], stage: 1 });
+    expect(st.wallet.spent).toBe(priceOf(ECO, 'companion', 'blue_flame_wolf'));
+    expect(adopt('Shadow', st)).toEqual({ ok: false, reason: 'owned' }); // never charged twice
+  });
+
+  test('the name stays through every evolution', () => {
+    const LOW = mergeEconomy({ evolution: { all: { s2: { totalXp: 1, feedXp: 0, waterXp: 0, careXp: 0, careDays: 0 }, s3: { totalXp: 1, feedXp: 0, waterXp: 0, careXp: 0, careDays: 0 }, s4: { totalXp: 1, feedXp: 0, waterXp: 0, careXp: 0, careDays: 0 } } } });
+    let st = ok(adopt('Shadow'));
+    st = ok(careFor(st, LOW, { companionId: 'blue_flame_wolf', kind: 'pet', careId: id(), at: T }));
+    for (const stage of [2, 3, 4]) {
+      st = ok(evolve(st, LOW, { companionId: 'blue_flame_wolf', careId: id(), at: T }));
+      expect(wolf(st)).toMatchObject({ stage, name: 'Shadow' });
+    }
+  });
+
+  test('renaming keeps the adoption date, care and evolution, and records previous names', () => {
+    let st = ok(adopt('Shadow'));
+    st = ok(careFor(st, ECO, { companionId: 'blue_flame_wolf', kind: 'water', careId: id(), at: T }));
+    st = ok(setShowcase(st, ECO, { frameId: null, companionId: 'blue_flame_wolf', form: 1 }));
+    const spent = st.wallet.spent;
+    expect(renameBlocker(st, ECO, 'blue_flame_wolf', 'Shadow')).toBe('same_name');
+    expect(renameBlocker(st, ECO, 'frost_fox', 'Rime')).toBe('not_owned');
+    expect(rename(st, ECO, { companionId: 'blue_flame_wolf', name: '', careId: id(), at: T })).toEqual({ ok: false, reason: 'name_required' });
+    st = ok(rename(st, ECO, { companionId: 'blue_flame_wolf', name: 'Reaper', careId: id(), at: T + 1000 }));
+    expect(wolf(st)).toMatchObject({ name: 'Reaper', previousNames: ['Shadow'], at: T, waters: 1, waterXp: 10, lastRenamedAt: T + 1000 });
+    expect(st.care[0]).toMatchObject({ kind: 'rename', from: 'Shadow', to: 'Reaper', xp: 0 });
+    expect(st.care.filter(c => c.kind === 'water')).toHaveLength(1);
+    expect(st.wallet.spent).toBe(spent); // free
+    expect(st.showcase.stats).toMatchObject({ name: 'Reaper', waters: 1, adoptedAt: T });
+    for (let i = 1; i <= 12; i++) st = ok(rename(st, ECO, { companionId: 'blue_flame_wolf', name: `Name ${i}`, careId: id(), at: T }));
+    expect(wolf(st).previousNames).toEqual(['Name 2', 'Name 3', 'Name 4', 'Name 5', 'Name 6', 'Name 7', 'Name 8', 'Name 9', 'Name 10', 'Name 11']);
+    expect(wolf(st).previousNames).toHaveLength(10);
+    expect(wolf(st).previousNames.at(-1)).toBe('Name 11');
+  });
+
+  test('profile details follow the companion; hiding clears them', () => {
+    let st = ok(adopt('Blaze'));
+    st = ok(setShowcase(st, ECO, { frameId: null, companionId: 'blue_flame_wolf', form: 1 }));
+    expect(st.showcase.stats).toEqual({ name: 'Blaze', stage: 1, adoptedAt: T, xp: 0, careDays: 0, feeds: 0, waters: 0 });
+    st = ok(careFor(st, ECO, { companionId: 'blue_flame_wolf', kind: 'play', careId: id(), at: T }));
+    expect(st.showcase.stats).toMatchObject({ xp: ECO.care.play.xp, careDays: 1 });
+    st = ok(setShowcase(st, ECO, { frameId: null, companionId: null, form: null }));
+    expect(st.showcase).toMatchObject({ companionId: null, stats: null });
+  });
+
+  test('companions adopted before names use their catalog name', () => {
+    const legacy = { key: 'companion_mystic_cat', type: 'companion' as const, itemId: 'mystic_cat', at: T, xp: 10 };
+    expect(companionOf(legacy, ECO)).toMatchObject({ name: 'Luma', previousNames: [] });
+    expect(companionOf({ ...legacy, customName: '<b>bad</b>' }, ECO).name).toBe('Luma'); // unsafe stored text is never shown
   });
 });

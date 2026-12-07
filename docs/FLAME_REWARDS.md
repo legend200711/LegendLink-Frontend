@@ -80,6 +80,41 @@ from `meters.start`) and records the transaction, all in one batch. It also bump
 never be charged twice, because the transaction id is fixed. Raise `maxCompanions` to allow more
 companions later: the data model already keeps each one separately.
 
+### Names
+
+Adopting has two steps: the evolution preview, then a **naming screen**. The member must enter a
+name and sees it on a glowing nameplate with each of the four forms before paying. Points are
+taken only after the name is accepted and the adoption is saved. The example names (Shadow,
+Reaper, Blaze, Storm and the catalog names) are only suggestions.
+
+- **Rules for names.** A name has 1–20 letters or numbers in any language. Single spaces,
+  apostrophes, hyphens and dots are allowed between them. The app tidies spaces before saving.
+  The same pattern is checked in the app (`NAME_RE` in `rewards/logic.ts`) and by the server
+  (`flameNameOk` in `firestore.rules`). Stored names are checked again before display, and React
+  escapes all text, so names can never inject markup.
+- **Evolution never touches the name.** The rules allow only `stage` and `lastCare` to change on
+  an evolution.
+- **Renaming** is in the Sanctuary (**Rename**). You type the new name, then confirm it. It is
+  free. Only `customName`, `previousNames`, `lastRenamedAt` and `lastCare` may change. The old name
+  is added to `previousNames` (the newest 10 are kept) and a `care/` entry `{kind: 'rename', from,
+  to}` is written. That entry shows in the companion history under **Names**. The adoption date,
+  care history, experience and evolution stay the same. A rename cost is not implemented. If you
+  want one later, it would need a wallet transaction like the food purchase.
+- Only the owner can rename: everything under `flameWallets/{uid}` is owner-only.
+- **Companions adopted before names existed** have no `customName`. They show their catalog name
+  (for example Kael) and can be given a name with Rename. That name goes into their name history.
+
+How the suggested fields map to the companion record `flameWallets/{uid}/owned/companion_<id>`:
+
+| Suggested | Stored as |
+|---|---|
+| companionId, companionType | `itemId` (and the document id); the species comes from the catalog |
+| ownerId | the `{uid}` in the path (only the owner can read or write it) |
+| customName, previousNames, lastRenamedAt | `customName`, `previousNames`, `lastRenamedAt` |
+| currentEvolutionStage | `stage` |
+| adoptionDate | `at` |
+| profileVisibility | `flameShowcase/{uid}`: the companion is visible while it is the displayed companion |
+
 ### Care: food, water, play and petting
 
 | Action | Costs | Changes | History |
@@ -120,8 +155,13 @@ fields. Nothing is lost.
 - `flameWallets/{uid}` and everything under it can be read only by its owner. That includes the
   balance, ledger, owned items, pantry, slots and care history.
 - `flameShowcase/{uid}` is public to signed-in members. It holds only the equipped frame and the
-  displayed companion, its form (stage) and accessory. The rules check that the companion is
-  owned, the form has been reached and the accessory is the one it is wearing.
+  displayed companion: its form (stage), accessory, name, current stage, adoption date, XP, days
+  cared for, meals and waterings. The rules check that each value is a copy of the member's own
+  companion record and that the form has been reached. Care, evolution and renames update it in
+  the same transaction while the companion is displayed.
+- **Profile visibility.** The member turns **Show on my profile** on or off in the Sanctuary.
+  When it is off, the showcase holds no companion details at all. Flame Points never appear on a
+  profile.
 
 ## Configuring the economy
 

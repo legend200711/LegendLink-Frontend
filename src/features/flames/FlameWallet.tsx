@@ -14,6 +14,7 @@ import { dayLabel, formatOffset, isValidZone, offsetForZone, type WalletTx } fro
 import { COMPANION_BY_ID, FOOD_BY_ID, FRAME_BY_ID } from './rewards/catalog';
 import { useRewards } from './rewards/RewardsProvider';
 import { CompanionsTab, EarnPanel, FramesTab, RewardsNav, SpendPanel } from './rewards/RewardsUI';
+import { companionName } from './rewards/logic';
 import './flames.css';
 
 const PAGE = 25;
@@ -38,7 +39,7 @@ function txTitle(t: WalletTx, friendName?: string): string {
     if (t.itemType === 'frame') return `Unlocked ${FRAME_BY_ID.get(t.itemId ?? '')?.name ?? 'a frame'}`;
     if (t.itemType === 'companion') {
       const c = COMPANION_BY_ID.get(t.itemId ?? '');
-      return `Adopted ${c ? `${c.name} the ${c.title}` : 'a companion'}`;
+      return `Adopted ${c ? `a ${c.title}` : 'a companion'}`;
     }
     return `Bought ${t.qty ?? 1} ${FOOD_BY_ID.get(t.itemId ?? '')?.name ?? 'food'}`;
   }
@@ -95,11 +96,11 @@ function WalletView() {
           feedings.length ? (
             <ul className="fz-ledger" aria-label="Companion feeding history">
               {feedings.slice(0, shown).map(f => {
-                const c = COMPANION_BY_ID.get(f.companionId);
+                const c = COMPANION_BY_ID.get(f.companionId) ? companionName(rewards.owned[`companion_${f.companionId}`] ?? { itemId: f.companionId }) : null;
                 return (
                   <li key={f.id}>
                     <span className="rw-food-emoji" aria-hidden="true">{FOOD_BY_ID.get(f.foodId ?? '')?.emoji ?? '🍽️'}</span>
-                    <span className="fz-tx-main"><b>Fed {c?.name ?? 'companion'} {FOOD_BY_ID.get(f.foodId ?? '')?.name ?? ''}</b><small>{new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
+                    <span className="fz-tx-main"><b>Fed {c ?? 'companion'} {FOOD_BY_ID.get(f.foodId ?? '')?.name ?? ''}</b><small>{new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
                     <span className="fz-amount">+{f.xp} XP</span>
                   </li>
                 );

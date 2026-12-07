@@ -2,16 +2,17 @@
  * Legendary Companions screens inside Friends → Flame Wallet:
  *   /friends/wallet/companions              the Sanctuary of my companion (the Shop if I have none)
  *   /friends/wallet/companions/shop         Companion Shop
- *   /friends/wallet/companions/shop/:id     one companion: every evolution stage, abilities, accessories, adopt
+ *   /friends/wallet/companions/shop/:id     one companion: every evolution stage, abilities, accessories, then naming and adoption
  *   /friends/wallet/companions/:id          the Sanctuary of a companion I own
  * Plus the public showcase shown on profiles.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Award, ChevronLeft, ChevronRight, Droplets, Eye, Gamepad2, Hand, History, Lock, PawPrint, Play, ShoppingBag, Sparkles, Star, Store, Utensils, Wand2, X,
+  Award, ChevronLeft, ChevronRight, Droplets, Eye, Gamepad2, Hand, History, Lock, PawPrint, Pencil, Play, ShoppingBag, Sparkles, Star, Store, Utensils, Wand2, X,
 } from 'lucide-react';
-import { DemoBadge, EmptyState, Panel, Pill, Segmented } from '../../../components/ui';
-import { useConfirm, useToast } from '../../../components/feedback';
+import { Modal } from '../../../components/Modal';
+import { DemoBadge, EmptyState, Panel, Pill, Segmented, Toggle } from '../../../components/ui';
+import { useToast } from '../../../components/feedback';
 import { navigate } from '../../../lib/router';
 import { cx } from '../../../lib/util';
 import { useFlames } from '../FlamesProvider';
@@ -21,14 +22,15 @@ import {
 import { CompanionArt } from './CompanionArt';
 import { EVO_FIELDS, evoReq, priceOf, unlockEarnedOf, type CareKind } from './economy';
 import {
-  accessoryStage, accessoryUnlocked, careReadyAt, companionOf, earnedAchievements, EVO_LABEL, evolutionProgress, hungerLabel, metersNow, moodLabel,
-  ownedCompanions, thirstLabel, type CareEntry, type Companion,
+  accessoryStage, accessoryUnlocked, careReadyAt, companionName, companionOf, earnedAchievements, EVO_LABEL, evolutionProgress, hungerLabel, metersNow, moodLabel,
+  NAME_MAX, nameProblem, normalizeName, ownedCompanions, REASON_TEXT, safeName, thirstLabel, type CareEntry, type Companion,
 } from './logic';
 import { useRewards, useShowcase } from './RewardsProvider';
 import './rewards.css';
 
 const pts = (n: number) => `${n.toLocaleString()} pts`;
 const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const day = (at: number) => new Date(at).toLocaleDateString([], { dateStyle: 'medium' });
 const stageName = (c: CompanionDef, stage: number) => c.stages[Math.min(STAGE_COUNT, Math.max(1, stage)) - 1].name;
 
 function useErrors() {
@@ -92,7 +94,7 @@ function CompanionShop({ selected }: { selected?: string }) {
         <div>
           <small className="rw-eyebrow">COMPANION SHOP {r.mode === 'demo' && <DemoBadge />}</small>
           <h2>Adopt a companion. Raise a legend.</h2>
-          <p>Every companion starts as a baby and evolves through four forms as you feed it, give it water, play and keep caring for it. Preview every form, all the way to its final legendary appearance, before you adopt.</p>
+          <p>Every companion starts as a baby and evolves through four forms as you feed it, give it water, play and keep caring for it. Preview every form, all the way to its final legendary appearance, then give it a name of your own when you adopt.</p>
           <div className="chip-row">
             <Pill tone="muted">{pts(flames.wallet.balance)} available</Pill>
             <Pill tone={slotsLeft ? 'blue' : 'green'}>{slotsLeft ? `You can adopt ${slotsLeft === 1 ? 'one companion' : `${slotsLeft} companions`}` : 'Your companion slot is filled'}</Pill>
@@ -110,12 +112,12 @@ function CompanionShop({ selected }: { selected?: string }) {
             const price = priceOf(r.eco, 'companion', c.id);
             return (
               <li key={c.id} className={cx('rw-card rw-shop-card', owned && 'owned')} data-testid={`shop-${c.id}`}>
-                <div className="rw-shop-art"><CompanionArt species={c.species} stage={1} size={112} label={`${c.name}, ${c.stages[0].name}`} /></div>
+                <div className="rw-shop-art"><CompanionArt species={c.species} stage={1} size={112} label={`${c.title}, ${c.stages[0].name}`} /></div>
                 <div className="rw-card-body">
-                  <b>{c.name}</b>
-                  <small>{c.title} · starts as a {c.stages[0].name}</small>
+                  <b>{c.title}</b>
+                  <small>Starts as a {c.stages[0].name} · you choose its name</small>
                 </div>
-                <ol className="rw-evo-strip" aria-label={`${c.name}’s evolution stages`}>
+                <ol className="rw-evo-strip" aria-label={`${c.title} evolution stages`}>
                   {c.stages.map((st, i) => (
                     <li key={i} title={`Stage ${i + 1}: ${st.name}`}>
                       <CompanionArt species={c.species} stage={i + 1} size={40} still />
@@ -160,44 +162,30 @@ function StageTabs({ c, value, onChange, reached }: { c: CompanionDef; value: nu
 function ShopDetail({ id }: { id: string }) {
   const r = useRewards();
   const flames = useFlames();
-  const confirm = useConfirm();
-  const toast = useToast();
-  const onError = useErrors();
   const c = COMPANION_BY_ID.get(id)!;
   const owned = r.owned[`companion_${id}`];
   const reached = owned ? companionOf(owned, r.eco).stage : 0;
   const [stage, setStage] = useState(1);
-  const [busy, setBusy] = useState(false);
+  const [naming, setNaming] = useState(false);
   const price = priceOf(r.eco, 'companion', id);
   const block = owned ? null : r.blocker('companion', id);
   const st = c.stages[stage - 1];
   const req = stage > 1 ? evoReq(r.eco, id, stage) : null;
   const theme = STAGE_THEMES[stage - 1];
+  useEffect(() => { window.scrollTo?.({ top: 0 }); }, [naming]);
 
-  const adopt = async () => {
-    const ok = await confirm({
-      title: `Adopt ${c.name} the ${c.title}?`,
-      body: `${pts(price)} will be taken from your Flame Wallet. ${c.name} starts as a ${c.stages[0].name} and is yours to keep forever.`,
-      confirmLabel: `Adopt for ${pts(price)}`,
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      await r.buy('companion', id);
-      toast(`${c.name} has joined your Sanctuary!`, 'success');
-      navigate(`/friends/wallet/companions/${id}`);
-    } catch (err) { onError(err); } finally { setBusy(false); }
-  };
+  // Adoption, step 2: choose its name. Only reachable while it can be adopted.
+  if (naming && !owned && !block) return <NamingStep c={c} price={price} onBack={() => setNaming(false)} />;
 
   return (
     <>
       <a className="btn btn-ghost btn-sm rw-back" href="#/friends/wallet/companions/shop"><ChevronLeft size={15} aria-hidden="true" /> All companions</a>
-      <section className="rw-detail rw-preview" aria-label={`${c.name} the ${c.title}: evolution preview`}>
+      <section className="rw-detail rw-preview" aria-label={`${c.title}: evolution preview`}>
         <div className={cx('rw-stage-view', `theme-${theme.key}`)}>
           <span className={cx('rw-stage-badge', stage <= reached ? 'reached' : 'future')} data-testid="preview-badge">
             {stage <= reached ? 'Unlocked form' : owned ? 'Future evolution · preview' : stage === 1 ? 'Starting form · preview' : stage === STAGE_COUNT ? 'Final legendary form · preview' : 'Future evolution · preview'}
           </span>
-          <CompanionArt species={c.species} stage={stage} size={240} label={`${c.name}: stage ${stage}, ${st.name}`} />
+          <CompanionArt species={c.species} stage={stage} size={240} label={`${c.title}: stage ${stage}, ${st.name}`} />
           <div className="rw-stage-arrows">
             <button type="button" className="btn btn-ghost btn-sm" disabled={stage <= 1} onClick={() => setStage(s => s - 1)} aria-label="Previous stage"><ChevronLeft size={16} aria-hidden="true" /></button>
             <b data-testid="preview-stage-name">Stage {stage} · {st.name}</b>
@@ -205,8 +193,8 @@ function ShopDetail({ id }: { id: string }) {
           </div>
         </div>
         <div className="rw-detail-info">
-          <small className="rw-eyebrow">{c.title.toUpperCase()}</small>
-          <h2>{c.name}</h2>
+          <small className="rw-eyebrow">LEGENDARY COMPANION</small>
+          <h2>{c.title}</h2>
           <p>{c.personality}</p>
           <div className="chip-row">{c.traits.map(t => <Pill key={t} tone="muted">{t}</Pill>)}<Pill tone="blue">Loves {FOOD_BY_ID.get(c.favoriteFood)?.name}</Pill></div>
           <div className="rw-stage-card">
@@ -218,13 +206,13 @@ function ShopDetail({ id }: { id: string }) {
             ) : <small className="muted">Every companion starts here.</small>}
           </div>
           {owned ? (
-            <div className="rw-unlock"><Pill tone="green">In your Sanctuary</Pill><a className="btn btn-primary" href={`#/friends/wallet/companions/${id}`}><PawPrint size={15} aria-hidden="true" /> Visit {c.name}</a></div>
+            <div className="rw-unlock"><Pill tone="green">In your Sanctuary</Pill><a className="btn btn-primary" href={`#/friends/wallet/companions/${id}`}><PawPrint size={15} aria-hidden="true" /> Visit {companionName(owned)}</a></div>
           ) : (
             <div className="rw-unlock">
               {price > 0 ? (
                 <>
                   <span className="rw-price big"><Sparkles size={16} aria-hidden="true" /> {pts(price)}</span>
-                  <button type="button" className="btn btn-primary" disabled={Boolean(block) || busy} onClick={adopt} data-testid="adopt">{block === 'locked' ? <><Lock size={15} aria-hidden="true" /> Locked</> : `Adopt ${c.name}`}</button>
+                  <button type="button" className="btn btn-primary" disabled={Boolean(block)} onClick={() => setNaming(true)} data-testid="adopt">{block === 'locked' ? <><Lock size={15} aria-hidden="true" /> Locked</> : <>Adopt and name <ChevronRight size={15} aria-hidden="true" /></>}</button>
                   {block === 'insufficient' && <small className="rw-req">You have {pts(flames.wallet.balance)} · {pts(price - flames.wallet.balance)} more needed. Keep your Flame Streaks going and share photos and videos to earn more.</small>}
                   {block === 'locked' && <small className="rw-req">Earn {pts(unlockEarnedOf(r.eco, 'companion', id))} in total to unlock.</small>}
                   {block === 'companion_limit' && <small className="rw-req">You already have a companion. For now each member raises one companion.</small>}
@@ -247,7 +235,7 @@ function ShopDetail({ id }: { id: string }) {
         </ol>
       </Panel>
 
-      <Panel title="Accessories" subtitle={`What ${c.name} can wear once adopted. Each unlocks at an evolution stage.`}>
+      <Panel title="Accessories" subtitle={`What your ${c.title} can wear once adopted. Each unlocks at an evolution stage.`}>
         <ul className="rw-acc-list">
           {ACCESSORIES.map(a => (
             <li key={a.id}>
@@ -259,6 +247,182 @@ function ShopDetail({ id }: { id: string }) {
         </ul>
       </Panel>
     </>
+  );
+}
+
+// ─── Naming ───────────────────────────────────────────────────────────────────
+
+/** A glowing nameplate: the companion's name above its current form. */
+function Nameplate({ name, form, placeholder, testid }: { name: string; form: string; placeholder?: boolean; testid?: string }) {
+  return (
+    <div className={cx('rw-nameplate', placeholder && 'placeholder')}>
+      <b data-testid={testid}>{name}</b>
+      <span>{form}</span>
+    </div>
+  );
+}
+
+/** Name input with live checking (the same checks the server makes). */
+function NameField({ value, onChange, problem, showProblem, placeholder, inputRef, testid }: {
+  value: string; onChange: (v: string) => void; problem: string | null; showProblem: boolean; placeholder: string;
+  inputRef?: React.RefObject<HTMLInputElement>; testid: string;
+}) {
+  const id = useId();
+  const length = [...normalizeName(value)].length;
+  const err = showProblem && problem ? REASON_TEXT[problem] : null;
+  return (
+    <div className="rw-name-field">
+      <label htmlFor={id}>Companion name</label>
+      <input
+        id={id} ref={inputRef} value={value} onChange={e => onChange(e.target.value)} maxLength={NAME_MAX * 2} placeholder={placeholder}
+        autoComplete="off" autoCapitalize="words" spellCheck={false} enterKeyHint="done"
+        aria-invalid={Boolean(err)} aria-describedby={`${id}-help`} data-testid={testid}
+      />
+      <div id={`${id}-help`} className="rw-name-help">
+        <span className={cx(err && 'err')} role={err ? 'alert' : undefined}>{err ?? 'Letters and numbers, with spaces, apostrophes, hyphens or dots between them.'}</span>
+        <span className={cx('rw-name-count', length > NAME_MAX && 'err')}>{length}/{NAME_MAX}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Adoption, step 2 of 2: the member names their companion, with a live preview, then pays. */
+function NamingStep({ c, price, onBack }: { c: CompanionDef; price: number; onBack: () => void }) {
+  const r = useRewards();
+  const flames = useFlames();
+  const toast = useToast();
+  const onError = useErrors();
+  const [raw, setRaw] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState(1);
+  const input = useRef<HTMLInputElement>(null);
+  const name = normalizeName(raw);
+  const problem = nameProblem(name);
+  const example = c.exampleName ?? c.name;
+  const shown = problem ? null : name;
+  useEffect(() => { input.current?.focus(); }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (problem || busy) return;
+    setBusy(true);
+    try {
+      await r.buy('companion', c.id, name);
+      toast(`${name} has joined your Sanctuary!`, 'success');
+      navigate(`/friends/wallet/companions/${c.id}`);
+    } catch (err) {
+      onError(err);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <button type="button" className="btn btn-ghost btn-sm rw-back" onClick={onBack} disabled={busy}><ChevronLeft size={15} aria-hidden="true" /> Back to the evolution preview</button>
+      <section className="rw-naming" aria-labelledby="rw-naming-title" data-testid="naming-step">
+        <div className={cx('rw-naming-preview', `theme-${STAGE_THEMES[stage - 1].key}`)}>
+          <span className={cx('rw-stage-badge', stage === 1 ? 'reached' : 'future')}>{stage === 1 ? 'Starting form' : stage === STAGE_COUNT ? 'Final legendary form · preview' : 'Future evolution · preview'}</span>
+          <CompanionArt species={c.species} stage={stage} size={220} label={`${shown ?? c.title}, ${stageName(c, stage)}`} />
+          <Nameplate name={shown ?? example} form={stageName(c, stage)} placeholder={!shown} testid="naming-preview-name" />
+        </div>
+        <form className="rw-naming-form" onSubmit={submit} noValidate>
+          <small className="rw-eyebrow">ADOPTION · NAME YOUR COMPANION {r.mode === 'demo' && <DemoBadge />}</small>
+          <h2 id="rw-naming-title">What will you call your {c.title}?</h2>
+          <p className="muted">It keeps this name through every evolution. You can rename it later in the Sanctuary, for free.</p>
+          <NameField value={raw} onChange={v => { setRaw(v); if (v.trim()) setTouched(true); }} problem={problem} showProblem={touched} placeholder={`For example: ${example}`} inputRef={input} testid="name-input" />
+          {!raw && <button type="button" className="btn btn-ghost btn-sm rw-name-suggest" onClick={() => { setRaw(example); setTouched(true); }}>Use the example name “{example}”</button>}
+          <ol className="rw-name-path" aria-label="Its name at every stage">
+            {c.stages.map((st, i) => (
+              <li key={i}>
+                <button type="button" className={cx(stage === i + 1 && 'active')} aria-pressed={stage === i + 1} onClick={() => setStage(i + 1)}>
+                  <CompanionArt species={c.species} stage={i + 1} size={40} still />
+                  <span><b>{shown ?? example}</b><small>{st.name}</small></span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <dl className="rw-naming-cost">
+            <div><dt>Adoption</dt><dd>{pts(price)}</dd></div>
+            <div><dt>Your balance after</dt><dd>{pts(Math.max(0, flames.wallet.balance - price))}</dd></div>
+          </dl>
+          <div className="rw-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy || (touched && Boolean(problem))} data-testid="confirm-adopt">
+              <Sparkles size={15} aria-hidden="true" /> {busy ? 'Adopting…' : shown ? `Adopt ${shown} for ${pts(price)}` : `Adopt for ${pts(price)}`}
+            </button>
+          </div>
+          <p className="rw-fine">Points are only taken once the name is accepted and the adoption is saved. Tapping twice never charges twice.</p>
+        </form>
+      </section>
+    </>
+  );
+}
+
+/** Rename in the Sanctuary: type a new name, then confirm. Free. */
+function RenameDialog({ def, c, open, onClose }: { def: CompanionDef; c: Companion; open: boolean; onClose: () => void }) {
+  const r = useRewards();
+  const toast = useToast();
+  const onError = useErrors();
+  const [raw, setRaw] = useState(c.name);
+  const [step, setStep] = useState<'edit' | 'confirm'>('edit');
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const confirmBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (open) { setRaw(c.name); setStep('edit'); setTouched(false); } }, [open, c.name]);
+  useEffect(() => { if (step === 'confirm') confirmBtn.current?.focus(); else input.current?.focus(); }, [step]);
+  const name = normalizeName(raw);
+  const problem = nameProblem(name) ?? (name === c.name ? 'same_name' : null);
+  const form = stageName(def, c.stage);
+
+  const review = (e?: FormEvent) => {
+    e?.preventDefault();
+    setTouched(true);
+    if (!problem) setStep('confirm');
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      const saved = await r.rename(c.itemId, name);
+      toast(`${c.name} is now called ${saved}.`, 'success');
+      onClose();
+    } catch (err) { onError(err); } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} dismissible={!busy} size="sm" initialFocus={input} className="rw-rename"
+      title={step === 'edit' ? `Rename ${c.name}` : 'Confirm the new name'}
+      footer={step === 'edit' ? (
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" form="rw-rename-form" className="btn btn-primary" disabled={touched && Boolean(problem)} data-testid="rename-save">Save name</button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="btn btn-ghost" onClick={() => setStep('edit')} disabled={busy}>Back</button>
+          <button ref={confirmBtn} type="button" className="btn btn-primary" onClick={save} disabled={busy} data-testid="rename-confirm">{busy ? 'Saving…' : `Rename to ${name}`}</button>
+        </>
+      )}>
+      <div className="rw-rename-preview">
+        <CompanionArt species={def.species} stage={c.stage} accessory={c.accessory} size={96} still />
+        <Nameplate name={problem ? c.name : name} form={form} testid="rename-preview-name" />
+      </div>
+      {step === 'edit' ? (
+        <form id="rw-rename-form" onSubmit={review} noValidate>
+          <NameField value={raw} onChange={v => { setRaw(v); setTouched(true); }} problem={problem} showProblem={touched} placeholder={c.name} inputRef={input} testid="rename-input" />
+        </form>
+      ) : (
+        <div className="rw-rename-confirm" data-testid="rename-confirm-step">
+          <p>Rename <b>{c.name}</b> to <b>{name}</b>?</p>
+          <ul>
+            <li>“{c.name}” is kept in its name history.</li>
+            <li>Its adoption date, care history, experience and evolution stay exactly the same.</li>
+            <li>Renaming is free.</li>
+          </ul>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -283,6 +447,7 @@ function Sanctuary({ id }: { id: string }) {
   const [effect, setEffect] = useState<{ kind: 'eat' | 'drink' | 'xp'; text: string; key: number } | null>(null);
   const [foodOpen, setFoodOpen] = useState(false);
   const [evolving, setEvolving] = useState<{ from: number; to: number } | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const timers = useRef<number[]>([]);
   useEffect(() => setView(c.stage), [c.stage, id]);
   useEffect(() => () => timers.current.forEach(t => window.clearTimeout(t)), []);
@@ -323,14 +488,14 @@ function Sanctuary({ id }: { id: string }) {
     setBusy('acc');
     try {
       await r.setAccessory(id, a);
-      toast(a ? `${def.name} is wearing the ${ACCESSORY_BY_ID.get(a)?.name}.` : 'Accessory taken off.', 'success');
+      toast(a ? `${c.name} is wearing the ${ACCESSORY_BY_ID.get(a)?.name}.` : 'Accessory taken off.', 'success');
     } catch (err) { onError(err); } finally { setBusy(''); }
   };
   const show = async (on: boolean, form = view) => {
     setBusy('show');
     try {
       await r.setShowcase({ frameId: r.showcase.frameId, companionId: on ? id : null, form: on ? form : null });
-      toast(on ? `${def.name} (${stageName(def, form)}) is on your profile.` : `${def.name} is no longer on your profile.`, 'success');
+      toast(on ? `${c.name} (${stageName(def, form)}) is on your profile.` : `${c.name} is no longer on your profile.`, 'success');
     } catch (err) { onError(err); } finally { setBusy(''); }
   };
 
@@ -350,12 +515,12 @@ function Sanctuary({ id }: { id: string }) {
         <div className="chip-row rw-switch" role="group" aria-label="Your companions">
           {mine.map(o => {
             const d = COMPANION_BY_ID.get(o.itemId);
-            return d ? <a key={o.key} className={cx('btn btn-sm', o.itemId === id ? 'btn-primary' : 'btn-ghost')} href={`#/friends/wallet/companions/${o.itemId}`}>{d.name}</a> : null;
+            return d ? <a key={o.key} className={cx('btn btn-sm', o.itemId === id ? 'btn-primary' : 'btn-ghost')} href={`#/friends/wallet/companions/${o.itemId}`}>{companionName(o)}</a> : null;
           })}
         </div>
       )}
 
-      <section className={cx('rw-sanctuary', `theme-${theme.key}`)} aria-label={`${def.name}’s Sanctuary`} data-testid="sanctuary">
+      <section className={cx('rw-sanctuary', `theme-${theme.key}`)} aria-label={`${c.name}’s Sanctuary`} data-testid="sanctuary">
         <div className="rw-sanct-stage">
           <small className="rw-eyebrow">COMPANION SANCTUARY {r.mode === 'demo' && <DemoBadge />}</small>
           {isPreview && <span className="rw-stage-badge future" data-testid="sanctuary-preview">Preview of a future form</span>}
@@ -364,11 +529,14 @@ function Sanctuary({ id }: { id: string }) {
               key={anim?.key ?? 'still'}
               species={def.species} stage={viewing} size={260} accessory={isPreview ? null : c.accessory}
               anim={anim?.id} eating={effect?.kind === 'eat'} drinking={effect?.kind === 'drink'} dim={isPreview}
-              label={`${def.name}, ${stageName(def, viewing)}`}
+              label={`${c.name}, ${stageName(def, viewing)}`}
             />
             {effect && <span key={effect.key} className={cx('rw-pop', effect.kind)} aria-live="polite">{effect.text}</span>}
           </div>
-          <h2 data-testid="sanctuary-name">{def.name}</h2>
+          <div className="rw-name-row">
+            <h2 className="rw-nameplate"><b data-testid="sanctuary-name">{c.name}</b></h2>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRenaming(true)} disabled={busy !== ''} data-testid="rename"><Pencil size={14} aria-hidden="true" /> Rename</button>
+          </div>
           <p className="rw-sanct-sub"><Pill tone="blue" ><span data-testid="sanctuary-stage">Stage {c.stage} of {STAGE_COUNT}</span></Pill> <b>{stageName(def, c.stage)}</b> <span className="muted">· {def.title}</span></p>
         </div>
 
@@ -389,29 +557,36 @@ function Sanctuary({ id }: { id: string }) {
               const wait = ready - now;
               return (
                 <button key={k.kind} type="button" className={cx('btn rw-care', k.kind)} onClick={() => care(k.kind)} disabled={busy !== '' || wait > 0} data-testid={`care-${k.kind}`}
-                  aria-label={wait > 0 ? `${k.label} (ready in ${waitLabel(wait)})` : `${k.label} ${def.name}`}>
+                  aria-label={wait > 0 ? `${k.label} (ready in ${waitLabel(wait)})` : `${k.label} ${c.name}`}>
                   {k.icon}<span>{k.label}</span>{wait > 0 && <small>{waitLabel(wait)}</small>}
                 </button>
               );
             })}
           </div>
 
-          {foodOpen && <FoodDrawer c={def} busy={busy} onFeed={feed} onBuy={buyFood} onClose={() => setFoodOpen(false)} />}
+          {foodOpen && <FoodDrawer c={def} name={c.name} busy={busy} onFeed={feed} onBuy={buyFood} onClose={() => setFoodOpen(false)} />}
 
           <EvolutionCard def={def} c={c} evo={evo} busy={busy !== ''} onEvolve={evolve} onPreview={s => setView(s)} />
         </div>
       </section>
 
-      <Panel title="Forms" subtitle="Forms you’ve reached can be shown here and on your profile. Future forms are previews.">
+      <Panel title="Forms and profile" subtitle="Forms you’ve reached can be shown on your profile. Future forms are previews.">
         <StageTabs c={def} value={viewing} onChange={setView} reached={c.stage} />
+        <div className="rw-visibility" data-testid="profile-visibility">
+          <Toggle
+            checked={displayed} disabled={busy !== ''}
+            onChange={on => show(on, on ? (isPreview ? c.stage : viewing) : viewing)}
+            label={`Show ${c.name} on my profile`}
+            description={displayed
+              ? `Visible to members: ${c.name}, ${stageName(def, r.showcase.form ?? 1)}, its stage, adoption date and care. Your Flame Points stay private.`
+              : `${c.name} is hidden from your profile.`}
+          />
+        </div>
         <div className="rw-actions">
           {isPreview ? (
             <span className="muted small">Reach stage {viewing} to use this form.</span>
           ) : displayed && (r.showcase.form ?? 1) === viewing ? (
-            <>
-              <Pill tone="green">On your profile · {stageName(def, viewing)}</Pill>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== ''} onClick={() => show(false)}>Hide from profile</button>
-            </>
+            <Pill tone="green">On your profile · {stageName(def, viewing)}</Pill>
           ) : (
             <button type="button" className="btn btn-primary btn-sm" disabled={busy !== ''} onClick={() => show(true, viewing)} data-testid="show-on-profile"><Eye size={14} aria-hidden="true" /> Show {stageName(def, viewing)} on my profile</button>
           )}
@@ -456,7 +631,7 @@ function Sanctuary({ id }: { id: string }) {
       <div className="rw-two">
         <Panel title="Statistics">
           <dl className="rw-statlist">
-            <div><dt>Adopted</dt><dd>{new Date(c.at).toLocaleDateString([], { dateStyle: 'medium' })}</dd></div>
+            <div><dt>Adopted</dt><dd data-testid="stat-adopted">{day(c.at)}</dd></div>
             <div><dt>Stage</dt><dd>{c.stage} of {STAGE_COUNT}</dd></div>
             <div><dt>Total experience</dt><dd>{c.xp} XP</dd></div>
             <div><dt>Meals</dt><dd data-testid="stat-feeds">{c.feeds}</dd></div>
@@ -464,6 +639,8 @@ function Sanctuary({ id }: { id: string }) {
             <div><dt>Play times</dt><dd>{c.plays}</dd></div>
             <div><dt>Pets</dt><dd>{c.pets}</dd></div>
             <div><dt>Days cared for</dt><dd>{c.careDays}</dd></div>
+            <div className="wide"><dt>Previous names</dt><dd data-testid="previous-names">{c.previousNames.length ? c.previousNames.slice().reverse().join(' · ') : 'None yet'}</dd></div>
+            {c.lastRenamedAt && <div className="wide"><dt>Last renamed</dt><dd>{day(c.lastRenamedAt)}</dd></div>}
           </dl>
         </Panel>
         <Panel title={<><Award size={16} aria-hidden="true" /> Achievements</>}>
@@ -480,9 +657,11 @@ function Sanctuary({ id }: { id: string }) {
 
       <CareHistory def={def} c={c} entries={r.care.filter(e => e.companionId === id)} />
 
-      <p className="rw-fine">Care is never punishing: {def.name} can’t get sick, run away or be lost, and missed days never undo progress. Meters drift slowly and recover with normal care.</p>
+      <p className="rw-fine">Care is never punishing: {c.name} can’t get sick, run away or be lost, and missed days never undo progress. Meters drift slowly and recover with normal care.</p>
 
-      {evolving && <EvolutionOverlay def={def} from={evolving.from} to={evolving.to} accessory={c.accessory} onDone={() => setEvolving(null)} />}
+      <RenameDialog def={def} c={c} open={renaming} onClose={() => setRenaming(false)} />
+
+      {evolving && <EvolutionOverlay def={def} name={c.name} from={evolving.from} to={evolving.to} accessory={c.accessory} onDone={() => setEvolving(null)} />}
     </>
   );
 }
@@ -501,7 +680,7 @@ function EvolutionCard({ def, c, evo, busy, onEvolve, onPreview }: { def: Compan
     return (
       <div className="rw-evo-card done" data-testid="evolution-card">
         <Sparkles size={18} aria-hidden="true" />
-        <div><b>Final legendary form reached</b><small>{def.name} is a {stageName(def, STAGE_COUNT)}. Keep caring for them; every form stays available.</small></div>
+        <div><b>Final legendary form reached</b><small>{c.name} is a {stageName(def, STAGE_COUNT)}. Keep caring for them; every form stays available.</small></div>
       </div>
     );
   }
@@ -523,13 +702,13 @@ function EvolutionCard({ def, c, evo, busy, onEvolve, onPreview }: { def: Compan
         <button type="button" className="btn btn-primary" disabled={!evo.ready || busy} onClick={onEvolve} data-testid="evolve">
           <Sparkles size={15} aria-hidden="true" /> {evo.ready ? `Evolve into ${stageName(def, evo.next)}` : 'Keep caring to evolve'}
         </button>
-        {!c.feeds && !c.waters && <small className="muted">Feed, water and play with {def.name} to earn experience.</small>}
+        {!c.feeds && !c.waters && <small className="muted">Feed, water and play with {c.name} to earn experience.</small>}
       </div>
     </div>
   );
 }
 
-function FoodDrawer({ c, busy, onFeed, onBuy, onClose }: { c: CompanionDef; busy: Busy; onFeed: (food: string) => void; onBuy: (food: string, qty: number) => void; onClose: () => void }) {
+function FoodDrawer({ c, name, busy, onFeed, onBuy, onClose }: { c: CompanionDef; name: string; busy: Busy; onFeed: (food: string) => void; onBuy: (food: string, qty: number) => void; onClose: () => void }) {
   const r = useRewards();
   const flames = useFlames();
   return (
@@ -556,7 +735,7 @@ function FoodDrawer({ c, busy, onFeed, onBuy, onClose }: { c: CompanionDef; busy
               </span>
               <span className="rw-food-have" data-testid={`have-${f.id}`}>×{have}</span>
               <span className="rw-food-actions">
-                <button type="button" className="btn btn-primary btn-sm" disabled={have < 1 || busy !== ''} onClick={() => onFeed(f.id)} aria-label={`Feed ${f.name} to ${c.name}`}><Utensils size={13} aria-hidden="true" /> Feed</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={have < 1 || busy !== ''} onClick={() => onFeed(f.id)} aria-label={`Feed ${f.name} to ${name}`}><Utensils size={13} aria-hidden="true" /> Feed</button>
                 {price > 0 && <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(b1) || busy !== ''} onClick={() => onBuy(f.id, 1)} aria-label={`Buy 1 ${f.name} for ${price} points`}><ShoppingBag size={13} aria-hidden="true" /> 1 · {price}</button>}
                 {price > 0 && <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(b5) || busy !== ''} onClick={() => onBuy(f.id, 5)} aria-label={`Buy 5 ${f.name} for ${price * 5} points`}>5 · {price * 5}</button>}
               </span>
@@ -569,7 +748,7 @@ function FoodDrawer({ c, busy, onFeed, onBuy, onClose }: { c: CompanionDef; busy
   );
 }
 
-type HistTab = 'all' | 'feed' | 'water' | 'play' | 'evolve';
+type HistTab = 'all' | 'feed' | 'water' | 'play' | 'evolve' | 'rename';
 
 function CareHistory({ def, c, entries }: { def: CompanionDef; c: Companion; entries: CareEntry[] }) {
   const [tab, setTab] = useState<HistTab>('all');
@@ -585,10 +764,11 @@ function CareHistory({ def, c, entries }: { def: CompanionDef; c: Companion; ent
       case 'play': return 'Played together';
       case 'pet': return 'Petted';
       case 'evolve': return `Evolved into ${stageName(def, (e as CareEntry).stage ?? 2)}`;
+      case 'rename': return `Renamed from ${(e as CareEntry).from || 'its old name'} to ${(e as CareEntry).to || c.name}`;
       default: return `Adopted as a ${def.stages[0].name}`;
     }
   };
-  const icon = (k: string) => (k === 'feed' ? <Utensils size={16} /> : k === 'water' ? <Droplets size={16} /> : k === 'play' ? <Gamepad2 size={16} /> : k === 'pet' ? <Hand size={16} /> : <Sparkles size={16} />);
+  const icon = (k: string) => (k === 'feed' ? <Utensils size={16} /> : k === 'water' ? <Droplets size={16} /> : k === 'play' ? <Gamepad2 size={16} /> : k === 'pet' ? <Hand size={16} /> : k === 'rename' ? <Pencil size={16} /> : <Sparkles size={16} />);
   return (
     <Panel title={<><History size={16} aria-hidden="true" /> Companion history</>} action={
       <Segmented<HistTab> size="sm" label="Companion history" value={tab} onChange={v => { setTab(v); setShown(12); }} options={[
@@ -597,11 +777,12 @@ function CareHistory({ def, c, entries }: { def: CompanionDef; c: Companion; ent
         { value: 'water', label: 'Watering' },
         { value: 'play', label: 'Play' },
         { value: 'evolve', label: 'Evolution' },
+        { value: 'rename', label: 'Names' },
       ]} />
     }>
       {list.length ? (
         <>
-          <ul className="fz-ledger rw-history" aria-label={`${def.name}’s history`} data-testid="care-history">
+          <ul className="fz-ledger rw-history" aria-label={`${c.name}’s history`} data-testid="care-history">
             {list.slice(0, shown).map(e => (
               <li key={e.id} className={`k-${e.kind}`}>
                 <span className="rw-hist-icon" aria-hidden="true">{icon(e.kind)}</span>
@@ -612,14 +793,14 @@ function CareHistory({ def, c, entries }: { def: CompanionDef; c: Companion; ent
           </ul>
           {list.length > shown && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShown(n => n + 12)}>Show more</button>}
         </>
-      ) : <EmptyState compact icon={<History size={22} />} title="Nothing here yet" body={`Care for ${def.name} and it will show up here.`} />}
+      ) : <EmptyState compact icon={<History size={22} />} title="Nothing here yet" body={`Care for ${c.name} and it will show up here.`} />}
     </Panel>
   );
 }
 
 // ─── Evolution animation ──────────────────────────────────────────────────────
 
-function EvolutionOverlay({ def, from, to, accessory, onDone }: { def: CompanionDef; from: number; to: number; accessory: string | null; onDone: () => void }) {
+function EvolutionOverlay({ def, name, from, to, accessory, onDone }: { def: CompanionDef; name: string; from: number; to: number; accessory: string | null; onDone: () => void }) {
   const reduced = typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced');
   const [phase, setPhase] = useState<'charge' | 'flash' | 'reveal'>(reduced ? 'reveal' : 'charge');
   const btn = useRef<HTMLButtonElement>(null);
@@ -636,23 +817,23 @@ function EvolutionOverlay({ def, from, to, accessory, onDone }: { def: Companion
     return () => window.removeEventListener('keydown', onKey);
   }, [phase, onDone]);
   return (
-    <div className={cx('rw-evolve', `phase-${phase}`, `theme-${STAGE_THEMES[to - 1].key}`)} role="dialog" aria-modal="true" aria-label={`${def.name} is evolving`} data-testid="evolve-overlay" data-phase={phase}>
+    <div className={cx('rw-evolve', `phase-${phase}`, `theme-${STAGE_THEMES[to - 1].key}`)} role="dialog" aria-modal="true" aria-label={`${name} is evolving`} data-testid="evolve-overlay" data-phase={phase}>
       <div className="rw-evolve-rays" aria-hidden="true" />
       <div className="rw-evolve-ring" aria-hidden="true" />
       <div className="rw-evolve-art">
         {phase === 'reveal'
-          ? <CompanionArt species={def.species} stage={to} accessory={accessory} size={280} anim="roar" label={`${def.name}, ${stageName(def, to)}`} />
+          ? <CompanionArt species={def.species} stage={to} accessory={accessory} size={280} anim="roar" label={`${name}, ${stageName(def, to)}`} />
           : <CompanionArt species={def.species} stage={from} accessory={accessory} size={240} className="rw-evolve-old" />}
       </div>
       <div className="rw-evolve-text" aria-live="assertive">
         {phase === 'reveal' ? (
           <>
             <small className="rw-eyebrow">EVOLUTION COMPLETE · STAGE {to}</small>
-            <h2>{def.name} evolved into {stageName(def, to)}!</h2>
+            <h2>{name} evolved into {stageName(def, to)}!</h2>
             <p>New power: {def.stages[to - 1].ability}. All experience and history are kept{to === STAGE_COUNT ? '. This is the final legendary form.' : '.'}</p>
             <button ref={btn} type="button" className="btn btn-primary" onClick={onDone}>Continue</button>
           </>
-        ) : <h2>{def.name} is evolving…</h2>}
+        ) : <h2>{name} is evolving…</h2>}
       </div>
     </div>
   );
@@ -660,33 +841,58 @@ function EvolutionOverlay({ def, from, to, accessory, onDone }: { def: Companion
 
 // ─── Showcase on profiles ─────────────────────────────────────────────────────
 
-/** A member's displayed companion (profile page). Visible to everyone; no wallet data. */
+/**
+ * A member's displayed companion on their profile: its name, kind, stage, artwork, adoption date
+ * and care summary. Visible to signed-in members; nothing from the wallet. Shown only while the
+ * owner keeps "Show on my profile" on.
+ */
 export function CompanionShowcase({ uid, isMe }: { uid: string; isMe: boolean }) {
   const s = useShowcase(uid);
+  const r = useRewards();
   const c = s?.companionId ? COMPANION_BY_ID.get(s.companionId) : undefined;
   if (!c || !s) {
     if (!isMe) return null;
+    const mine = r.activeCompanionId ? r.owned[`companion_${r.activeCompanionId}`] : undefined;
     return (
       <Panel title={<><PawPrint size={16} aria-hidden="true" /> Legendary Companion</>}>
-        <EmptyState compact icon={<PawPrint size={22} />} title="No companion on your profile yet" body="Adopt a Legendary Companion with Flame Points, raise it and show it off here."
-          action={<button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/friends/wallet/companions')}>Visit companions</button>} />
+        {mine ? (
+          <EmptyState compact icon={<PawPrint size={22} />} title={`${companionName(mine)} is hidden from your profile`} body="Only you can see this note. Turn on “Show on my profile” in the Sanctuary to let members see your companion."
+            action={<button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/friends/wallet/companions')}>Open the Sanctuary</button>} />
+        ) : (
+          <EmptyState compact icon={<PawPrint size={22} />} title="No companion on your profile yet" body="Adopt a Legendary Companion with Flame Points, name it, raise it and show it off here."
+            action={<button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/friends/wallet/companions')}>Visit companions</button>} />
+        )}
       </Panel>
     );
   }
   const form = Math.min(STAGE_COUNT, Math.max(1, s.form ?? 1));
   const st = c.stages[form - 1];
+  const info = s.stats;
+  // Names are checked again before display; showcases from before names existed use the catalog name.
+  const name = safeName(info?.name) ?? c.name;
+  const stage = Math.min(STAGE_COUNT, Math.max(form, info?.stage ?? form));
   return (
-    <section className="rw-showcase glass" aria-label={`${c.name}, Legendary Companion`} data-testid="companion-showcase">
-      <CompanionArt species={c.species} stage={form} accessory={s.accessory} size={132} label={`${c.name}, ${st.name}`} />
+    <section className="rw-showcase glass" aria-label={`${name}, ${isMe ? 'your' : 'their'} Legendary Companion`} data-testid="companion-showcase">
+      <CompanionArt species={c.species} stage={form} accessory={s.accessory} size={132} label={`${name}, ${st.name}`} />
       <div className="rw-showcase-info">
         <small className="rw-eyebrow">LEGENDARY COMPANION</small>
-        <h3>{c.name} <span className="muted">· {st.name}</span></h3>
-        <p>{c.personality}</p>
+        <h3 className="rw-nameplate"><b data-testid="showcase-name">{name}</b></h3>
+        <p className="rw-showcase-kind" data-testid="showcase-kind">{c.title} · {st.name}</p>
         <div className="chip-row">
-          <Pill tone="blue">Stage {form} of {STAGE_COUNT}</Pill>
+          <Pill tone="blue"><span data-testid="showcase-stage">Stage {stage} of {STAGE_COUNT}</span></Pill>
+          {form < stage && <Pill tone="muted">Showing its {st.name} form</Pill>}
           <Pill tone="muted"><Wand2 size={11} aria-hidden="true" /> {st.ability}</Pill>
           {s.accessory && <Pill tone="green">{ACCESSORY_BY_ID.get(s.accessory)?.name}</Pill>}
         </div>
+        {info && (
+          <dl className="rw-showcase-stats">
+            {info.adoptedAt > 0 && <div><dt>Adopted</dt><dd data-testid="showcase-adopted">{day(info.adoptedAt)}</dd></div>}
+            <div><dt>Experience</dt><dd data-testid="showcase-xp">{info.xp.toLocaleString()} XP</dd></div>
+            <div><dt>Days cared for</dt><dd>{info.careDays}</dd></div>
+            <div><dt>Meals</dt><dd>{info.feeds}</dd></div>
+            <div><dt>Waterings</dt><dd>{info.waters}</dd></div>
+          </dl>
+        )}
         {isMe && <a className="btn btn-ghost btn-sm" href={`#/friends/wallet/companions/${c.id}`}>Visit Sanctuary</a>}
       </div>
     </section>
@@ -699,10 +905,11 @@ export function CompanionChip({ uid }: { uid: string }) {
   const c = s?.companionId ? COMPANION_BY_ID.get(s.companionId) : undefined;
   if (!c || !s) return null;
   const form = Math.min(STAGE_COUNT, Math.max(1, s.form ?? 1));
+  const name = safeName(s.stats?.name) ?? c.name;
   return (
-    <span className="rw-chip" title={`${c.name}, ${c.stages[form - 1].name}`}>
+    <span className="rw-chip" title={`${name}, ${c.title} · ${c.stages[form - 1].name}`}>
       <CompanionArt species={c.species} stage={form} accessory={s.accessory} size={26} still />
-      {c.name} · {c.stages[form - 1].name}
+      {name} · {c.stages[form - 1].name}
     </span>
   );
 }

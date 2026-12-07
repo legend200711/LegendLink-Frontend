@@ -37,8 +37,13 @@ export interface StageDef { name: string; description: string; ability: string }
 export interface CompanionDef {
   id: string;
   species: Species;
-  /** The companion's own name. */
+  /**
+   * Default name: shown for companions adopted before members could name them, and as the
+   * naming suggestion when there is no `exampleName`. Members choose their own name on adoption.
+   */
   name: string;
+  /** Example name suggested on the naming screen (never required). */
+  exampleName?: string;
   /** Kind of creature, e.g. "Blue Flame Wolf". */
   title: string;
   personality: string;
@@ -61,7 +66,7 @@ const S = (name: string, description: string, ability: string): StageDef => ({ n
 
 export const COMPANIONS: CompanionDef[] = [
   {
-    id: 'blue_flame_wolf', species: 'wolf', name: 'Kael', title: 'Blue Flame Wolf', favoriteFood: 'storm_steak',
+    id: 'blue_flame_wolf', exampleName: 'Shadow', species: 'wolf', name: 'Kael', title: 'Blue Flame Wolf', favoriteFood: 'storm_steak',
     personality: 'Loyal and brave. Kael runs ahead of the pack and never leaves a friend behind.', traits: ['Loyal', 'Brave', 'Protective'],
     stages: [
       S('Baby Wolf', 'A fluffy pup with oversized paws and a tiny blue spark on its forehead.', 'Puppy sparks when happy'),
@@ -71,7 +76,7 @@ export const COMPANIONS: CompanionDef[] = [
     ],
   },
   {
-    id: 'midnight_dragon', species: 'dragon', name: 'Nyxar', title: 'Midnight Dragon', favoriteFood: 'starlight_cake',
+    id: 'midnight_dragon', exampleName: 'Reaper', species: 'dragon', name: 'Nyxar', title: 'Midnight Dragon', favoriteFood: 'starlight_cake',
     personality: 'Ancient and wise, with a soft spot for whoever keeps the fire burning.', traits: ['Wise', 'Proud', 'Fierce'],
     stages: [
       S('Dragon Hatchling', 'Fresh from its egg, with nub horns and a curious smile.', 'Tiny smoke puffs'),
@@ -81,7 +86,7 @@ export const COMPANIONS: CompanionDef[] = [
     ],
   },
   {
-    id: 'electric_phoenix', species: 'phoenix', name: 'Volta', title: 'Electric Phoenix', favoriteFood: 'ember_berries',
+    id: 'electric_phoenix', exampleName: 'Blaze', species: 'phoenix', name: 'Volta', title: 'Electric Phoenix', favoriteFood: 'ember_berries',
     personality: 'Bright, restless and optimistic. Volta rises again after every setback.', traits: ['Optimistic', 'Energetic', 'Resilient'],
     stages: [
       S('Phoenix Chick', 'A round little chick with a single flickering crest feather.', 'Warm glow'),
@@ -91,7 +96,7 @@ export const COMPANIONS: CompanionDef[] = [
     ],
   },
   {
-    id: 'shadow_panther', species: 'panther', name: 'Onyx', title: 'Shadow Panther', favoriteFood: 'frost_fish',
+    id: 'shadow_panther', exampleName: 'Storm', species: 'panther', name: 'Onyx', title: 'Shadow Panther', favoriteFood: 'frost_fish',
     personality: 'Quiet and observant. Onyx moves unseen and notices everything.', traits: ['Calm', 'Stealthy', 'Focused'],
     stages: [
       S('Panther Cub', 'A soft black cub with bright curious eyes.', 'Silent pounce'),

@@ -332,3 +332,64 @@ a.rw-card:hover { transform: translateY(-2px); border-color: var(--line-glow); }
 .rw-price { white-space: nowrap; }
 .btn.rw-care { display: grid; justify-items: center; align-content: center; gap: 3px; height: auto; }
 .rw-acc-list .pill { flex: none; }
+
+/* ── Companion names ──────────────────────────────────────────────────────── */
+/* Glowing nameplate: steady neon glow, no flashing. */
+.rw-nameplate { display: inline-grid; justify-items: center; gap: 2px; margin: 0; padding: 6px 18px 7px; border-radius: 14px; background: linear-gradient(180deg, rgba(8, 20, 44, 0.92), rgba(3, 7, 16, 0.92)); border: 1px solid rgba(var(--stage-glow, 0, 166, 255), 0.55); box-shadow: 0 0 18px rgba(var(--stage-glow, 0, 166, 255), 0.28), inset 0 0 12px rgba(var(--stage-glow, 0, 166, 255), 0.12); max-width: 100%; }
+.rw-nameplate b { font: 800 1.45rem/1.15 var(--font-display); color: var(--white, #fff); letter-spacing: 0.01em; text-shadow: 0 0 10px rgba(var(--stage-glow, 0, 166, 255), 0.85), 0 0 2px rgba(255, 255, 255, 0.6); overflow-wrap: anywhere; }
+.rw-nameplate span { font: 600 0.74rem var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--neon-green); }
+.rw-nameplate.placeholder b { color: var(--muted); text-shadow: none; font-style: italic; opacity: 0.75; }
+h2.rw-nameplate b { font-size: 1.8rem; }
+.rw-name-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.rw-showcase h3.rw-nameplate { justify-self: start; padding: 4px 14px; }
+.rw-showcase h3.rw-nameplate b { font-size: 1.25rem; }
+.rw-showcase .rw-showcase-kind { color: var(--ice); font-weight: 600; }
+.rw-showcase-stats { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.rw-showcase-stats div { padding: 4px 10px; border-radius: 10px; background: rgba(5, 9, 20, 0.55); border: 1px solid var(--line); }
+.rw-showcase-stats dt { font-size: 0.68rem; color: var(--muted); }
+.rw-showcase-stats dd { margin: 0; font: 700 0.9rem var(--font-display); }
+.rw-statlist .wide { grid-column: 1 / -1; }
+.rw-statlist .wide dd { font-size: 0.92rem; overflow-wrap: anywhere; }
+
+/* Naming step (adoption) */
+.rw-naming { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 22px; padding: 20px; margin-bottom: 14px; border-radius: var(--radius-lg, 20px); background: radial-gradient(60% 80% at 20% 40%, rgba(0, 166, 255, 0.16), transparent 70%), linear-gradient(160deg, #081427, #03060e); border: 1px solid var(--line-strong); }
+.rw-naming-preview { position: relative; display: grid; justify-items: center; align-content: center; gap: 10px; padding: 34px 12px 18px; border-radius: 18px; background: radial-gradient(circle at 50% 42%, rgba(var(--stage-glow, 125, 200, 255), 0.24), transparent 62%), rgba(3, 6, 14, 0.6); border: 1px solid var(--line); }
+.rw-naming-form { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.rw-naming-form h2 { margin: 0; font: 700 1.5rem var(--font-display); }
+.rw-naming-form p { margin: 0; }
+.rw-name-field { display: grid; gap: 6px; }
+.rw-name-field label { font-weight: 700; font-size: 0.9rem; }
+.rw-name-field input { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgba(2, 5, 12, 0.8); color: var(--text); font: 600 1.1rem var(--font-display); }
+.rw-name-field input:focus { outline: none; border-color: var(--electric, #00a6ff); box-shadow: 0 0 0 3px rgba(0, 166, 255, 0.28), 0 0 18px rgba(0, 166, 255, 0.2); }
+.rw-name-field input[aria-invalid='true'] { border-color: var(--orange, #ff9f43); }
+.rw-name-help { display: flex; justify-content: space-between; gap: 10px; font-size: 0.8rem; color: var(--muted); }
+.rw-name-help .err { color: var(--orange, #ff9f43); }
+.rw-name-count { flex: none; font-variant-numeric: tabular-nums; }
+.rw-name-suggest { justify-self: start; }
+.rw-name-path { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rw-name-path button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: rgba(5, 9, 20, 0.55); color: inherit; text-align: left; cursor: pointer; }
+.rw-name-path button.active { border-color: rgba(0, 166, 255, 0.7); box-shadow: 0 0 12px rgba(0, 166, 255, 0.25); }
+.rw-name-path span { display: grid; min-width: 0; }
+.rw-name-path b { font: 700 0.86rem var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw-name-path small { font-size: 0.7rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw-naming-cost { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rw-naming-cost div { padding: 6px 12px; border-radius: 10px; background: rgba(5, 9, 20, 0.55); border: 1px solid var(--line); }
+.rw-naming-cost dt { font-size: 0.72rem; color: var(--muted); }
+.rw-naming-cost dd { margin: 0; font: 700 1rem var(--font-display); }
+
+/* Rename dialog */
+.rw-rename-preview { display: grid; justify-items: center; gap: 8px; margin-bottom: 12px; padding: 12px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, rgba(0, 166, 255, 0.2), transparent 65%), rgba(3, 6, 14, 0.6); border: 1px solid var(--line); }
+.rw-rename-confirm p { margin: 0 0 8px; }
+.rw-rename-confirm ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--text-2); font-size: 0.9rem; }
+
+/* Profile visibility */
+.rw-visibility { margin-top: 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(5, 9, 20, 0.45); }
+
+@media (max-width: 720px) {
+  .rw-naming { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
+  .rw-name-path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rw-naming .rw-actions .btn { width: 100%; justify-content: center; }
+  h2.rw-nameplate b { font-size: 1.5rem; }
+  .rw-showcase h3.rw-nameplate { justify-self: center; }
+  .rw-showcase-stats { justify-content: center; }
+}
