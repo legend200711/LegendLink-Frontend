@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">Legends Hangout</string>
-    <string name="title_activity_main">Legends Hangout</string>
-    <string name="package_name">io.github.legend200711.legendshangout</string>
-    <string name="custom_url_scheme">io.github.legend200711.legendshangout</string>
-</resources>

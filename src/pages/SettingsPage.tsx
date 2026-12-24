@@ -19,7 +19,6 @@ import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
 import { FlameZoneSetting } from '../features/flames/FlameWallet';
-import { isNativeApp } from '../lib/native';
 
 type Section = 'profile' | 'account' | 'privacy' | 'messaging' | 'notifications' | 'moments' | 'communities' | 'appearance' | 'security' | 'blocked' | 'install' | 'about';
 
@@ -319,16 +318,14 @@ function InstallSection() {
   return (
     <div className="stack">
       <Panel title="Install Legends Hangout" subtitle="Add Legends Hangout to your home screen for a full-screen, app-like experience.">
-        {isNativeApp() ? (
-          <p className="good-text"><CircleCheck size={16} aria-hidden="true" /> You’re using the Legends Hangout Android app. It updates by itself whenever the website does.</p>
-        ) : installed ? (
+        {installed ? (
           <p className="good-text"><CircleCheck size={16} aria-hidden="true" /> Legends Hangout is installed on this device.</p>
         ) : canInstall ? (
           <button type="button" className="btn btn-primary" onClick={install}><Download size={16} aria-hidden="true" /> Install app</button>
         ) : (
           <p className="muted">Your browser hasn’t offered one-tap install yet. Use the steps below.</p>
         )}
-        {!isNativeApp() && <div className="install-steps">
+        <div className="install-steps">
           <div className={cx('install-card', platform === 'android' && 'highlight')}>
             <Smartphone size={18} aria-hidden="true" /><b>Android (Chrome)</b>
             <ol><li>Tap the <b>⋮</b> menu.</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Confirm <b>Install</b>.</li></ol>
@@ -341,7 +338,7 @@ function InstallSection() {
             <Monitor size={18} aria-hidden="true" /><b>Desktop (Chrome / Edge)</b>
             <ol><li>Click the <b>install</b> icon in the address bar.</li><li>Or open the browser menu → <b>Install Legends Hangout</b>.</li></ol>
           </div>
-        </div>}
+        </div>
       </Panel>
       <Panel title="Offline" subtitle="How Legends Hangout behaves without a connection">
         <p className="settings-status">{online ? <><Wifi size={16} aria-hidden="true" /> You’re online.</> : <><WifiOff size={16} aria-hidden="true" /> You’re offline.</>}</p>
