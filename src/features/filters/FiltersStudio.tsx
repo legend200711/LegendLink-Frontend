@@ -18,7 +18,6 @@ import { FilterEngine, needsFace, prefersLowPower, renderThumbnail, type EngineS
 import { loadPrefs, savePrefs, toggleFavorite, withRecent, type FilterPrefs } from './prefs';
 import { registerCameraCapture } from '../flames/rewards/media';
 import './filters.css';
-import { saveFile } from '../../lib/native';
 
 type Facing = 'user' | 'environment';
 type Mode = 'photo' | 'video';
@@ -270,10 +269,16 @@ export default function FiltersStudio({ onClose, onShare }: FiltersStudioProps) 
 
   const retake = () => setCapture(null);
 
-  const save = async () => {
+  const save = () => {
     if (!capture) return;
     try {
-      toast(await saveFile(capture.file, capture.url, capture.kind === 'image' ? 'Photo saved to your device.' : 'Video saved to your device.'), 'success');
+      const a = document.createElement('a');
+      a.href = capture.url;
+      a.download = capture.file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast(capture.kind === 'image' ? 'Photo saved to your device.' : 'Video saved to your device.', 'success');
     } catch {
       toast('Couldn’t save the file on this device.', 'error');
     }
