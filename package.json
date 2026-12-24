@@ -13,6 +13,11 @@
     "test:rules:storage": "jest --config jest.config.cjs tests/storage.rules.test.ts"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/share": "9.0.3",
     "@mediapipe/tasks-vision": "0.10.21",
     "firebase": "^11.0.0",
     "lucide-react": "^0.468.0",
@@ -20,6 +25,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.1",
     "@firebase/rules-unit-testing": "^6.0.0",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.20.7",
