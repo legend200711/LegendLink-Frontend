@@ -13,6 +13,7 @@ import {
 import { normalizeMediaFile, validateMedia } from '../lib/media';
 import { cx, errorMessage, formatBytes } from '../lib/util';
 import { COMMUNITIES_ENABLED } from '../lib/features';
+import { isNativeApp, saveFile, shareCancelled, shareFileNative } from '../lib/native';
 
 const PREVIEW_MAX_SIDE = 1280;
 
@@ -151,13 +152,8 @@ export function FilterStudioPage() {
   const save = async () => {
     const result = await doExport();
     if (!result) return;
-    const a = document.createElement('a');
-    a.href = result.url;
-    a.download = result.file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast('Saved to your device.');
+    try { toast(await saveFile(result.file, result.url, 'Saved to your device.')); }
+    catch { toast('Couldn’t save the file on this device.', 'error'); }
   };
 
   const shareTo = async (kind: 'direct' | 'moment' | 'community') => {
@@ -166,15 +162,16 @@ export function FilterStudioPage() {
     openShare({ file: result.file, target: kind === 'direct' ? { kind: 'direct' } : kind === 'moment' ? { kind: 'moment' } : { kind: 'community' }, title: 'Share your edit' });
   };
 
-  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
+  const canNativeShare = isNativeApp() || (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function');
   const nativeShare = async () => {
     const result = await doExport();
     if (!result) return;
     try {
+      if (isNativeApp()) { await shareFileNative(result.file, 'Legends Hangout edit'); return; }
       if (!navigator.canShare?.({ files: [result.file] })) { toast('Your device can’t share files from the browser. Use Save instead.', 'info'); return; }
       await navigator.share({ files: [result.file], title: 'Legends Hangout edit' });
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (shareCancelled(err)) return;
       toast('Sharing was not completed.', 'error');
     }
   };

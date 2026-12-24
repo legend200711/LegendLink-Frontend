@@ -3,6 +3,7 @@
  * online/offline status.
  */
 import { useEffect, useState } from 'react';
+import { isNativeApp } from './native';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,6 +16,7 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(l => l());
 
 export function isStandalone(): boolean {
+  if (isNativeApp()) return true;
   return window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
