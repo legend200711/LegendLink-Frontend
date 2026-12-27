@@ -25,7 +25,7 @@ interface Exported {
 
 export function FilterStudioPage() {
   const toast = useToast();
-  const { openShare } = useOverlays();
+  const { openShare, openFilters } = useOverlays();
   const { mode } = useStore();
   const [source, setSource] = useState<File | null>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -196,7 +196,7 @@ export function FilterStudioPage() {
         subtitle="Ten cinematic filters, processed on your device. Photos only — video filters aren’t supported."
         actions={img ? (
           <MediaPickerButton className="btn btn-ghost" kinds={['image']} onPick={f => load(f)} onError={m => toast(m, 'error')}><RefreshCw size={16} aria-hidden="true" /> Change photo</MediaPickerButton>
-        ) : undefined}
+        ) : <button type="button" className="btn btn-primary" onClick={openFilters}><Camera size={16} aria-hidden="true" /> Live camera filters</button>}
       />
 
       {!img ? (

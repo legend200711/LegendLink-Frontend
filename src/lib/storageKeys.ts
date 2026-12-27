@@ -10,6 +10,7 @@ export const STORAGE_KEYS = {
   settings: 'legendshangout.settings.v1',
   demoSession: 'legendshangout.demo.session.v1',
   demoProfile: 'legendshangout.demo.profile.v1',
+  chatPrefs: 'legendshangout.chatPrefs.v1',
   demoBannerDismissed: 'legendshangout.demoBanner.dismissed',
 } as const;
 

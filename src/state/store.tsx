@@ -10,14 +10,15 @@
  * - In demo mode a small simulator plays the "other side" of conversations
  *   (delivery, read receipts, typing, replies). It never runs in live mode.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BackendAdapter, Conversation, MediaKind, Message, MomentAudience, UploadOptions, UserProfile, CommunityRole } from '../types';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { BackendAdapter, Conversation, MediaKind, Message, MomentAudience, NewMessage, ReadReceipt, UploadOptions, UserProfile, CommunityRole } from '../types';
 import type {
   AppMode,
   AppNotification,
   AppUser,
   ChatConversation,
   ChatMessage,
+  ChatPrefs,
   CommunityChannel,
   CommunityPost,
   CommunityPrivacy,
@@ -37,11 +38,18 @@ import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid } from '../lib/util';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { GroupMeta } from '../services/liveHangout';
+import type { ConversationExtras } from '../services/liveMessenger';
+import { stickerById } from '../features/stickers/catalog';
 
 type LiveHangout = typeof import('../services/liveHangout');
 let hangoutPromise: Promise<LiveHangout> | null = null;
 /** Firestore social layer (groups, presence, friends, posts, communities). Live mode only. */
 export const loadHangout = () => (hangoutPromise ??= import('../services/liveHangout'));
+
+type LiveMessenger = typeof import('../services/liveMessenger');
+let messengerPromise: Promise<LiveMessenger> | null = null;
+/** Chat list state, receipts, editing, pins and announcements. Live mode only. */
+const loadMessenger = () => (messengerPromise ??= import('../services/liveMessenger'));
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -65,6 +73,16 @@ export interface AppState {
   /** Live group-chat metadata (name, admins) keyed by conversation id. */
   groupMeta: Record<string, GroupMeta>;
   blockedIds: string[];
+  /** My private state per conversation (archive, pin, mute, read position…). */
+  prefs: Record<string, ChatPrefs>;
+  /** Live: messages before this never count as unread. Null until it is known. */
+  unreadSince: number | null;
+  /** Live: pinned messages and announcements per conversation. */
+  extras: Record<string, ConversationExtras>;
+  /** Live: read positions of the members of the open conversation. */
+  receipts: Record<string, ReadReceipt[]>;
+  /** Live: conversations whose full history has arrived. */
+  loaded: Record<string, boolean>;
 }
 
 export interface Capabilities {
@@ -87,6 +105,14 @@ export interface MessageDraft {
   file?: File;
   replyToId?: string;
   momentReply?: ChatMessage['momentReply'];
+  sticker?: string;
+  /** Set when `file` was recorded with the microphone. */
+  voice?: { durationMs: number; peaks: number[] };
+  /** Copy the content of an existing message (Forward). */
+  forwardOf?: ChatMessage;
+  /** With `forwardOf`: send the same media again without the "Forwarded" label (recent GIFs). */
+  reuse?: boolean;
+  announcement?: boolean;
 }
 
 const SETTINGS_KEY = STORAGE_KEYS.settings;
@@ -133,11 +159,106 @@ function saveSettings(settings: UserSettings): void {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage unavailable */ }
 }
 
+// ─── Private chat state ───────────────────────────────────────────────────────
+
+const prefsKey = (uidOfMe: string) => `${STORAGE_KEYS.chatPrefs}:${uidOfMe}`;
+
+function loadLocalPrefs(uidOfMe: string): Pick<AppState, 'prefs' | 'unreadSince'> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(prefsKey(uidOfMe)) ?? 'null') as Partial<Pick<AppState, 'prefs' | 'unreadSince'>> | null;
+    return { prefs: raw?.prefs ?? {}, unreadSince: raw?.unreadSince ?? null };
+  } catch {
+    return { prefs: {}, unreadSince: null };
+  }
+}
+
+export function isMuted(p: ChatPrefs | undefined, now = Date.now()): boolean {
+  return p?.muteUntil === -1 || (p?.muteUntil ?? 0) > now;
+}
+
+const isVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
+
+function unreadIn(s: AppState, c: ChatConversation): number {
+  if (c.source !== 'live') return c.unreadCount;
+  if (s.activeConversationId === c.id && isVisible()) return 0;
+  const p = s.prefs[c.id];
+  const since = Math.max(p?.lastReadAt ?? s.unreadSince ?? Infinity, p?.clearedAt ?? 0);
+  const count = (s.messages[c.id] ?? []).filter(m => m.senderId !== s.me.uid && !m.deletedAt && m.createdAt > since).length;
+  return Math.max(count, p?.markedUnread ? 1 : 0);
+}
+
+/** Re-apply private state, pins and announcements to the conversation list. */
+function decorate(s: AppState): AppState {
+  return {
+    ...s,
+    conversations: s.conversations.map(c => {
+      const p = s.prefs[c.id];
+      const x = c.source === 'live' ? s.extras[c.id] : undefined;
+      const cleared = !!p?.clearedAt && c.updatedAt <= p.clearedAt;
+      return {
+        ...c,
+        ...(x ? { pinnedIds: x.pinnedIds, announcement: x.announcement } : {}),
+        muted: isMuted(p),
+        archived: !!p?.archived,
+        pinned: !!p?.pinnedAt,
+        hidden: cleared && !!p?.hidden,
+        preview: cleared ? '' : c.preview,
+        unreadCount: unreadIn(s, c),
+      };
+    }),
+  };
+}
+
+/** Turn other members' read positions into ticks on my messages. */
+function applyReceipts(s: AppState, convId: string, list: ChatMessage[]): ChatMessage[] {
+  const conv = s.conversations.find(c => c.id === convId);
+  const me = s.me.uid;
+  const others = conv?.participantIds.filter(p => p !== me) ?? [];
+  const receipts = (s.receipts[convId] ?? []).filter(r => others.includes(r.uid));
+  if (!receipts.length) return list;
+  const at = new Map(list.map((m, i) => [m.id, i]));
+  return list.map((m, i) => {
+    if (m.senderId !== me || m.failed || m.status === 'sending' || m.systemEvent) return m;
+    const readBy = receipts.filter(r => {
+      const upTo = at.get(r.lastReadMessageId);
+      return (upTo !== undefined && upTo >= i) || r.readAt >= m.createdAt;
+    }).map(r => r.uid);
+    if (!readBy.length) return m;
+    return { ...m, readBy, status: readBy.length >= others.length ? 'read' : 'delivered' };
+  });
+}
+
+function toChatMessage(m: Message, prev?: ChatMessage): ChatMessage {
+  return {
+    ...prev,
+    ...m,
+    attachment: m.mediaUrl && m.mediaKind
+      ? {
+        url: m.mediaUrl, kind: m.mediaKind, name: m.mediaName ?? prev?.attachment?.name ?? `${m.mediaKind} attachment`,
+        size: prev?.attachment?.size ?? 0, mime: prev?.attachment?.mime ?? '',
+      }
+      : undefined,
+  };
+}
+
+/** Turn "Missing or insufficient permissions." into something a person can act on. */
+function readable(err: unknown): unknown {
+  return (err as { code?: string })?.code === 'permission-denied' ? new Error('The server didn’t allow this change.') : err;
+}
+
 function messagePreview(m: ChatMessage): string {
   if (m.deletedAt) return 'Message deleted';
   if (m.systemEvent) return m.systemEvent;
+  if (m.sticker) return `${stickerById(m.sticker)?.emoji ?? m.text ?? ''} Sticker`.trim();
+  if (m.announcement) return `📣 ${m.text ?? ''}`;
+  if (m.voice) return '🎤 Voice message';
+  if (!m.text && isGif(m)) return 'GIF';
   if (m.momentReply) return `Replied to a Moment: ${m.text ?? ''}`;
   return m.text || previewText(m.mediaKind);
+}
+
+export function isGif(m: Pick<ChatMessage, 'attachment'>): boolean {
+  return m.attachment?.kind === 'image' && (m.attachment.mime === 'image/gif' || /\.gif$/i.test(m.attachment.name));
 }
 
 function abortError(): DOMException {
@@ -184,6 +305,11 @@ function initialState(user: UserProfile, mode: AppMode): AppState {
     sync: mode === 'live' ? { conversations: 'loading', friends: 'loading' } : { conversations: 'ready', friends: 'ready' },
     groupMeta: {},
     blockedIds: [],
+    // Demo chats start fresh every time, so their private state does too.
+    ...(mode === 'live' ? loadLocalPrefs(me.uid) : { prefs: {}, unreadSince: null }),
+    extras: {},
+    receipts: {},
+    loaded: {},
   };
 }
 
@@ -242,7 +368,21 @@ export function StoreProvider({
 }) {
   const [state, setState] = useState<AppState>(() => initialState(user, mode));
   const stateRef = useRef(state);
-  stateRef.current = state;
+  // Applied at once, so an action that calls set() and then get() sees its own change.
+  // A change requested while another is being computed waits its turn.
+  const queue = useRef<((s: AppState) => AppState)[]>([]);
+  const updating = useRef(false);
+  const update = useCallback((fn: (s: AppState) => AppState) => {
+    queue.current.push(fn);
+    if (updating.current) return;
+    updating.current = true;
+    try {
+      while (queue.current.length) stateRef.current = queue.current.shift()!(stateRef.current);
+    } finally {
+      updating.current = false;
+      setState(stateRef.current);
+    }
+  }, []);
   const incomingRef = useRef(onIncoming);
   incomingRef.current = onIncoming;
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -250,11 +390,7 @@ export function StoreProvider({
   const actions = useMemo(
     () => createActions({
       get: () => stateRef.current,
-      set: (fn: (s: AppState) => AppState) => setState(prev => {
-        const next = fn(prev);
-        stateRef.current = next;
-        return next;
-      }),
+      set: update,
       adapter,
       mode,
       later: (ms: number, fn: () => void) => {
@@ -285,7 +421,7 @@ export function StoreProvider({
         actions.mergeLiveConversations(convos);
       });
     } catch {
-      setState(s => ({ ...s, sync: { ...s.sync, conversations: 'error' } }));
+      update(s => ({ ...s, sync: { ...s.sync, conversations: 'error' } }));
     }
     return () => { disposed = true; unsubscribe(); };
   }, [mode, adapter, actions]);
@@ -319,10 +455,72 @@ export function StoreProvider({
       unsubs.push(h.subscribeFriendIds(refresh));
       let firstReq = true;
       unsubs.push(h.subscribeIncomingRequests(() => { if (firstReq) { firstReq = false; return; } actions.refreshLiveFriends().catch(() => {}); }));
-      unsubs.push(h.subscribeBlocked(ids => setState(s => ({ ...s, blockedIds: ids }))));
+      unsubs.push(h.subscribeBlocked(ids => update(s => ({ ...s, blockedIds: ids }))));
     }).catch(() => {});
     return () => { disposed = true; unsubs.forEach(u => u()); };
   }, [mode, actions]);
+
+  // ── LIVE MODE: my private chat state, pinned messages and announcements ────
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let disposed = false;
+    const unsubs: (() => void)[] = [];
+    loadMessenger().then(m => {
+      if (disposed) return;
+      unsubs.push(m.subscribeChatPrefs(actions.mergeRemotePrefs, () => actions.mergeRemotePrefs({}, null)));
+      unsubs.push(m.subscribeConversationExtras(actions.setExtras));
+    }).catch(() => {});
+    return () => { disposed = true; unsubs.forEach(u => u()); };
+  }, [mode, actions]);
+
+  // Keep a copy of private chat state on this device.
+  useEffect(() => {
+    if (mode !== 'live') return;
+    try { localStorage.setItem(prefsKey(user.uid), JSON.stringify({ prefs: state.prefs, unreadSince: state.unreadSince })); } catch { /* storage unavailable */ }
+  }, [mode, user.uid, state.prefs, state.unreadSince]);
+
+  // Timed mutes end on their own.
+  useEffect(() => {
+    const t = setInterval(() => actions.refreshMutes(), 30_000);
+    return () => clearInterval(t);
+  }, [actions]);
+
+  // ── LIVE MODE: watch conversations that changed since I last read them (unread counts,
+  // previews, delivery ticks, new-message alerts), and typing in the most recent ones ──
+  const watchKey = mode !== 'live' ? '' : state.conversations
+    .filter(c => c.source === 'live' && c.id !== state.activeConversationId && c.updatedAt > (state.prefs[c.id]?.lastReadAt ?? state.unreadSince ?? Infinity))
+    .slice(0, 30).map(c => c.id).sort().join(',');
+  const typingKey = mode !== 'live' ? '' : [...state.conversations]
+    .filter(c => c.source === 'live' && c.id !== state.activeConversationId)
+    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 12).map(c => c.id).sort().join(',');
+  const watched = useRef(new Map<string, () => void>());
+  const watchedTyping = useRef(new Map<string, () => void>());
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let disposed = false;
+    const sync = (map: Map<string, () => void>, key: string, start: (id: string) => () => void) => {
+      const want = new Set(key ? key.split(',') : []);
+      map.forEach((stop, id) => { if (!want.has(id)) { stop(); map.delete(id); } });
+      want.forEach(id => { if (!map.has(id)) map.set(id, start(id)); });
+    };
+    loadMessenger().then(m => {
+      if (disposed) return;
+      sync(watched.current, watchKey, id => m.subscribeLatestMessages(id, 40, msgs => actions.mergeLatestMessages(id, msgs)));
+      sync(watchedTyping.current, typingKey, id => adapter.onTypingChanged(id, typers => actions.setTypingState(id, typers)));
+    }).catch(() => {});
+    return () => { disposed = true; };
+  }, [mode, adapter, actions, watchKey, typingKey]);
+  useEffect(() => {
+    const maps = [watched.current, watchedTyping.current];
+    return () => maps.forEach(map => { map.forEach(stop => stop()); map.clear(); });
+  }, []);
+
+  // Coming back to the app marks the open conversation as read.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') actions.markActiveRead(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [actions]);
 
   // ── LIVE MODE: presence heartbeat (respects "Show online status") ──────────
   const showOnline = state.settings.privacy.showOnlineStatus && state.me.status !== 'offline';
@@ -360,12 +558,15 @@ export function StoreProvider({
     const unsubMessages = adapter.onMessagesChanged(activeId, (msgs: Message[]) => actions.mergeLiveMessages(activeId, msgs));
     let unsubTyping = () => {};
     try { unsubTyping = adapter.onTypingChanged(activeId, typers => actions.setTypingState(activeId, typers)); } catch { /* typing is best-effort */ }
-    return () => { unsubMessages(); unsubTyping(); };
+    let disposed = false;
+    let unsubReceipts = () => {};
+    loadMessenger().then(m => { if (!disposed) unsubReceipts = m.subscribeReadReceipts(activeId, r => actions.setReceipts(activeId, r)); }).catch(() => {});
+    return () => { disposed = true; unsubMessages(); unsubTyping(); unsubReceipts(); };
   }, [mode, adapter, actions, activeId, activeIsLive]);
 
   const caps: Capabilities = useMemo(() => (mode === 'demo'
     ? { editMessages: true, deleteMessages: true, groups: true, removeFriend: true, cancelFriendRequest: true }
-    : { editMessages: false, deleteMessages: false, groups: true, removeFriend: true, cancelFriendRequest: true }), [mode]);
+    : { editMessages: true, deleteMessages: true, groups: true, removeFriend: true, cancelFriendRequest: true }), [mode]);
 
   const value = useMemo(() => ({ state, mode, caps, actions }), [state, mode, caps, actions]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
@@ -385,6 +586,11 @@ interface ActionDeps {
 function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
   const pendingReplies = new Set<string>();
   const failedDrafts = new Map<string, MessageDraft>();
+  /** Live: only messages newer than the first snapshot of this session raise an alert. */
+  let alertAfter: number | null = null;
+  const alerted = new Set<string>();
+  const sentReceipt = new Map<string, string>();
+  const readTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // ── helpers ───────────────────────────────────────────────────────────────
   const updateMsgs = (convId: string, fn: (list: ChatMessage[]) => ChatMessage[]) =>
@@ -394,17 +600,17 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     updateMsgs(convId, list => list.map(m => (m.id === msgId ? fn(m) : m)));
 
   const updateConv = (convId: string, fn: (c: ChatConversation) => ChatConversation) =>
-    set(s => ({ ...s, conversations: s.conversations.map(c => (c.id === convId ? fn(c) : c)) }));
+    set(s => decorate({ ...s, conversations: s.conversations.map(c => (c.id === convId ? fn(c) : c)) }));
 
   const refreshPreview = (convId: string) => set(s => {
     const list = s.messages[convId] ?? [];
     const last = [...list].reverse().find(m => !m.systemEvent) ?? list[list.length - 1];
-    return {
+    return decorate({
       ...s,
       conversations: s.conversations.map(c => (c.id === convId && last
         ? { ...c, preview: messagePreview(last), updatedAt: Math.max(c.updatedAt, last.createdAt) }
         : c)),
-    };
+    });
   });
 
   const updateCommunity = (id: string, fn: (c: CommunityView) => CommunityView) =>
@@ -415,6 +621,70 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     const full: AppNotification = { ...n, id: uid('n'), createdAt: Date.now(), read: false };
     set(s => ({ ...s, notifications: [full, ...s.notifications] }));
     notify(full);
+  };
+
+  /** Change my private state for a conversation (kept on this device and, in live mode, in Firestore). */
+  const setPrefs = (convId: string, patch: Partial<ChatPrefs>) => {
+    set(s => {
+      const next = { ...s.prefs[convId], ...patch };
+      (Object.keys(next) as (keyof ChatPrefs)[]).forEach(k => next[k] === undefined && delete next[k]);
+      return decorate({ ...s, prefs: { ...s.prefs, [convId]: next } });
+    });
+    if (mode !== 'live') return;
+    const push = () => loadMessenger().then(m => m.saveChatPrefs(convId, patch)).catch(() => { /* kept on this device */ });
+    // Read positions move with every message, so those writes are grouped.
+    const onlyRead = Object.keys(patch).every(k => k === 'lastReadAt' || k === 'markedUnread');
+    if (!onlyRead) { push(); return; }
+    clearTimeout(readTimers.get(convId));
+    readTimers.set(convId, setTimeout(push, 1200));
+  };
+
+  const convById = (convId: string) => get().conversations.find(c => c.id === convId);
+
+  /** The newest moment in a conversation, on the server's clock. */
+  const latestIn = (convId: string) => {
+    const list = get().messages[convId] ?? [];
+    return Math.max(convById(convId)?.updatedAt ?? 0, ...list.slice(-3).map(m => m.createdAt), 0);
+  };
+
+  /** Live: everything in the open conversation is read. */
+  const markRead = (convId: string) => {
+    const s = get();
+    const conv = convById(convId);
+    if (!conv || conv.source !== 'live' || s.activeConversationId !== convId || !isVisible()) return;
+    const at = latestIn(convId);
+    const p = s.prefs[convId];
+    if (at > (p?.lastReadAt ?? 0) || p?.markedUnread) setPrefs(convId, { lastReadAt: at, markedUnread: undefined });
+    const last = [...(s.messages[convId] ?? [])].reverse().find(m => m.senderId !== s.me.uid && !m.systemEvent);
+    if (last && s.settings.privacy.readReceipts && s.loaded[convId] && sentReceipt.get(convId) !== last.id) {
+      sentReceipt.set(convId, last.id);
+      adapter.markAsRead(convId, last.id).catch(() => sentReceipt.delete(convId));
+    }
+  };
+
+  /** Live: tell senders their messages reached this device. */
+  const markDelivered = (convId: string, msgs: Message[]) => {
+    const me = get().me.uid;
+    if (msgs.some(m => m.senderId !== me && m.status === 'sent' && !m.deletedAt)) {
+      loadLiveExtras().then(x => x.markMessagesDelivered(convId, msgs.filter(m => !m.deletedAt))).catch(() => {});
+    }
+  };
+
+  const notCleared = (convId: string, msgs: Message[]) => {
+    const clearedAt = get().prefs[convId]?.clearedAt ?? 0;
+    return clearedAt ? msgs.filter(m => m.createdAt > clearedAt) : msgs;
+  };
+
+  /** Alert about a new message, unless the chat is muted or set to mentions only. */
+  const alertMessage = (conv: ChatConversation, m: ChatMessage) => {
+    const s = get();
+    if (s.blockedIds.includes(m.senderId) || isMuted(s.prefs[conv.id])) return;
+    if (s.prefs[conv.id]?.notify === 'mentions' && !new RegExp(`@(${s.me.username}|everyone)\\b`, 'i').test(m.text ?? '')) return;
+    const sender = userOf(s, m.senderId).displayName;
+    pushNotification({
+      kind: 'message', title: conv.kind === 'group' ? `${sender} in ${conv.name}` : sender,
+      body: messagePreview(m), actorId: m.senderId, route: `/messages/${conv.id}`,
+    }, 'messages');
   };
 
   const systemLine = (convId: string, text: string) => updateMsgs(convId, list => [...list, {
@@ -464,14 +734,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       if (conv.kind === 'direct') emitDirectMessage({ from: responder, to: me, messageId: reply.id, source: 'demo' });
       if (!isActive) {
         updateConv(convId, c => ({ ...c, unreadCount: c.unreadCount + 1 }));
-        const sender = get().users[responder];
-        pushNotification({
-          kind: 'message',
-          title: conv.kind === 'group' ? `${sender?.displayName ?? 'Someone'} in ${conv.name}` : sender?.displayName ?? 'New message',
-          body: text,
-          actorId: responder,
-          route: `/messages/${convId}`,
-        }, 'messages');
+        alertMessage(conv, reply);
       }
     });
   }
@@ -485,6 +748,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     mergeLiveConversations(convos: Conversation[]) {
+      alertAfter ??= Math.max(0, ...convos.map(c => c.updatedAt));
       set(s => {
         const me = s.me.uid;
         const existing = new Map(s.conversations.map(c => [c.id, c]));
@@ -494,9 +758,8 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
           const group = s.groupMeta[c.id];
           if (group) {
             return {
-              ...c, kind: 'group', name: group.name, title: group.name, description: group.description, adminIds: group.adminIds,
-              color: colorFor(c.id), createdAt: prev?.createdAt ?? c.updatedAt, createdBy: group.createdBy, muted: prev?.muted,
-              unreadCount: prev && s.activeConversationId !== c.id ? Math.max(prev.unreadCount, c.unreadCount) : c.unreadCount,
+              ...c, kind: 'group', name: group.name, title: group.name, description: group.description, avatarUrl: group.avatarUrl, adminIds: group.adminIds,
+              color: colorFor(c.id), createdAt: prev?.createdAt ?? c.updatedAt, createdBy: group.createdBy,
               source: 'live',
             };
           }
@@ -508,18 +771,93 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
             color: s.users[other]?.color ?? colorFor(other),
             createdAt: prev?.createdAt ?? c.updatedAt,
             createdBy: prev?.createdBy ?? me,
-            unreadCount: prev && s.activeConversationId !== c.id ? Math.max(prev.unreadCount, c.unreadCount) : c.unreadCount,
             source: 'live',
           };
         });
         const ids = new Set(live.map(c => c.id));
-        return {
+        // Unread counts, mute, archive and pins are derived in decorate().
+        return decorate({
           ...s,
           // Live mode: the snapshot is the full list (also drops groups you left or were removed from).
           conversations: [...live, ...s.conversations.filter(c => !ids.has(c.id) && c.source !== 'live')],
           sync: { ...s.sync, conversations: 'ready' },
-        };
+        });
       });
+      const active = get().activeConversationId;
+      if (active) markRead(active);
+    },
+
+    // ── Private chat state ──────────────────────────────────────────────────
+    mergeRemotePrefs(remote: Record<string, ChatPrefs>, remoteSince: number | null) {
+      set(s => {
+        const prefs = { ...s.prefs };
+        Object.entries(remote).forEach(([id, p]) => {
+          const lastReadAt = Math.max(p.lastReadAt ?? 0, prefs[id]?.lastReadAt ?? 0);
+          prefs[id] = { ...p, ...(lastReadAt ? { lastReadAt } : {}) };
+        });
+        return decorate({ ...s, prefs, unreadSince: remoteSince ?? s.unreadSince });
+      });
+      if (get().unreadSince !== null) return;
+      // First use of unread counts: existing history is not "new", but a brand-new account keeps everything unread.
+      const createdAt = get().me.createdAt ?? 0;
+      const since = Date.now() - createdAt < DAY ? createdAt : Date.now();
+      set(s => decorate({ ...s, unreadSince: since }));
+      loadMessenger().then(m => m.saveUnreadSince(since)).catch(() => {});
+    },
+
+    setExtras(extras: Record<string, ConversationExtras>) {
+      set(s => decorate({ ...s, extras }));
+    },
+
+    refreshMutes() {
+      const s = get();
+      if (s.conversations.some(c => !!c.muted !== isMuted(s.prefs[c.id]))) set(decorate);
+    },
+
+    setReceipts(convId: string, receipts: ReadReceipt[]) {
+      set(s => {
+        const next = { ...s, receipts: { ...s.receipts, [convId]: receipts } };
+        return { ...next, messages: { ...s.messages, [convId]: applyReceipts(next, convId, s.messages[convId] ?? []) } };
+      });
+    },
+
+    markActiveRead() {
+      const id = get().activeConversationId;
+      if (id) markRead(id);
+    },
+
+    /** Live: newest messages of a conversation that isn't open. */
+    mergeLatestMessages(convId: string, msgs: Message[]) {
+      const fresh = notCleared(convId, msgs);
+      updateMsgs(convId, local => {
+        const byId = new Map(local.map(m => [m.id, m]));
+        fresh.forEach(m => byId.set(m.id, toChatMessage(m, byId.get(m.id))));
+        return Array.from(byId.values()).sort((a, b) => a.createdAt - b.createdAt);
+      });
+      set(decorate);
+      markDelivered(convId, msgs);
+      const s = get();
+      const conv = convById(convId);
+      if (!conv || alertAfter === null) return;
+      const incoming = fresh.filter(m => m.senderId !== s.me.uid && !m.deletedAt && m.createdAt > (alertAfter ?? Infinity) && !alerted.has(m.id));
+      incoming.forEach(m => alerted.add(m.id));
+      const newest = incoming[incoming.length - 1];
+      if (newest && s.activeConversationId !== convId && newest.createdAt > (s.prefs[convId]?.lastReadAt ?? 0)) alertMessage(conv, toChatMessage(newest));
+    },
+
+    /** Live: load more history of recent conversations so message search can look further back. */
+    async loadSearchHistory(): Promise<void> {
+      const m = await loadMessenger();
+      const recent = [...get().conversations].filter(c => c.source === 'live' && !get().loaded[c.id]).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 20);
+      await Promise.all(recent.map(async c => {
+        const msgs = notCleared(c.id, await m.loadMessages(c.id, 200));
+        updateMsgs(c.id, local => {
+          const byId = new Map(local.map(x => [x.id, x]));
+          msgs.forEach(x => byId.set(x.id, toChatMessage(x, byId.get(x.id))));
+          return Array.from(byId.values()).sort((a, b) => a.createdAt - b.createdAt);
+        });
+      }));
+      set(decorate);
     },
 
     /** Live Moments from Firestore. Keeps this viewer's own seen/reaction state, which is device-local. */
@@ -542,7 +880,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
         groupMeta: meta,
         conversations: s.conversations.map(c => {
           const g = meta[c.id];
-          return g ? { ...c, kind: 'group', name: g.name, title: g.name, description: g.description, adminIds: g.adminIds, createdBy: g.createdBy } : c;
+          return g ? { ...c, kind: 'group', name: g.name, title: g.name, description: g.description, avatarUrl: g.avatarUrl, adminIds: g.adminIds, createdBy: g.createdBy } : c;
         }),
       }));
     },
@@ -576,23 +914,17 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     mergeLiveMessages(convId: string, msgs: Message[]) {
+      const visible = notCleared(convId, msgs);
       updateMsgs(convId, local => {
-        const snapshotIds = new Set(msgs.map(m => m.id));
+        const snapshotIds = new Set(visible.map(m => m.id));
         const pending = local.filter(m => (m.status === 'sending' || m.failed) && !snapshotIds.has(m.id));
         const byId = new Map(local.map(m => [m.id, m]));
-        const merged: ChatMessage[] = msgs.map(m => {
-          const prev = byId.get(m.id);
-          return {
-            ...prev,
-            ...m,
-            attachment: m.mediaUrl && m.mediaKind
-              ? { url: m.mediaUrl, kind: m.mediaKind, name: prev?.attachment?.name ?? `${m.mediaKind} attachment`, size: prev?.attachment?.size ?? 0, mime: prev?.attachment?.mime ?? '' }
-              : undefined,
-          };
-        });
-        return [...merged, ...pending];
+        return applyReceipts(get(), convId, [...visible.map(m => ({ ...toChatMessage(m, byId.get(m.id)), failed: false })), ...pending]);
       });
+      set(s => ({ ...s, loaded: { ...s.loaded, [convId]: true } }));
       refreshPreview(convId);
+      markDelivered(convId, msgs);
+      markRead(convId);
     },
 
     setTypingState(convId: string, typers: string[]) {
@@ -631,13 +963,14 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       if (!conv) return;
       const me = s.me.uid;
       updateConv(convId, c => ({ ...c, unreadCount: 0 }));
+      if (conv.source === 'live') markRead(convId);
       set(st => ({
         ...st,
         notifications: st.notifications.map(n => (n.kind === 'message' && n.route === `/messages/${convId}` ? { ...n, read: true } : n)),
       }));
       const list = s.messages[convId] ?? [];
       const lastIncoming = [...list].reverse().find(m => m.senderId !== me && !m.systemEvent);
-      if (lastIncoming && s.settings.privacy.readReceipts) {
+      if (lastIncoming && s.settings.privacy.readReceipts && conv.source !== 'live') {
         updateMsgs(convId, l => l.map(m => (m.senderId !== me && m.status !== 'read' ? { ...m, status: 'read' } : m)));
         adapter.markAsRead(convId, lastIncoming.id).catch(() => {});
       }
@@ -673,17 +1006,28 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       if (!conv) throw new Error('This conversation is no longer available.');
       const me = s.me.uid;
       let text = draft.text?.trim() || undefined;
-      if (!text && !draft.file) return;
+      if (draft.sticker) text = stickerById(draft.sticker)?.emoji ?? '⭐';
+      const copied = draft.forwardOf;
+      if (copied) text = copied.text;
+      if (!text && !draft.file && !copied?.mediaUrl && !copied?.attachment) return;
       if (draft.momentReply && conv.source === 'live') text = `↪ Replied to your Moment: ${text ?? ''}`;
 
-      let kind: MediaKind | undefined;
+      let kind: MediaKind | undefined = copied?.attachment?.kind;
       if (draft.file) {
         const check = validateMedia(draft.file);
         if (!check.ok) throw new Error(check.error);
         kind = check.kind;
       }
-      const tempId = uid('tmp');
+      const tempId = uid().replace(/-/g, ''); // also the saved message's id
       const localUrl = draft.file ? URL.createObjectURL(draft.file) : undefined;
+      const details: Pick<Message, 'sticker' | 'voice' | 'durationMs' | 'peaks' | 'forwarded' | 'announcement' | 'mediaName'> = {
+        ...(draft.sticker || copied?.sticker ? { sticker: draft.sticker ?? copied?.sticker } : {}),
+        ...(draft.voice ? { voice: true, ...draft.voice } : {}),
+        ...(copied?.voice ? { voice: true, durationMs: copied.durationMs, peaks: copied.peaks } : {}),
+        ...(copied && !draft.reuse ? { forwarded: true } : {}),
+        ...(draft.announcement ? { announcement: true } : {}),
+        ...(draft.file || copied?.attachment ? { mediaName: draft.file?.name ?? copied?.attachment?.name } : {}),
+      };
       const optimistic: ChatMessage = {
         id: tempId, conversationId: convId, senderId: me, text, replyToId: draft.replyToId, createdAt: Date.now(),
         status: 'sending', reactions: {}, momentReply: conv.source === 'live' ? undefined : draft.momentReply,
@@ -691,34 +1035,37 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
           mediaUrl: localUrl, mediaKind: kind,
           attachment: { url: localUrl, kind, name: draft.file.name, size: draft.file.size, mime: draft.file.type },
         } : {}),
+        ...(copied?.attachment ? { mediaUrl: copied.attachment.url, mediaKind: kind, attachment: copied.attachment } : {}),
+        ...details,
       };
       updateMsgs(convId, list => [...list, optimistic]);
       refreshPreview(convId);
 
       try {
-        let mediaUrl: string | undefined;
+        let mediaUrl: string | undefined = copied?.attachment?.url;
         if (draft.file) {
           const uploaded = conv.source === 'live'
             ? await withAbort(adapter.uploadMedia(draft.file, { onProgress: controls?.onProgress, signal: controls?.signal } as UploadOptions), controls?.signal)
             : await localUpload(draft.file, controls);
           mediaUrl = uploaded.url;
         }
-        const payload: Omit<Message, 'id' | 'createdAt' | 'status'> = {
+        const payload: NewMessage = {
+          clientId: tempId,
           conversationId: convId,
           senderId: me,
+          ...details,
           ...(text ? { text } : {}),
           ...(mediaUrl && kind ? { mediaUrl, mediaKind: kind } : {}),
           ...(draft.replyToId ? { replyToId: draft.replyToId } : {}),
         };
         const saved = conv.source === 'live' ? await adapter.sendMessage(payload) : await demoBackend.sendMessage(payload);
         failedDrafts.delete(tempId);
-        updateMsgs(convId, list => (list.some(m => m.id === saved.id)
-          ? list.filter(m => m.id !== tempId)
-          : list.map(m => (m.id === tempId ? {
-            ...m, id: saved.id, createdAt: saved.createdAt, status: 'sent', failed: false,
-            mediaUrl: saved.mediaUrl ?? m.mediaUrl,
-            attachment: m.attachment ? { ...m.attachment, url: saved.mediaUrl ?? m.attachment.url } : undefined,
-          } : m))));
+        updateMsg(convId, tempId, m => ({
+          // The live listener may already have delivered the saved copy, with a newer status.
+          ...m, status: m.status === 'sending' ? 'sent' : m.status, failed: false,
+          mediaUrl: saved.mediaUrl ?? m.mediaUrl,
+          attachment: m.attachment ? { ...m.attachment, url: saved.mediaUrl ?? m.attachment.url } : undefined,
+        }));
         refreshPreview(convId);
         if (conv.kind === 'direct') {
           // Flame Streaks: announce the saved direct message (recorded and validated by the Flames feature).
@@ -753,18 +1100,69 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       refreshPreview(convId);
     },
 
-    editMessage(convId: string, msgId: string, text: string) {
+    async editMessage(convId: string, msgId: string, text: string) {
       const clean = text.trim();
       if (!clean) throw new Error('A message cannot be empty. Delete it instead.');
+      const before = get().messages[convId]?.find(m => m.id === msgId);
+      if (!before || before.text === clean) return;
       updateMsg(convId, msgId, m => ({ ...m, text: clean, editedAt: Date.now() }));
       refreshPreview(convId);
+      if (convById(convId)?.source === 'live') await api.saveChange(convId, before, m => m.editMessage(convId, msgId, clean));
     },
 
-    deleteMessage(convId: string, msgId: string) {
+    /** Delete for everyone. */
+    async deleteMessage(convId: string, msgId: string) {
+      const before = get().messages[convId]?.find(m => m.id === msgId);
+      if (!before) return;
+      const conv = convById(convId);
+      if (conv?.pinnedIds?.includes(msgId) && api.canPin(conv)) api.togglePinMessage(convId, msgId).catch(() => {});
       updateMsg(convId, msgId, m => ({
-        ...m, text: undefined, mediaUrl: undefined, mediaKind: undefined, attachment: undefined, momentReply: undefined, reactions: {}, deletedAt: Date.now(),
+        id: m.id, conversationId: m.conversationId, senderId: m.senderId, createdAt: m.createdAt, status: m.status, reactions: {}, deletedAt: Date.now(),
       }));
       refreshPreview(convId);
+      if (conv?.source === 'live') await api.saveChange(convId, before, m => m.deleteMessage(convId, msgId));
+    },
+
+    /** Save an edit or deletion; put the message back if the server refuses it. */
+    async saveChange(convId: string, before: ChatMessage, save: (m: LiveMessenger) => Promise<void>) {
+      try {
+        const m = await loadMessenger();
+        await save(m);
+        const list = get().messages[convId] ?? [];
+        const last = list[list.length - 1];
+        if (last?.id === before.id) m.setPreview(convId, messagePreview(last)).catch(() => {});
+      } catch (err) {
+        updateMsg(convId, before.id, () => before);
+        refreshPreview(convId);
+        throw readable(err);
+      }
+    },
+
+    /** Direct chats: either person can pin. Groups: admins. */
+    canPin(conv: ChatConversation): boolean {
+      return conv.kind === 'direct' || conv.adminIds.includes(get().me.uid);
+    },
+
+    async togglePinMessage(convId: string, msgId: string): Promise<boolean> {
+      const conv = convById(convId);
+      if (!conv) return false;
+      const pin = !conv.pinnedIds?.includes(msgId);
+      if (conv.source === 'live') {
+        await loadMessenger().then(m => m.setPinned(convId, msgId, pin)).catch(err => { throw readable(err); });
+      } else {
+        updateConv(convId, c => ({ ...c, pinnedIds: pin ? [...(c.pinnedIds ?? []), msgId] : (c.pinnedIds ?? []).filter(id => id !== msgId) }));
+      }
+      return pin;
+    },
+
+    /** Copy a message into other conversations (existing chats and friends you haven't messaged yet). */
+    async forwardMessage(message: ChatMessage, targets: { conversationIds: string[]; userIds: string[] }): Promise<number> {
+      const ids = [...targets.conversationIds];
+      for (const u of targets.userIds) ids.push(await api.startDirect(u));
+      const results = await Promise.allSettled(Array.from(new Set(ids)).map(id => api.sendMessage(id, { forwardOf: message })));
+      const failed = results.filter(r => r.status === 'rejected').length;
+      if (failed) throw new Error(failed === results.length ? 'The message could not be forwarded.' : `Forwarded, but ${failed} of ${results.length} chats failed.`);
+      return results.length;
     },
 
     async toggleReaction(convId: string, msgId: string, emoji: string) {
@@ -796,16 +1194,52 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       if (conv?.source === 'live') adapter.setTyping(convId, isTyping).catch(() => {});
     },
 
-    toggleMute(convId: string) {
-      updateConv(convId, c => ({ ...c, muted: !c.muted }));
+    // ── Conversation management (private to me) ─────────────────────────────
+    /** Mute for a duration, until further notice (-1), or unmute (null). */
+    setMute(convId: string, durationMs: number | null) {
+      setPrefs(convId, { muteUntil: durationMs === null ? undefined : durationMs === -1 ? -1 : Date.now() + durationMs });
+    },
+    setNotifyLevel(convId: string, mentionsOnly: boolean) {
+      setPrefs(convId, { notify: mentionsOnly ? 'mentions' : undefined });
+    },
+    toggleArchive(convId: string) {
+      const archived = !convById(convId)?.archived;
+      setPrefs(convId, { archived: archived || undefined, ...(archived ? { pinnedAt: undefined } : {}) });
+      return archived;
+    },
+    togglePinConversation(convId: string) {
+      const pinned = !convById(convId)?.pinned;
+      setPrefs(convId, { pinnedAt: pinned ? Date.now() : undefined });
+      return pinned;
+    },
+    markConversation(convId: string, unread: boolean) {
+      if (mode === 'demo') { updateConv(convId, c => ({ ...c, unreadCount: unread ? Math.max(1, c.unreadCount) : 0 })); return; }
+      setPrefs(convId, unread ? { markedUnread: true } : { markedUnread: undefined, lastReadAt: latestIn(convId) });
+    },
+    dismissAnnouncement(convId: string) {
+      setPrefs(convId, { announcementSeenAt: convById(convId)?.announcement?.at });
+    },
+    /** Remove the messages for me only. `hide` also takes the chat off my list until a new message arrives. */
+    clearConversation(convId: string, hide: boolean) {
+      const at = latestIn(convId);
+      updateMsgs(convId, () => []);
+      setPrefs(convId, { clearedAt: at, lastReadAt: at, markedUnread: undefined, hidden: hide || undefined, ...(hide ? { pinnedAt: undefined, archived: undefined } : {}) });
+      if (mode === 'demo') updateConv(convId, c => ({ ...c, unreadCount: 0 }));
     },
 
     // ── Groups (no backend contract yet → local) ────────────────────────────
-    async createGroup(name: string, memberIds: string[]): Promise<string> {
+    async createGroup(name: string, memberIds: string[], details: { description?: string; photo?: File; onDetailError?: (err: unknown) => void } = {}): Promise<string> {
+      const finish = async (id: string) => {
+        // The group exists from here on, so a failed photo or description must not look like a failed group.
+        try {
+          if (details.description?.trim()) await api.updateGroup(id, { description: details.description.trim() });
+          if (details.photo) await api.setGroupPhoto(id, details.photo);
+        } catch (err) { details.onDetailError?.(err); }
+        return id;
+      };
       if (mode === 'live') {
         const h = await loadHangout();
-        const id = await h.createGroup(name, memberIds);
-        return id;
+        return finish(await h.createGroup(name, memberIds));
       }
       const s = get();
       const id = uid('group');
@@ -818,7 +1252,35 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       set(st => ({ ...st, conversations: [conv, ...st.conversations], messages: { ...st.messages, [id]: [] } }));
       systemLine(id, `${s.me.displayName} created the group`);
       refreshPreview(id);
-      return id;
+      return finish(id);
+    },
+
+    async setGroupPhoto(convId: string, file: File, controls?: UploadControls) {
+      const check = validateMedia(file, ['image']);
+      if (!check.ok) throw new Error(check.error);
+      if (mode === 'live') {
+        const h = await loadHangout();
+        const { url } = await h.uploadSharedMedia(file, `groups_${get().me.uid}`, controls);
+        await h.updateGroup(convId, { avatarUrl: url });
+        return;
+      }
+      const { url } = await localUpload(file, controls);
+      updateConv(convId, c => ({ ...c, avatarUrl: url }));
+      systemLine(convId, `${get().me.displayName} changed the group photo`);
+    },
+
+    /** Pin an announcement to the top of a group and send it as a message, so members are notified. Null removes it. */
+    async setAnnouncement(convId: string, text: string | null) {
+      const clean = text?.trim() || null;
+      if (mode === 'live') {
+        await loadMessenger().then(m => m.setAnnouncement(convId, clean)).catch(err => { throw readable(err); });
+      } else {
+        updateConv(convId, c => ({ ...c, announcement: clean ? { text: clean, by: get().me.uid, at: Date.now() } : undefined }));
+      }
+      if (clean) {
+        setPrefs(convId, { announcementSeenAt: undefined });
+        await api.sendMessage(convId, { text: clean, announcement: true });
+      }
     },
 
     async updateGroup(convId: string, updates: { name?: string; description?: string }) {

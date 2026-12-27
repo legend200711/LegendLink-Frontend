@@ -10,7 +10,6 @@
 import {
   collection,
   doc,
-  addDoc,
   updateDoc,
   setDoc,
   onSnapshot,
@@ -25,7 +24,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
-import type { Message, MessageReaction, ReadReceipt, TypingIndicator } from '../types';
+import type { Message, NewMessage, MessageReaction, ReadReceipt, TypingIndicator } from '../types';
 
 function requireAuth(): string {
   const user = auth.currentUser;
@@ -35,12 +34,11 @@ function requireAuth(): string {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function docToMessage(id: string, data: DocumentData): Message {
-  const createdAt = data.createdAt instanceof Timestamp
-    ? data.createdAt.toMillis()
-    : typeof data.createdAt === 'number'
-      ? data.createdAt
-      : 0;
+const millis = (v: unknown): number | undefined => (v instanceof Timestamp ? v.toMillis() : typeof v === 'number' ? v : undefined);
+
+/** Read message data with `serverTimestamps: 'estimate'`, so a message still being saved keeps its place. */
+export function docToMessage(id: string, data: DocumentData): Message {
+  const createdAt = millis(data.createdAt) ?? 0;
 
   return {
     id,
@@ -53,7 +51,26 @@ function docToMessage(id: string, data: DocumentData): Message {
     createdAt,
     status: (data.status as Message['status']) ?? 'sent',
     reactions: (data.reactions as Record<string, string[]>) ?? {},
+    editedAt: millis(data.editedAt),
+    deletedAt: millis(data.deletedAt),
+    forwarded: data.forwarded === true || undefined,
+    sticker: typeof data.sticker === 'string' ? data.sticker : undefined,
+    voice: data.voice === true || undefined,
+    durationMs: typeof data.durationMs === 'number' ? data.durationMs : undefined,
+    peaks: Array.isArray(data.peaks) ? data.peaks as number[] : undefined,
+    mediaName: typeof data.mediaName === 'string' ? data.mediaName : undefined,
+    announcement: data.announcement === true || undefined,
   };
+}
+
+/** Conversation-list preview for a message. */
+function previewOf(m: NewMessage): string {
+  if (m.sticker) return `${m.text ?? ''} Sticker`.trim();
+  if (m.announcement) return `📣 ${m.text ?? ''}`.slice(0, 100);
+  if (m.text) return m.text.slice(0, 100);
+  if (m.mediaKind === 'image') return /\.gif$/i.test(m.mediaName ?? '') ? 'GIF' : '📷 Photo';
+  if (m.mediaKind === 'video') return '🎥 Video';
+  return m.voice ? '🎤 Voice message' : '🎵 Audio';
 }
 
 // ─── Verify membership ────────────────────────────────────────────────────────
@@ -67,9 +84,7 @@ async function assertMember(conversationId: string, uid: string): Promise<void> 
 
 // ─── Send message ─────────────────────────────────────────────────────────────
 
-export async function sendMessage(
-  message: Omit<Message, 'id' | 'createdAt' | 'status'>,
-): Promise<Message> {
+export async function sendMessage(message: NewMessage): Promise<Message> {
   const uid = requireAuth();
   if (message.senderId !== uid) throw new Error('senderId must match authenticated user.');
 
@@ -82,25 +97,25 @@ export async function sendMessage(
     ...(message.mediaUrl !== undefined && { mediaUrl: message.mediaUrl }),
     ...(message.mediaKind !== undefined && { mediaKind: message.mediaKind }),
     ...(message.replyToId !== undefined && { replyToId: message.replyToId }),
+    ...(message.forwarded && { forwarded: true }),
+    ...(message.sticker && { sticker: message.sticker }),
+    ...(message.voice && { voice: true }),
+    ...(message.durationMs !== undefined && { durationMs: message.durationMs }),
+    ...(message.peaks?.length && { peaks: message.peaks }),
+    ...(message.mediaName && { mediaName: message.mediaName.slice(0, 200) }),
+    ...(message.announcement && { announcement: true }),
     reactions: {},
     status: 'sent',
     createdAt: serverTimestamp(),
   };
 
-  const ref = await addDoc(
-    collection(db, 'conversations', message.conversationId, 'messages'),
-    payload,
-  );
+  const messages = collection(db, 'conversations', message.conversationId, 'messages');
+  const ref = message.clientId ? doc(messages, message.clientId) : doc(messages);
+  await setDoc(ref, payload);
 
   // Update the conversation preview and updatedAt.
   await updateDoc(doc(db, 'conversations', message.conversationId), {
-    preview: message.text
-      ? message.text.slice(0, 100)
-      : message.mediaKind === 'image'
-        ? '📷 Photo'
-        : message.mediaKind === 'video'
-          ? '🎥 Video'
-          : '🎵 Audio',
+    preview: previewOf(message),
     updatedAt: serverTimestamp(),
   });
 
@@ -124,7 +139,11 @@ export function onMessagesChanged(
     orderBy('createdAt', 'asc'),
   );
   return onSnapshot(q, (snap) => {
-    callback(snap.docs.map(d => docToMessage(d.id, d.data())));
+    callback(snap.docs.map(d => {
+      const m = docToMessage(d.id, d.data({ serverTimestamps: 'estimate' }));
+      // Not acknowledged by the server yet (e.g. offline): show the clock, not a tick.
+      return d.metadata.hasPendingWrites && m.senderId === auth.currentUser?.uid && d.data().createdAt === null ? { ...m, status: 'sending' as const } : m;
+    }));
   });
 }
 
@@ -203,16 +222,23 @@ export function onTypingChanged(
   callback: (typers: string[]) => void,
 ): () => void {
   const uid = requireAuth();
-  return onSnapshot(
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const unsubscribe = onSnapshot(
     collection(db, 'conversations', conversationId, 'typingIndicators'),
     (snap) => {
+      clearTimeout(expiry);
       const typers = snap.docs
-        .map(d => d.data() as TypingIndicator)
-        .filter(t => t.isTyping && t.uid !== uid)
+        .map(d => d.data({ serverTimestamps: 'estimate' }) as TypingIndicator)
+        // Skip indicators left behind by a closed tab (the minute allows for clock differences).
+        .filter(t => t.isTyping && t.uid !== uid && Date.now() - (millis(t.updatedAt) ?? 0) < 60_000)
         .map(t => t.uid);
       callback(typers);
+      // Senders refresh the indicator every 3 seconds while typing.
+      if (typers.length) expiry = setTimeout(() => callback([]), 8000);
     },
+    () => {},
   );
+  return () => { clearTimeout(expiry); unsubscribe(); };
 }
 
 // ─── Batch mark delivered ─────────────────────────────────────────────────────

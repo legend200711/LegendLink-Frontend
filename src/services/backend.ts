@@ -5,7 +5,7 @@
  * and all Firebase services. UI components must not import Firebase SDK
  * packages directly — they call through this adapter.
  */
-import type { BackendAdapter, UserProfile, Message, MessageReaction, UploadOptions, UploadResult, Conversation, FriendRequest } from '../types';
+import type { BackendAdapter, UserProfile, Message, NewMessage, MessageReaction, UploadOptions, UploadResult, Conversation, FriendRequest } from '../types';
 import {
   register as authRegister,
   signIn as authSignIn,
@@ -123,7 +123,7 @@ export const backend: BackendAdapter = {
 
   // ─── Messages ─────────────────────────────────────────────────────────────
 
-  sendMessage(message: Omit<Message, 'id' | 'createdAt' | 'status'>): Promise<Message> {
+  sendMessage(message: NewMessage): Promise<Message> {
     return msgSend(message);
   },
 

@@ -3,7 +3,7 @@
   "name": "Legends Hangout",
   "short_name": "Legends Hangout",
   "description": "Where Legends Connect.",
-  "start_url": "./#/home",
+  "start_url": "./#/messages",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

@@ -54,8 +54,14 @@ export function suggestedUsers(state: AppState, limit = 4) {
   return Object.values(state.users).filter(u => !blocked.has(u.uid)).slice(0, limit);
 }
 
+/** Conversations on my list (not deleted): pinned first, then newest. Archived ones are included. */
 export function sortedConversations(state: AppState) {
-  return [...state.conversations].sort((a, b) => b.updatedAt - a.updatedAt);
+  return state.conversations.filter(c => !c.hidden).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt);
+}
+
+/** Total for the Chats badge: muted and archived conversations don't count. */
+export function unreadTotal(state: AppState) {
+  return state.conversations.reduce((n, c) => n + (c.muted || c.archived || c.hidden ? 0 : c.unreadCount), 0);
 }
 
 export function roleOf(c: CommunityView, uid: string): CommunityRole | null {

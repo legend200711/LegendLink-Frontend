@@ -196,7 +196,8 @@ export const demoBackend: BackendAdapter = {
   async sendMessage(message) {
     await delay(260);
     if (!navigator.onLine) throw new Error('You appear to be offline. Message not sent.');
-    const saved: Message = { ...message, id: uid('msg'), createdAt: Date.now(), status: 'sent', reactions: {} };
+    const { clientId, ...content } = message;
+    const saved: Message = { ...content, id: clientId ?? uid('msg'), createdAt: Date.now(), status: 'sent', reactions: {} };
     return saved;
   },
 

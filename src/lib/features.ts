@@ -4,4 +4,4 @@
  */
 
 /** Communities (channels, roles, events, invites). Off: hidden from navigation, pages, cards, notifications, settings and sharing. */
-export const COMMUNITIES_ENABLED = false;
+export const COMMUNITIES_ENABLED = true;

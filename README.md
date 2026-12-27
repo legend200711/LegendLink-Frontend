@@ -42,7 +42,7 @@ The app picks its mode automatically when it starts:
 - **Demo mode.** Used when there is no `.env.local` with Firebase keys. Legends Hangout runs entirely in the browser using a local demo adapter (`src/services/demoBackend.ts`) and sample data. Sign in with any email and a password of 6 or more characters, or tap **Enter the demo**. A banner and "Demo data" badges make clear that nothing is connected.
 - **Live mode.** Used when `.env.local` contains the Legends Hangout Firebase keys (see `.env.example`). The app loads IBM Bob's Firebase adapter (`src/services/backend.ts`) on demand. Live mode never shows sample people or content:
   - **Nexus Moments** and **Legend Flames** run on Firestore through `src/services/liveSocial.ts`, within Bob's existing rules and indexes. Moments can be shared with friends or kept private. The "custom audience" option is hidden because the rules can't restrict it. Only the owner can update a Moment, so reactions are sent to the owner as direct-message replies. Flame streaks are computed by the clients; `streakCount` counts completed days and `currentStreak` is the streak shown.
-  - **Communities** show "coming soon". They need Firestore rules for channels and posts first.
+  - **Communities** run on Firestore and are switched on in `src/lib/features.ts`.
   - **Notifications** list real events from this session, such as new messages, but aren't stored on a server.
 
 To force demo mode even when keys are present, set `VITE_DEMO_MODE=true`.
@@ -51,7 +51,16 @@ Never use Shadow Nexus Social credentials, project IDs, databases or storage.
 
 ## What's included
 
-Home dashboard · Messages (one-to-one and group, replies, edit and delete, reactions, read receipts, typing, search, attachments) · Friends · Nexus Moments (24-hour stories with viewer, audiences and archive) · Legend Flames (server-validated streak interface) · Becoming Legends communities (channels, roles, invites, stream links) · Filter Studio (10 real client-side photo filters with export) · Notifications · Profile · Settings (privacy, Moment defaults, notifications, themes, install) · Universal media sharing · PWA (manifest, icons, offline app shell).
+The app is a messenger first. It opens on **Chats**, and the main navigation is Chats, Contacts, Calls, Groups and Profile.
+
+- **Chats:** unread counts, online friends, typing, unread and group filters, search across chats and messages. Archive, pin, mute, mark unread, clear and delete per chat.
+- **Conversation:** text, photos, videos, voice messages, audio, stickers, GIFs from your device, reactions, replies, forwarding, pinned messages, edit, delete for everyone, copy, delivery and read ticks, search in chat.
+- **Groups:** photo, description, admins, members, announcements, pinned messages, mute and mentions-only notifications.
+- **Calls:** a clearly marked placeholder. There is no calling system yet.
+- **More:** Moments, Communities, Social Feed, Flame Rewards, Filter Studio, Saved, Settings.
+- PWA (manifest, icons, offline app shell).
+
+Editing, deleting for everyone, and syncing archive/pin/mute between devices need the current `firestore.rules` to be deployed (see `docs/DEPLOY_RULES.md`). Until then, edits and deletes are refused with a message, and chat list settings stay on the device.
 
 See **`FRONTEND_COMPLETION_REPORT.md`** for the full feature list, test results, known limitations and the missing backend contracts.
 
@@ -65,6 +74,7 @@ src/
   services/            adapter.ts (mode selection), demoBackend.ts, and IBM Bob's Firebase services
   state/               store (state and actions), demo seed data, selectors
   components/          design system, modals, media picker, share flow, story viewer, navigation
+  features/chat/       messages, composer, voice, stickers panel, menus and their styles (chat.css)
   pages/               one file per screen
   lib/                 filter engine, media validation, router, PWA helpers, utilities
 public/                manifest, service worker, icons
@@ -77,6 +87,7 @@ IBM Bob owns the backend. The integration boundary is `BackendAdapter` in `src/t
 ## Limitations
 
 - Video filters are not supported (photos only).
-- Voice and video calls are intentionally left out of the first release.
+- Voice and video calls are not implemented; the Calls tab says so.
+- GIFs come from your device or your recent GIFs. There is no online GIF search.
 - Push notifications need Firebase Cloud Messaging, which isn't set up yet.
 - Production deployment should wait until the Firebase security rules and integration tests pass.
