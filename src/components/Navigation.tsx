@@ -45,7 +45,7 @@ export const PAGE_LABEL: Record<Page, string> = {
 const PRIMARY: NavItem[] = [
   { page: 'Messages', label: 'Chats',    icon: MessageCircle,   hint: 'Private and group chats' },
   { page: 'Friends',  label: 'Contacts', icon: Contact,         hint: 'Friends, requests and finding people' },
-  { page: 'Calls',    label: 'Calls',    icon: Phone,           hint: 'Voice and video calls (not available yet)' },
+  { page: 'Calls',    label: 'Calls',    icon: Phone,           hint: 'Voice and video calls' },
   { page: 'Groups',   label: 'Groups',   icon: Users,           hint: 'Your group chats' },
   { page: 'Profile',  label: 'Profile',  icon: CircleUserRound, hint: 'Your profile' },
 ];

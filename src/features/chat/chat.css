@@ -346,7 +346,7 @@
 .side-label { display: none; }
 .side-brand { border-radius: 12px; }
 
-/* ── Groups and calls ────────────────────────────────────────────────────── */
+/* ── Groups ────────────────────────────────────────────────────── */
 .group-cards { display: grid; gap: 10px; }
 .group-card { display: flex; align-items: center; gap: 14px; padding: 13px 14px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); transition: border-color var(--t), background var(--t); }
 .group-card:hover { border-color: var(--line-glow); background: rgba(13, 33, 64, 0.6); }
@@ -356,15 +356,6 @@
 .group-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.78rem; color: var(--text-2); }
 .group-card .convo-meta { align-self: stretch; justify-content: end; }
 .group-avatar.avatar-lg > .avatar { width: 64%; height: 64%; font-size: 0.74rem; }
-.calls-hero { display: flex; align-items: center; gap: 18px; padding: 22px; border-radius: var(--radius-lg); background: linear-gradient(120deg, rgba(8, 123, 255, 0.2), rgba(9, 22, 44, 0.6)); border: 1px solid var(--line-strong); }
-.calls-hero h2 { font-size: 1.2rem; margin-bottom: 5px; }
-.calls-hero p { color: var(--text-2); max-width: 60ch; }
-.calls-hero-icon { display: grid; place-items: center; flex-shrink: 0; width: 58px; height: 58px; border-radius: 50%; color: var(--ice); background: rgba(84, 214, 255, 0.1); border: 1px solid var(--line-strong); }
-.calls-later { display: grid; gap: 2px; margin: 14px 0 18px; }
-.calls-later li { display: flex; align-items: center; gap: 14px; padding: 9px 6px; color: var(--muted); }
-.calls-later li > span:nth-child(2) { flex: 1; display: grid; }
-.calls-later b { color: var(--text-2); font-weight: 600; }
-.calls-later small { font-size: 0.82rem; }
 
 /* ── Tablet and desktop ──────────────────────────────────────────────────── */
 @media (min-width: 720px) {

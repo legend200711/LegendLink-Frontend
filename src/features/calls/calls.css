@@ -1,0 +1,43 @@
+.call-screen { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; align-items: center; color: #fff; overflow: hidden; background: radial-gradient(80% 50% at 50% 18%, rgba(8, 123, 255, 0.45), transparent 70%), radial-gradient(70% 40% at 50% 100%, rgba(57, 255, 136, 0.12), transparent 70%), #040a16; animation: fade-in 180ms; }
+.call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.call-screen.has-video::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, 0.6), transparent 26%, transparent 68%, rgba(0, 0, 0, 0.7)); }
+.call-top, .call-who, .call-controls { position: relative; z-index: 2; }
+.call-top { align-self: stretch; min-height: 62px; padding: calc(10px + var(--safe-top)) 12px 0; }
+.call-who { display: grid; justify-items: center; gap: 8px; margin: auto; padding: 0 24px; text-align: center; }
+.call-who h2 { font: 700 1.7rem var(--font-display); overflow-wrap: anywhere; }
+.call-who p { color: #cfe2ff; font-variant-numeric: tabular-nums; }
+.has-video .call-who { position: absolute; top: calc(16px + var(--safe-top)); gap: 2px; margin: 0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+.has-video .call-who h2 { font-size: 1.15rem; }
+.call-avatar { position: relative; margin-bottom: 14px; border-radius: 50%; }
+.call-avatar.pulsing::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--neon-blue); animation: call-pulse 1.7s infinite ease-out; }
+@keyframes call-pulse { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
+.call-mine { position: absolute; z-index: 3; right: 14px; bottom: calc(128px + var(--safe-bottom)); width: 108px; height: 150px; object-fit: cover; border-radius: 18px; border: 2px solid rgba(255, 255, 255, 0.35); background: #0b1d35; box-shadow: var(--shadow); }
+.call-mine.mirror { transform: scaleX(-1); }
+.call-controls { display: flex; margin-top: auto; justify-content: center; gap: 18px; padding: 20px 18px calc(34px + var(--safe-bottom)); }
+.call-controls > span { display: grid; justify-items: center; gap: 8px; min-width: 78px; }
+.call-controls small { font-size: 0.8rem; color: #cfe2ff; }
+.call-btn { display: grid; place-items: center; flex-shrink: 0; width: 58px; height: 58px; border-radius: 50%; color: #fff; background: rgba(160, 190, 230, 0.2); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: transform 140ms, background 140ms; }
+.call-btn:active { transform: scale(0.93); }
+.call-btn.big { width: 70px; height: 70px; }
+.call-btn.on { color: #06203f; background: #fff; }
+.call-btn.end { background: #e5293e; }
+.call-btn.answer { color: #03210f; background: var(--neon-green); }
+.call-btn.plain { width: 44px; height: 44px; }
+.call-pill { position: fixed; z-index: 95; top: calc(8px + var(--safe-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: min(360px, calc(100vw - 20px)); padding: 6px 7px 6px 10px; border-radius: 999px; background: #0b3d24; border: 1px solid rgba(57, 255, 136, 0.45); box-shadow: var(--shadow); }
+.call-pill-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+.call-pill-main > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
+.call-pill b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; }
+.call-pill small { color: var(--neon-green); font-variant-numeric: tabular-nums; }
+.call-pill .call-btn { width: 40px; height: 40px; }
+.call-log { display: grid; }
+.call-log li { display: flex; align-items: center; gap: 12px; padding: 9px 2px; }
+.call-log li > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.call-log li > button:first-child > span:last-child { min-width: 0; display: grid; gap: 2px; }
+.call-log b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-log small { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.call-log .missed b, .call-log .missed small svg { color: #ff8f9b; }
+/* Messages move to the top during a call, clear of the hang-up button. */
+body:has(.call-screen) .toast-region { top: calc(72px + var(--safe-top)); bottom: auto !important; }
+@media (min-width: 720px) { .call-mine { right: 26px; bottom: 34px; width: 220px; height: 150px; } }
+@media (prefers-reduced-motion: reduce) { .call-avatar.pulsing::before { animation: none; } }
+.calls-page .settings-note { margin-bottom: 14px; }
