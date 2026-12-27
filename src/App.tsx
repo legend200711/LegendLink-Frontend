@@ -31,6 +31,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
 import { useOnline } from './lib/pwa';
 import { cx, errorMessage } from './lib/util';
+import { onNotificationTap, showOnDevice } from './lib/deviceNotify';
 import { unreadTotal } from './state/selectors';
 import { STORAGE_KEYS } from './lib/storageKeys';
 
@@ -78,7 +79,10 @@ function Boot() {
     return () => { cancelled = true; unsubscribe(); };
   }, []);
 
+  useEffect(() => onNotificationTap(navigate), []);
+
   const onIncoming = (n: AppNotification) => {
+    if (document.hidden) showOnDevice({ title: n.title, body: n.body, tag: n.route ?? n.kind, route: n.route });
     toast(`${n.title}: ${n.body}`, 'info', n.route ? { label: 'Open', onClick: () => navigate(n.route!) } : undefined);
   };
 

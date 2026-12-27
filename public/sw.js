@@ -52,6 +52,22 @@ function isShellAsset(url) {
   return rel.startsWith('assets/') || rel.startsWith('icons/') || rel === 'manifest.webmanifest';
 }
 
+// Tapping a notification brings the app forward, on the right page.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const route = event.notification.data?.route;
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = open.find(c => c.url.startsWith(self.registration.scope));
+    if (app) {
+      if (route) app.postMessage({ type: 'open-route', route });
+      await app.focus();
+    } else {
+      await self.clients.openWindow(`${self.registration.scope}#${route || '/messages'}`);
+    }
+  })());
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;

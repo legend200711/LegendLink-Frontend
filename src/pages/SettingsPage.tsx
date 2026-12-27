@@ -18,6 +18,7 @@ import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
+import { turnOffDeviceNotify, turnOnDeviceNotify, useDeviceNotify } from '../lib/deviceNotify';
 import { FlameZoneSetting } from '../features/flames/FlameWallet';
 
 type Section = 'profile' | 'account' | 'privacy' | 'messaging' | 'notifications' | 'moments' | 'communities' | 'appearance' | 'security' | 'blocked' | 'install' | 'about';
@@ -208,12 +209,18 @@ function MomentsSection() {
 // ─── Notifications ────────────────────────────────────────────────────────────
 
 function NotificationsSection() {
-  const { state } = useStore();
+  const { state, mode } = useStore();
   const update = useSettingsUpdate();
   const n = state.settings.notifications;
+  const device = useDeviceNotify();
   return (
     <Panel title="Notifications" subtitle="Choose what Legends Hangout tells you about.">
       <div className="toggle-group">
+        {mode === 'live' && device !== 'unsupported' && (
+          <Toggle checked={device === 'on'} disabled={device === 'blocked'} label="Notifications on this device"
+            onChange={v => { if (v) turnOnDeviceNotify(); else turnOffDeviceNotify(); }}
+            description={device === 'blocked' ? 'Blocked. Allow notifications for Legends Hangout in your phone or browser settings.' : 'Calls and messages, while you’re using other apps.'} />
+        )}
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
         <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description={SOCIAL_ENABLED ? 'Reactions to your messages and Moments.' : 'Reactions to your messages.'} />
@@ -221,7 +228,7 @@ function NotificationsSection() {
         {SOCIAL_ENABLED && <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />}
         {STREAKS_ENABLED && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame reminders" description="A few hours before a flame with a friend goes out." />}
       </div>
-      <DeviceNote>You’ll see notifications while the app is open. They don’t arrive when it’s closed yet.</DeviceNote>
+      <DeviceNote>Keep Legends Hangout open in the background to get calls and messages. They don’t arrive when it’s fully closed yet.</DeviceNote>
     </Panel>
   );
 }
