@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   ArrowDown, ArrowLeft, BellOff, CheckCheck, ChevronDown, ChevronUp, CircleCheck, Clock, Copy, EllipsisVertical, Forward, Images, Info, Megaphone, Pencil, Pin, PinOff,
-  Plus, Reply, Search, Shield, Trash2, X,
+  Phone, Plus, Reply, Search, Shield, Trash2, Video, X,
 } from 'lucide-react';
 import type { ChatConversation, ChatMessage } from '../models';
 import { Avatar, DemoBadge, GroupAvatar, Spinner, statusLabel } from '../components/ui';
@@ -19,6 +19,7 @@ import { ConversationMenu } from '../features/chat/ConversationMenu';
 import { EMOJI_GROUPS } from '../features/chat/ExpressionPanel';
 import { ForwardDialog } from '../features/chat/ForwardDialog';
 import { MessageRow } from '../features/chat/MessageRow';
+import { useCalls } from '../features/calls/CallProvider';
 import { summary } from '../features/chat/format';
 
 const QUICK_REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
@@ -31,6 +32,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
   const toast = useToast();
   const confirm = useConfirm();
   const { openUser } = useOverlays();
+  const calls = useCalls();
   const me = state.me.uid;
   const id = conversation.id;
   const messages = state.messages[id] ?? NONE;
@@ -254,6 +256,12 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
         <div className="chat-actions">
           {other && <StreakPill friendId={other.uid} />}
           {conversation.source === 'demo' && mode === 'live' && <DemoBadge />}
+          {other && calls.ready === 'on' && state.friendIds.includes(other.uid) && !state.blockedIds.includes(other.uid) && (
+            <>
+              <button type="button" className="icon-btn" onClick={() => calls.start(other.uid, 'voice')} aria-label={`Call ${other.displayName}`}><Phone size={18} /></button>
+              <button type="button" className="icon-btn" onClick={() => calls.start(other.uid, 'video')} aria-label={`Video call ${other.displayName}`}><Video size={20} /></button>
+            </>
+          )}
           <button type="button" className={cx('icon-btn', searchOpen && 'active')} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))} aria-label="Search in chat" aria-pressed={searchOpen}><Search size={19} /></button>
           <button type="button" className={cx('icon-btn', chatMenu && 'active')} onClick={e => setChatMenu(anchorOf(e.currentTarget))} aria-label="Chat options" aria-haspopup="menu"><EllipsisVertical size={19} /></button>
         </div>

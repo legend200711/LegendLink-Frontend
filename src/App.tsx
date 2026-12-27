@@ -11,6 +11,7 @@ import { RightRail } from './components/RightRail';
 import { HangoutProvider } from './state/hangout';
 import { FlamesProvider } from './features/flames/FlamesProvider';
 import { RewardsProvider } from './features/flames/rewards/RewardsProvider';
+import { CallProvider } from './features/calls/CallProvider';
 import { HomePage } from './pages/HomePage';
 import { SavedPage } from './pages/SavedPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -112,7 +113,7 @@ function Boot() {
         <FlamesProvider>
           <RewardsProvider>
             <OverlayProvider>
-              <Shell />
+              <CallProvider><Shell /></CallProvider>
             </OverlayProvider>
           </RewardsProvider>
         </FlamesProvider>

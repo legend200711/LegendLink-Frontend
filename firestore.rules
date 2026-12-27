@@ -1444,6 +1444,70 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // ── Calls (one-to-one voice and video) ────────────────────────────────────
+    // calls/{id} rings the other person and swaps the connection details. Audio and video never pass through here.
+    // ringing → active | declined | busy | missed,  active → ended. A finished call can't change, and finishing it
+    // removes the connection details (they contain network addresses).
+
+    function callOver(status) {
+      return status in ['ended', 'declined', 'busy', 'missed'];
+    }
+
+    match /calls/{callId} {
+      allow read: if isSignedIn()
+        && (resource.data.callerId == request.auth.uid || resource.data.calleeId == request.auth.uid);
+
+      // Only friends can call each other, and never someone who blocked the caller.
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['callerId', 'calleeId', 'kind', 'status', 'createdAt', 'offer', 'callerCam'])
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.calleeId is string
+        && request.resource.data.calleeId != request.auth.uid
+        && request.resource.data.kind in ['voice', 'video']
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.offer is string
+        && request.resource.data.offer.size() < 60000
+        && request.resource.data.callerCam is bool
+        && isFriend(request.resource.data.calleeId)
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.calleeId)/friends/$(request.auth.uid))
+        && !exists(/databases/$(database)/documents/users/$(request.resource.data.calleeId)/blocked/$(request.auth.uid));
+
+      allow update: if isSignedIn()
+        && !callOver(resource.data.status)
+        && (
+          // Connecting, by the caller: network candidates and camera state.
+          (request.auth.uid == resource.data.callerId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['callerIce', 'callerCam']))
+          ||
+          // Connecting, by the person called.
+          (request.auth.uid == resource.data.calleeId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['calleeIce', 'calleeCam']))
+          ||
+          // Answering.
+          (request.auth.uid == resource.data.calleeId
+            && resource.data.status == 'ringing'
+            && request.resource.data.status == 'active'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answer', 'answeredAt', 'calleeCam'])
+            && request.resource.data.answer is string
+            && request.resource.data.answer.size() < 60000
+            && request.resource.data.answeredAt == request.time)
+          ||
+          // Finishing.
+          (request.auth.uid in [resource.data.callerId, resource.data.calleeId]
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'endedAt', 'offer', 'answer', 'callerIce', 'calleeIce', 'callerCam', 'calleeCam'])
+            && !request.resource.data.keys().hasAny(['offer', 'answer', 'callerIce', 'calleeIce', 'callerCam', 'calleeCam'])
+            && request.resource.data.endedAt == request.time
+            && ((resource.data.status == 'active' && request.resource.data.status == 'ended')
+              || (resource.data.status == 'ringing' && request.resource.data.status == 'missed')
+              || (resource.data.status == 'ringing' && request.resource.data.status in ['declined', 'busy']
+                && request.auth.uid == resource.data.calleeId)))
+        );
+
+      allow delete: if false;
+    }
+
     // ── Deny everything else ──────────────────────────────────────────────────
 
     match /{document=**} {

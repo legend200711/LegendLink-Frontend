@@ -363,6 +363,7 @@ function AboutSection() {
         <li>Message one person or a whole group.</li>
         <li>Send photos, videos, voice messages, stickers and GIFs.</li>
         <li>Reply, react, forward, pin, edit and delete messages.</li>
+        <li>Call your contacts with voice or video.</li>
         <li>Archive, pin and mute your chats.</li>
       </ul>
       <button type="button" className="link-btn" onClick={() => navigate('/settings/install')}>Install instructions <ChevronRight size={14} aria-hidden="true" /></button>
