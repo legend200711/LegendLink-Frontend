@@ -11,6 +11,7 @@ import { PeoplePicker } from '../components/PeoplePicker';
 import { useToast } from '../components/feedback';
 import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
+import { DeleteAccount } from './DeleteAccount';
 import { ROLE_LABEL, CommunityAvatar } from './communityUi';
 import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
 import { loadBackend } from '../services/adapter';
@@ -297,6 +298,7 @@ function AccountSection() {
           <div><dt>Member since</dt><dd>{state.me.createdAt ? new Date(state.me.createdAt).toLocaleDateString() : '—'}</dd></div>
         </dl>
       </Panel>
+      <DeleteAccount />
     </div>
   );
 }

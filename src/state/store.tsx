@@ -135,6 +135,11 @@ export function toAppUser(p: UserProfile, source: AppUser['source'], existing?: 
   };
 }
 
+/** Stands in for someone whose account no longer exists. The fixed space keeps both words where only first names are shown. */
+function deletedProfile(id: string): UserProfile {
+  return { uid: id, username: 'deleted', displayName: 'Deleted\u00a0account', presence: 'offline', createdAt: 0 };
+}
+
 export function unknownUser(id: string): AppUser {
   return { uid: id, username: 'unknown', displayName: 'Legends Hangout member', color: colorFor(id), status: 'offline', source: 'live' };
 }
@@ -745,7 +750,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     // ── Live sync (live mode only) ──────────────────────────────────────────
     async ensureProfiles(uids: string[]): Promise<void> {
       const missing = Array.from(new Set(uids)).filter(id => id !== get().me.uid && get().users[id]?.source !== 'live');
-      const profiles = await Promise.all(missing.map(id => adapter.getProfile(id).catch(() => null)));
+      const profiles = await Promise.all(missing.map(id => adapter.getProfile(id).then(p => p ?? deletedProfile(id)).catch(() => null)));
       profiles.forEach(p => p && ensureUserFromProfile(p));
     },
 

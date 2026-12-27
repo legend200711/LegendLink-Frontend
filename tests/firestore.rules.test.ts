@@ -154,9 +154,9 @@ describe('users collection', () => {
     }));
   });
 
-  test('no user can delete a profile', async () => {
+  test('no user can delete someone else’s profile', async () => {
     await seed('users/userA', { uid: 'userA', username: 'usera', displayName: 'User A', presence: 'online', createdAt: 0 });
-    const db = authed('userA');
+    const db = authed('userB');
     await assertFails(deleteDoc(doc(db, 'users', 'userA')));
   });
 });
@@ -192,10 +192,11 @@ describe('usernames collection', () => {
     await assertFails(updateDoc(doc(db, 'usernames', 'taken'), { uid: 'userA' }));
   });
 
-  test('no user can delete a username entry', async () => {
+  test('no user can delete a username entry while its profile exists, or anyone else’s', async () => {
+    await seed('users/userA', { uid: 'userA', username: 'taken', displayName: 'User A', presence: 'online', createdAt: 0 });
     await seed('usernames/taken', { uid: 'userA' });
-    const db = authed('userA');
-    await assertFails(deleteDoc(doc(db, 'usernames', 'taken')));
+    await assertFails(deleteDoc(doc(authed('userA'), 'usernames', 'taken')));
+    await assertFails(deleteDoc(doc(authed('userB'), 'usernames', 'taken')));
   });
 });
 

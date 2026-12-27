@@ -40,7 +40,8 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.username == resource.data.username;
 
-      allow delete: if false;
+      // Deleting your own account.
+      allow delete: if isOwner(uid);
 
       // Friends subcollection
       match /friends/{friendUid} {
@@ -130,7 +131,11 @@ service cloud.firestore {
       // We validate that the uid matches the authenticated caller.
       allow create: if isSignedIn()
         && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if false;
+      allow update: if false;
+      // Freed only together with its owner's profile, so two people can never share a name.
+      allow delete: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
     // ── Friend Requests ───────────────────────────────────────────────────────
