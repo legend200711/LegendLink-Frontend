@@ -14,6 +14,7 @@ export function PeoplePicker({
   disabledIds = [],
   disabledHint = 'Already added',
   maxHeight,
+  hideSearch,
 }: {
   people: AppUser[];
   selected: string[];
@@ -24,6 +25,8 @@ export function PeoplePicker({
   disabledIds?: string[];
   disabledHint?: string;
   maxHeight?: number;
+  /** The caller has its own search field. */
+  hideSearch?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
@@ -38,7 +41,7 @@ export function PeoplePicker({
 
   return (
     <div className="people-picker">
-      {people.length > 5 && <SearchField value={query} onChange={setQuery} placeholder="Search people" label={`Search ${label}`} />}
+      {!hideSearch && people.length > 5 && <SearchField value={query} onChange={setQuery} placeholder="Search people" label={`Search ${label}`} />}
       <div className="people-list" role={multiple ? 'group' : 'radiogroup'} aria-label={label} style={maxHeight ? { maxHeight } : undefined}>
         {filtered.map(p => {
           const isSelected = selected.includes(p.uid);

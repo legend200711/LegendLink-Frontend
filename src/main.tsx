@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
+import './features/chat/chat.css';
 import { initPwa } from './lib/pwa';
 import { STORAGE_KEYS } from './lib/storageKeys'; // also migrates the old LegendLink storage keys
 

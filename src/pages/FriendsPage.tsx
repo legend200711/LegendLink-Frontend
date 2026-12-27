@@ -9,17 +9,16 @@ import { useHangout } from '../state/hangout';
 import { suggestedUsers } from '../state/selectors';
 import { navigate } from '../lib/router';
 import { errorMessage, timeAgo } from '../lib/util';
-import { FlameStreaksTab } from '../features/flames/FlameStreaks';
-import { FlameWalletTab } from '../features/flames/FlameWallet';
 
-type Tab = 'friends' | 'flames' | 'wallet' | 'requests' | 'find';
+type Tab = 'friends' | 'requests' | 'find';
 
-export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string[] }) {
+/** Contacts: the people you can message, friend requests and finding new people. */
+export function FriendsPage({ tab: routeTab }: { tab?: string }) {
   const { state, actions, caps } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
   const { openUser } = useOverlays();
-  const tab: Tab = routeTab === 'requests' || routeTab === 'find' || routeTab === 'flames' || routeTab === 'wallet' ? routeTab : 'friends';
+  const tab: Tab = routeTab === 'requests' || routeTab === 'find' ? routeTab : 'friends';
   const setTab = (t: Tab) => navigate(t === 'friends' ? '/friends' : `/friends/${t}`, { replace: true });
   const me = state.me.uid;
   const [filter, setFilter] = useState('');
@@ -54,11 +53,10 @@ export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string
 
   return (
     <div className="page">
-      <PageHeader eyebrow="YOUR PEOPLE" title="Friends" subtitle={`${state.friendIds.length} friends · ${onlineCount} online now`} />
-      <Tabs idBase="friends" label="Friends sections" value={tab} onChange={setTab} tabs={[
+      <PageHeader eyebrow="YOUR PEOPLE" title="Contacts" subtitle={`${state.friendIds.length} ${state.friendIds.length === 1 ? 'friend' : 'friends'} · ${onlineCount} online now`}
+        actions={tab !== 'find' ? <button type="button" className="btn btn-primary" onClick={() => setTab('find')}><UserPlus size={16} aria-hidden="true" /> Add a contact</button> : undefined} />
+      <Tabs idBase="friends" label="Contacts sections" value={tab} onChange={setTab} tabs={[
         { value: 'friends', label: 'Friends', count: undefined },
-        { value: 'flames', label: 'Flame Streaks', count: undefined },
-        { value: 'wallet', label: 'Flame Wallet', count: undefined },
         { value: 'requests', label: 'Requests', count: incoming.length },
         { value: 'find', label: 'Find people' },
       ]} />
@@ -67,7 +65,7 @@ export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string
           <Panel>
             {state.sync.friends === 'loading' ? <div className="list-loading"><Spinner label="Loading friends" /> Loading friends…</div> : (
               <>
-                {state.friendIds.length > 4 && <SearchField value={filter} onChange={setFilter} placeholder="Filter friends" label="Filter friends" />}
+                {state.friendIds.length > 4 && <SearchField value={filter} onChange={setFilter} placeholder="Search contacts" label="Search contacts" />}
                 {friends.length ? (
                   <ul className="people-rows">
                     {friends.map(u => (
@@ -137,10 +135,6 @@ export function FriendsPage({ tab: routeTab, sub }: { tab?: string; sub?: string
             </Panel>
           </div>
         )}
-
-        {tab === 'flames' && <FlameStreaksTab />}
-
-        {tab === 'wallet' && <FlameWalletTab sub={sub} />}
 
         {tab === 'find' && <FindPeople onOpen={openUser} />}
       </TabPanel>

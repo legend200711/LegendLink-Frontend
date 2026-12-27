@@ -1,7 +1,8 @@
 // Frontend navigation destinations.
 export type Page =
   | 'Home' | 'Messages' | 'Friends' | 'Moments' | 'Communities'
-  | 'Notifications' | 'Saved' | 'Profile' | 'Settings';
+  | 'Notifications' | 'Saved' | 'Profile' | 'Settings'
+  | 'Calls' | 'Groups' | 'Flames' | 'Studio';
 export type MediaKind = 'image' | 'video' | 'audio';
 export type PresenceStatus = 'online' | 'offline';
 export type FriendRequestStatus = 'pending' | 'accepted' | 'rejected';
@@ -54,7 +55,27 @@ export interface Message {
   createdAt: number;
   status: MessageStatus;
   reactions?: Record<string, string[]>; // emoji → uid[]
+
+  // Optional message details (additive; older messages simply don't have them).
+  editedAt?: number;
+  deletedAt?: number;
+  /** Copied from another conversation with Forward. */
+  forwarded?: boolean;
+  /** Id of a built-in sticker (features/stickers). `text` carries an emoji fallback for older clients. */
+  sticker?: string;
+  /** Recorded in the app with the microphone. */
+  voice?: boolean;
+  /** Voice message length and loudness bars (0–100), measured when it was recorded. */
+  durationMs?: number;
+  peaks?: number[];
+  /** Original file name of an attachment. */
+  mediaName?: string;
+  /** Posted by a group admin as an announcement. */
+  announcement?: boolean;
 }
+
+/** A message about to be sent. `clientId` becomes the message id, so a retry can never duplicate it. */
+export type NewMessage = Omit<Message, 'id' | 'createdAt' | 'status'> & { clientId?: string };
 
 export interface MessageReaction {
   messageId: string;
@@ -171,7 +192,7 @@ export interface BackendAdapter {
   onConversationsChanged(callback: (convos: Conversation[]) => void): () => void;
 
   // Messages
-  sendMessage(message: Omit<Message, 'id' | 'createdAt' | 'status'>): Promise<Message>;
+  sendMessage(message: NewMessage): Promise<Message>;
   onMessagesChanged(conversationId: string, callback: (messages: Message[]) => void): () => void;
   addReaction(reaction: MessageReaction): Promise<void>;
   removeReaction(reaction: MessageReaction): Promise<void>;

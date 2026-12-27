@@ -77,7 +77,7 @@ export async function listConversations(): Promise<Conversation[]> {
     orderBy('updatedAt', 'desc'),
   );
   const snap = await getDocs(q);
-  return snap.docs.map(d => docToConversation(d.id, d.data()));
+  return snap.docs.map(d => docToConversation(d.id, d.data({ serverTimestamps: 'estimate' })));
 }
 
 // ─── Real-time conversations listener ────────────────────────────────────────
@@ -92,7 +92,7 @@ export function onConversationsChanged(
     orderBy('updatedAt', 'desc'),
   );
   return onSnapshot(q, (snap) => {
-    callback(snap.docs.map(d => docToConversation(d.id, d.data())));
+    callback(snap.docs.map(d => docToConversation(d.id, d.data({ serverTimestamps: 'estimate' }))));
   });
 }
 

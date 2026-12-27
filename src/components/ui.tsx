@@ -29,6 +29,9 @@ export function Avatar({ user, size = 'md', showStatus = false, className, frame
 
 export function GroupAvatar({ conversation, members, size = 'md' }: { conversation: ChatConversation; members: AppUser[]; size?: AvatarSize }) {
   const [a, b] = members;
+  if (conversation.avatarUrl) {
+    return <span className={cx('avatar', `avatar-${size}`, `tone-${conversation.color}`)} aria-hidden="true"><img src={conversation.avatarUrl} alt="" /></span>;
+  }
   if (!a) {
     return <span className={cx('avatar', `avatar-${size}`, `tone-${conversation.color}`)} aria-hidden="true"><Users size={16} /></span>;
   }

@@ -139,13 +139,14 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
       messages[id] = list;
     };
 
+    const wave = (seed: number) => Array.from({ length: 44 }, (_, i) => Math.round(28 + 60 * Math.abs(Math.sin(i * 0.55 + seed) * Math.cos(i * 0.21 + seed))));
     const maya = dmId(ME, 'maya');
     const voice = demoAudio('maya-voice', 6, 196);
     direct('maya', 'blue', [
       msg(maya, '1', 'maya', 26 * MINUTE, { text: 'Hey! Did you get a chance to listen to the new track?' }),
       msg(maya, '2', ME, 22 * MINUTE, { text: 'I did! That chorus is unreal. You absolutely nailed it.', reactions: { '🔥': ['maya'] } }),
       msg(maya, '3', ME, 21 * MINUTE, { mediaUrl: art('city', 11), mediaKind: 'image', text: 'Made this cover idea while it played', attachment: { url: art('city', 11), kind: 'image', name: 'cover-idea.svg', size: 48_200, mime: 'image/svg+xml' } }),
-      msg(maya, '4', 'maya', 9 * MINUTE, { mediaUrl: voice.url, mediaKind: 'audio', attachment: { url: voice.url, kind: 'audio', name: 'voice-note.wav', size: voice.size, mime: 'audio/wav' }, status: 'read' }),
+      msg(maya, '4', 'maya', 9 * MINUTE, { mediaUrl: voice.url, mediaKind: 'audio', attachment: { url: voice.url, kind: 'audio', name: 'voice-note.wav', size: voice.size, mime: 'audio/wav' }, voice: true, durationMs: 6000, peaks: wave(5), status: 'read' }),
       msg(maya, '5', 'maya', 2 * MINUTE, { text: 'That means a lot! 🔥 Working on the next one already.', replyToId: `${maya}-2`, status: 'delivered' }),
     ], 2);
 
@@ -181,7 +182,8 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
     conversations.push({
       id: crew, kind: 'group', name: 'Midnight Crew', description: 'Late night plans, music drops and memes.',
       participantIds: [ME, 'maya', 'jordan', 'riley'], title: 'Midnight Crew', preview: '', updatedAt: now - 40 * MINUTE,
-      unreadCount: 3, adminIds: [ME], color: 'blue', createdAt: now - 30 * DAY, createdBy: ME, source: 'demo',
+      unreadCount: 4, adminIds: [ME], color: 'blue', createdAt: now - 30 * DAY, createdBy: ME, source: 'demo',
+      pinnedIds: [`${crew}-1`],
     });
     messages[crew] = [
       msg(crew, '0', ME, 30 * DAY, { systemEvent: `${me.displayName} created the group` }),
@@ -189,6 +191,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
       msg(crew, '2', ME, 100 * MINUTE, { text: "I'm in. Bringing the speaker.", readBy: ['maya', 'riley'] }),
       msg(crew, '3', 'jordan', 55 * MINUTE, { text: 'Count me in 🔥', reactions: { '🔥': ['maya'] } }),
       msg(crew, '4', 'maya', 48 * MINUTE, { mediaUrl: art('peaks', 9), mediaKind: 'image', attachment: { url: art('peaks', 9), kind: 'image', name: 'rooftop-view.svg', size: 44_100, mime: 'image/svg+xml' }, text: 'The view last time' }),
+      msg(crew, '4b', 'jordan', 44 * MINUTE, { text: '🚀', sticker: 'lets-go' }),
       msg(crew, '5', 'riley', 40 * MINUTE, { text: "Perfect. I'll bring the camera." }),
     ];
 
@@ -197,6 +200,7 @@ export function createDemoWorld(me: UserProfile, include: { social: boolean }): 
       id: squad, kind: 'group', name: 'Clip Squad', description: 'Best plays only.',
       participantIds: [ME, 'jordan', 'zoe', 'kai'], title: 'Clip Squad', preview: '', updatedAt: now - 6 * HOUR,
       unreadCount: 0, adminIds: ['jordan'], color: 'green', createdAt: now - 12 * DAY, createdBy: 'jordan', source: 'demo',
+      announcement: { text: 'Clip night is moving to Saturday at 9.', by: 'jordan', at: now - 8 * HOUR },
     });
     messages[squad] = [
       msg(squad, '0', 'jordan', 12 * DAY, { systemEvent: 'Jordan Blake created the group' }),

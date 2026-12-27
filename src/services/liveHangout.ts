@@ -10,8 +10,9 @@
  *   users/{uid}/saved/{id}              private saved items
  *   users/{uid}/blocked/{uid}           private block list
  *   users/{uid}/notifications/{id}      notifications written by other users { fromUid, kind, title, body, route, createdAt, read }
+ *   users/{uid}/chatPrefs/{cid}         private chat list state (see liveMessenger.ts)
  *   users/{uid}/communityInvites/{cid}  invitations to private communities
- *   conversations/{id}                  kind 'group' adds name, description, adminIds, createdBy
+ *   conversations/{id}                  kind 'group' adds name, description, avatarUrl, adminIds, createdBy
  *   communities/{cid}                   { title, description, category, privacy, ownerUid, avatarUrl, bannerUrl, rules, createdAt }
  *   communities/{cid}/members/{uid}     { uid, role, joinedAt }
  *   communities/{cid}/joinRequests/{uid}

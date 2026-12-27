@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Sparkles, WifiOff, X } from 'lucide-react';
 import type { BackendAdapter, Page, UserProfile } from './types';
 import type { AppNotification } from './models';
@@ -19,6 +19,9 @@ import { isModalOpen } from './components/Modal';
 import { AuthScreen } from './pages/AuthScreen';
 import { MessagesPage } from './pages/MessagesPage';
 import { FriendsPage } from './pages/FriendsPage';
+import { CallsPage } from './pages/CallsPage';
+import { GroupsPage } from './pages/GroupsPage';
+import { FlamesPage } from './pages/FlamesPage';
 import { MomentsPage } from './pages/MomentsPage';
 import { CommunitiesPage } from './pages/CommunitiesPage';
 import { COMMUNITIES_ENABLED } from './lib/features';
@@ -27,7 +30,11 @@ import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
 import { useOnline } from './lib/pwa';
 import { cx, errorMessage } from './lib/util';
+import { unreadTotal } from './state/selectors';
 import { STORAGE_KEYS } from './lib/storageKeys';
+
+// The photo editor is loaded when it is opened.
+const FilterStudioPage = lazy(() => import('./pages/FilterStudioPage').then(m => ({ default: m.FilterStudioPage })));
 
 export default function App() {
   return (
@@ -116,8 +123,8 @@ function Boot() {
 
 const DEMO_BANNER_KEY = STORAGE_KEYS.demoBannerDismissed;
 
-/** Pages that use the full width (no right rail): messaging and community spaces. */
-const FULL_BLEED: Page[] = ['Messages'];
+/** Social pages show the activity column on wide screens. Messaging pages keep the focus on people and chats. */
+const RAIL_PAGES: Page[] = ['Home', 'Moments', 'Communities', 'Flames'];
 
 /** Where the app opens: Chats. */
 const START = '/messages';
@@ -137,7 +144,6 @@ function Shell() {
   useEffect(() => {
     if (!segments.length) navigate(START, { replace: true });
     if (segments[0] === 'flames') navigate('/friends/flames', { replace: true });
-    if (segments[0] === 'studio') navigate(START, { replace: true });
     if (segments[0] === 'communities' && !COMMUNITIES_ENABLED) navigate(START, { replace: true });
     // Old "profile/<settings section>" links now live under /settings.
     if (segments[0] === 'profile' && segments[1] && segments[1] !== 'wall') navigate(`/settings/${segments[1]}`, { replace: true });
@@ -157,17 +163,24 @@ function Shell() {
   const inCommunity = COMMUNITIES_ENABLED && page === 'Communities' && !!segments[1];
   const label = PAGE_LABEL[page] ?? 'Legends Hangout';
   useEffect(() => {
-    document.title = `${label} · Legends Hangout`;
     if (firstRender.current) { firstRender.current = false; return; }
     window.scrollTo(0, 0);
     if (!isModalOpen()) mainRef.current?.focus({ preventScroll: true });
   }, [page, label]);
 
+  // Unread count in the browser tab and on the installed app's icon.
+  const unread = unreadTotal(state);
+  useEffect(() => {
+    document.title = `${unread ? `(${unread}) ` : ''}${label} · Legends Hangout`;
+    const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    (unread ? nav.setAppBadge?.(unread) : nav.clearAppBadge?.())?.catch(() => {});
+  }, [unread, label]);
+
   const dismissBanner = () => {
     setBannerHidden(true);
     try { sessionStorage.setItem(DEMO_BANNER_KEY, '1'); } catch { /* ignore */ }
   };
-  const showRail = !FULL_BLEED.includes(page) && !inCommunity;
+  const showRail = RAIL_PAGES.includes(page) && !inCommunity;
 
   return (
     <div className={cx('app', `page-${page.toLowerCase()}`, showRail && 'with-rail', inCommunity && 'in-community')}>
@@ -187,10 +200,14 @@ function Shell() {
           </div>
         )}
         <main id="main" ref={mainRef} tabIndex={-1} className="main" aria-label={label}>
-          <div className="page-transition" key={`${page}:${segments[1] ?? ''}`}>
+          <div className="page-transition" key={page === 'Messages' ? page : `${page}:${segments[1] ?? ''}`}>
             {page === 'Home'          && <HomePage />}
             {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
-            {page === 'Friends'       && <FriendsPage tab={segments[1]} sub={segments.slice(2)} />}
+            {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
+            {page === 'Calls'         && <CallsPage />}
+            {page === 'Groups'        && <GroupsPage />}
+            {page === 'Flames'        && <FlamesPage tab={segments[1]} sub={segments.slice(2)} />}
+            {page === 'Studio'        && <Suspense fallback={<div className="center-pad"><Spinner label="Opening Filter Studio" /></div>}><FilterStudioPage /></Suspense>}
             {page === 'Moments'       && <MomentsPage tab={segments[1]} />}
             {page === 'Communities' && COMMUNITIES_ENABLED && <CommunitiesPage communityId={segments[1]} section={segments[2]} channelId={segments[3]} />}
             {page === 'Notifications' && <NotificationsPage />}

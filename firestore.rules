@@ -94,6 +94,11 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
+      // Private chat list state (archive, pin, mute, read position, cleared history), one doc per conversation.
+      match /chatPrefs/{conversationId} {
+        allow read, write: if isOwner(uid);
+      }
+
       // Notifications: any signed-in user may notify someone else, as themselves.
       // Only the recipient can read them, mark them read or delete them.
       match /notifications/{notificationId} {
@@ -228,30 +233,46 @@ service cloud.firestore {
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.conversationId == conversationId;
 
-        // Two update paths:
-        //   1. Any participant may update ONLY the reactions map (emoji reactions).
-        //      conversationId, senderId, text, mediaUrl, mediaKind, status are immutable.
-        //   2. Any participant may advance delivery status (sent→delivered).
-        //      Only the sender may set status to 'read' or update their own message fields.
-        // Both paths require the invariants: conversationId and senderId never change.
+        // Update paths:
+        //   A. Any participant may update ONLY the reactions map (emoji reactions).
+        //   B. Any participant may advance delivery status (sent→delivered), and nothing else.
+        //      Only the sender may set status to 'read'.
+        //   C. The sender may edit the text of their own message (stamps editedAt).
+        //   D. The sender may delete their own message for everyone: the content is removed
+        //      and deletedAt is stamped. The document stays, so replies keep their place.
+        // All paths require the invariants: conversationId and senderId never change.
         allow update: if isParticipant(conversationId)
           && resource.data.conversationId == conversationId
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.conversationId == resource.data.conversationId
           && (
             // Path A: Reaction-only update — only the reactions map may change.
-            (request.resource.data.get('text', null) == resource.data.get('text', null)
-              && request.resource.data.status == resource.data.status
-              && request.resource.data.get('mediaUrl', null) == resource.data.get('mediaUrl', null))
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
             ||
             // Path B: Status update by a participant (delivered/read tracking).
             // Only the message sender may update status to anything other than 'delivered'.
-            (request.resource.data.get('reactions', {}) == resource.data.get('reactions', {})
-              && request.resource.data.get('text', null) == resource.data.get('text', null)
-              && request.resource.data.get('mediaUrl', null) == resource.data.get('mediaUrl', null)
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
               && (request.resource.data.status == 'delivered'
                   || (request.auth.uid == resource.data.senderId
                       && request.resource.data.status in ['sent', 'delivered', 'read'])))
+            ||
+            // Path C: The sender edits their text.
+            (request.auth.uid == resource.data.senderId
+              && !('deletedAt' in resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+              && request.resource.data.text is string
+              && request.resource.data.text.size() > 0
+              && request.resource.data.text.size() <= 4000
+              && request.resource.data.editedAt == request.time)
+            ||
+            // Path D: The sender deletes the message for everyone.
+            (request.auth.uid == resource.data.senderId
+              && !('deletedAt' in resource.data)
+              && request.resource.data.keys().hasOnly(['conversationId', 'senderId', 'createdAt', 'status', 'reactions', 'deletedAt'])
+              && request.resource.data.createdAt == resource.data.createdAt
+              && request.resource.data.status == resource.data.status
+              && request.resource.data.reactions == {}
+              && request.resource.data.deletedAt == request.time)
           );
 
         allow delete: if false;

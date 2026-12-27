@@ -54,8 +54,6 @@ export interface MediaAttachment {
 
 export interface ChatMessage extends Message {
   attachment?: MediaAttachment;
-  editedAt?: number;
-  deletedAt?: number;
   failed?: boolean;
   /** Private reply to a Nexus Moment. */
   momentReply?: { momentId: string; ownerId: string; kind: MediaKind; preview?: string };
@@ -65,15 +63,45 @@ export interface ChatMessage extends Message {
   readBy?: string[];
 }
 
+export interface GroupAnnouncement { text: string; by: string; at: number }
+
+/** My private state for one conversation. Live: users/{uid}/chatPrefs/{id}, mirrored on this device. */
+export interface ChatPrefs {
+  archived?: boolean;
+  /** When I pinned the chat to the top of the list. */
+  pinnedAt?: number;
+  /** Muted until this time; -1 means until I turn it back on. */
+  muteUntil?: number;
+  /** Groups: only notify me when I'm mentioned. */
+  notify?: 'mentions';
+  /** Messages up to this time are cleared for me. */
+  clearedAt?: number;
+  /** Deleted from my list. It returns when a new message arrives. */
+  hidden?: boolean;
+  /** Everything up to this time is read. */
+  lastReadAt?: number;
+  markedUnread?: boolean;
+  /** Time of the last group announcement I dismissed. */
+  announcementSeenAt?: number;
+}
+
 export interface ChatConversation extends Conversation {
   kind: 'direct' | 'group';
   name?: string;
   description?: string;
+  avatarUrl?: string;
   adminIds: string[];
   color: AccentColor;
   createdAt: number;
   createdBy: string;
+  /** Pinned message ids, oldest first. */
+  pinnedIds?: string[];
+  announcement?: GroupAnnouncement;
+  // Derived from my ChatPrefs:
   muted?: boolean;
+  archived?: boolean;
+  pinned?: boolean;
+  hidden?: boolean;
   source: DataSource;
 }
 

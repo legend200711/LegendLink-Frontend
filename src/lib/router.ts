@@ -42,16 +42,22 @@ export const PAGE_PATHS: Record<Page, string> = {
   Saved:         '/saved',
   Profile:       '/profile',
   Settings:      '/settings',
+  Calls:         '/calls',
+  Groups:        '/groups',
+  Flames:        '/friends/flames',
+  Studio:        '/studio',
 };
 
 /** Extra route prefixes that belong to a page: /people/<uid> is someone's profile. */
 const ALIASES: Record<string, Page> = { people: 'Profile' };
 
 export function pageFromSegments(segments: string[]): Page {
-  const first = segments[0] ?? 'home';
+  const first = segments[0] ?? 'messages';
+  // Flame Rewards keeps its original addresses (/friends/flames, /friends/wallet/…).
+  if (first === 'friends' && (segments[1] === 'flames' || segments[1] === 'wallet')) return 'Flames';
   if (ALIASES[first]) return ALIASES[first];
   const match = (Object.entries(PAGE_PATHS) as [Page, string][]).find(([, p]) => p === `/${first}`);
-  return match ? match[0] : 'Home';
+  return match ? match[0] : 'Messages';
 }
 
 export const profilePath = (uid: string, me?: string) => (uid === me ? '/profile' : `/people/${encodeURIComponent(uid)}`);

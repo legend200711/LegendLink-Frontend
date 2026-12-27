@@ -1,24 +1,27 @@
 /**
- * Legends Hangout navigation — one system per screen size.
+ * Legends Hangout navigation: messaging first, one system per screen size.
  *
- * Phones: a top bar (your avatar → Profile, the page title, Find friends, Notifications)
- * and a bottom bar (Communities · Chats · Camera · Moments · Feed).
- * Tablet / desktop: a community rail (your communities, create, explore) and an app sidebar
- * (Chats, Moments, Feed, Friends, Notifications, Saved, Settings, your profile, Log out).
- * Every destination appears exactly once on each screen size.
+ * Phones: a bottom bar (Chats · Contacts · Calls · Groups · Profile) and a top bar with the page title,
+ * camera, notifications and a More button. More holds the social side of the app: Moments, Communities,
+ * Social Feed, Flame Rewards and Filter Studio, plus Saved and Settings.
+ * Tablet / desktop: a sidebar with the same main destinations, then the secondary ones under "More",
+ * your profile and Log out. The community rail only appears inside Communities.
  */
 import { useState } from 'react';
 import {
-  Bell, Bookmark, Camera, Compass, Crown, LayoutGrid, LogOut, MessageCircle, Plus, Settings, Sparkles, UserPlus, Users,
+  ArrowLeft, Bell, Bookmark, Camera, CircleUserRound, Compass, Contact, Crown, Flame, LayoutGrid, LogOut, Menu, MessageCircle, Phone, Plus,
+  Settings, Sparkles, Users, WandSparkles,
   type LucideIcon,
 } from 'lucide-react';
 import type { Page } from '../types';
 import { Avatar, CountBadge, Spinner } from './ui';
+import { Modal } from './Modal';
 import { useConfirm, useToast } from './feedback';
 import { useOverlays } from './overlays';
 import { useStore } from '../state/store';
 import { notificationAllowed, useHangout } from '../state/hangout';
-import { PAGE_PATHS } from '../lib/router';
+import { unreadTotal } from '../state/selectors';
+import { PAGE_PATHS, navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
 import { CommunityAvatar } from '../pages/communityUi';
 import { CreateCommunity } from '../pages/CommunitiesPage';
@@ -33,35 +36,32 @@ export interface NavItem {
 
 /** Display name of every page (document title, phone top bar). */
 export const PAGE_LABEL: Record<Page, string> = {
-  Messages: 'Chats', Moments: 'Moments', Home: 'Feed', Friends: 'Friends', Communities: 'Communities',
-  Notifications: 'Notifications', Saved: 'Saved', Profile: 'Profile', Settings: 'Settings',
+  Messages: 'Chats', Friends: 'Contacts', Calls: 'Calls', Groups: 'Groups', Profile: 'Profile',
+  Moments: 'Moments', Communities: 'Communities', Home: 'Social Feed', Flames: 'Flame Rewards', Studio: 'Filter Studio',
+  Notifications: 'Notifications', Saved: 'Saved', Settings: 'Settings',
 };
 
-/** Desktop sidebar. Communities live in the rail; Profile is the card at the bottom. */
-const SIDEBAR_ITEMS: NavItem[] = [
-  { page: 'Messages',      label: 'Chats',         icon: MessageCircle, hint: 'Private and group chats' },
-  { page: 'Moments',       label: 'Moments',       icon: Sparkles,      hint: '24-hour Moments' },
-  { page: 'Home',          label: 'Feed',          icon: LayoutGrid,    hint: 'Posts from you and your friends' },
-  { page: 'Friends',       label: 'Friends',       icon: Users,         hint: 'Friends, requests and Flames' },
-  { page: 'Notifications', label: 'Notifications', icon: Bell,          hint: 'Activity for you' },
-  { page: 'Saved',         label: 'Saved',         icon: Bookmark,      hint: 'Things you kept' },
-  { page: 'Settings',      label: 'Settings',      icon: Settings,      hint: 'Account and preferences' },
+/** Main destinations: the phone bottom bar and the top of the sidebar. */
+const PRIMARY: NavItem[] = [
+  { page: 'Messages', label: 'Chats',    icon: MessageCircle,   hint: 'Private and group chats' },
+  { page: 'Friends',  label: 'Contacts', icon: Contact,         hint: 'Friends, requests and finding people' },
+  { page: 'Calls',    label: 'Calls',    icon: Phone,           hint: 'Voice and video calls (not available yet)' },
+  { page: 'Groups',   label: 'Groups',   icon: Users,           hint: 'Your group chats' },
+  { page: 'Profile',  label: 'Profile',  icon: CircleUserRound, hint: 'Your profile' },
 ];
+const NOTIFICATIONS: NavItem = { page: 'Notifications', label: 'Notifications', icon: Bell, hint: 'Activity for you' };
 
-/** Phone bottom bar: the camera sits in the middle. */
-const BOTTOM_LEFT: NavItem[] = COMMUNITIES_ENABLED ? [
-  { page: 'Communities', label: 'Communities', icon: Crown,         hint: 'Your communities' },
-  { page: 'Messages',    label: 'Chats',       icon: MessageCircle, hint: 'Private and group chats' },
-] : [
-  { page: 'Messages',    label: 'Chats',       icon: MessageCircle, hint: 'Private and group chats' },
-  { page: 'Moments',     label: 'Moments',     icon: Sparkles,      hint: '24-hour Moments' },
-];
-const BOTTOM_RIGHT: NavItem[] = COMMUNITIES_ENABLED ? [
-  { page: 'Moments', label: 'Moments', icon: Sparkles,   hint: '24-hour Moments' },
-  { page: 'Home',    label: 'Feed',    icon: LayoutGrid, hint: 'Posts from you and your friends' },
-] : [
-  { page: 'Home',    label: 'Feed',    icon: LayoutGrid, hint: 'Posts from you and your friends' },
-  { page: 'Friends', label: 'Friends', icon: Users,      hint: 'Friends, requests and Flames' },
+/** The social side of the app, one step away from messaging. */
+const SOCIAL: NavItem[] = [
+  { page: 'Moments',     label: 'Moments',       icon: Sparkles,     hint: 'Photos and videos that last 24 hours' },
+  { page: 'Communities', label: 'Communities',   icon: Crown,        hint: 'Channels, roles and events' },
+  { page: 'Home',        label: 'Social Feed',   icon: LayoutGrid,   hint: 'Posts from you and your friends' },
+  { page: 'Flames',      label: 'Flame Rewards', icon: Flame,        hint: 'Streaks, points, frames and companions' },
+  { page: 'Studio',      label: 'Filter Studio', icon: WandSparkles, hint: 'Live filters and photo editing' },
+].filter(i => COMMUNITIES_ENABLED || i.page !== 'Communities') as NavItem[];
+const EXTRAS: NavItem[] = [
+  { page: 'Saved',    label: 'Saved',    icon: Bookmark, hint: 'Things you kept' },
+  { page: 'Settings', label: 'Settings', icon: Settings, hint: 'Account and preferences' },
 ];
 
 const BADGE_LABEL: Partial<Record<Page, string>> = {
@@ -76,14 +76,13 @@ export function useNavBadges(): Partial<Record<Page, number>> {
   const hang = useHangout();
   const me = state.me.uid;
   const blocked = new Set(state.blockedIds);
-  const unreadMessages = state.conversations.reduce((n, c) => n + (c.muted ? 0 : c.unreadCount), 0);
   const incoming = state.requests.filter(r => r.toUid === me && r.status === 'pending' && !blocked.has(r.fromUid)).length;
   const prefs = state.settings.notifications;
   const stored = mode === 'live'
     ? hang.notifications.filter(n => !n.read && !blocked.has(n.fromUid) && notificationAllowed(n.kind, prefs)).length
     : state.notifications.filter(n => !n.read && (COMMUNITIES_ENABLED || n.kind !== 'community_invite')).length;
   return {
-    Messages: unreadMessages,
+    Messages: unreadTotal(state),
     Friends: incoming,
     Notifications: stored + (prefs.friendRequests ? incoming : 0) + (COMMUNITIES_ENABLED && prefs.communityInvites ? hang.invites.length : 0),
     Communities: hang.invites.length,
@@ -134,7 +133,7 @@ export function useSignOut() {
 /* ── Community rail (tablet + desktop) ───────────────────────────────────── */
 
 export function CommunityRail({ communityId, page }: { communityId?: string; page: Page }) {
-  if (!COMMUNITIES_ENABLED) return null;
+  if (!COMMUNITIES_ENABLED || page !== 'Communities') return null;
   return <CommunityRailInner communityId={communityId} page={page} />;
 }
 
@@ -145,7 +144,7 @@ function CommunityRailInner({ communityId, page }: { communityId?: string; page:
   const exploring = page === 'Communities' && !communityId;
   return (
     <nav className="server-rail" aria-label="Your communities">
-      <span className="rail-brand" title="Legends Hangout"><span className="brand-mark" aria-hidden="true"><span>LH</span><i /></span></span>
+      <a href="#/messages" className="rail-brand" title="Back to Chats" aria-label="Back to Chats"><span className="brand-mark" aria-hidden="true"><span>LH</span><i /></span></a>
       <span className="rail-sep" aria-hidden="true" />
       {mine.map(c => (
         <a key={c.id} href={`#/communities/${c.id}`} className={cx('rail-item', communityId === c.id && 'active')} aria-current={communityId === c.id ? 'page' : undefined} title={c.title} aria-label={c.title}>
@@ -173,9 +172,13 @@ export function Sidebar({ page }: { page: Page }) {
   const badges = useNavBadges();
   return (
     <aside className="sidebar" aria-label="Main navigation">
-      {!COMMUNITIES_ENABLED && <span className="side-brand"><Brand /></span>}
+      <a href="#/messages" className="side-brand" aria-label="Legends Hangout, Chats"><Brand /></a>
       <nav className="side-nav">
-        {SIDEBAR_ITEMS.map(item => <NavLink key={item.page} item={item} active={page === item.page} count={badges[item.page]} />)}
+        {[...PRIMARY.filter(i => i.page !== 'Profile'), NOTIFICATIONS].map(item => <NavLink key={item.page} item={item} active={page === item.page} count={badges[item.page]} />)}
+      </nav>
+      <span className="side-label">More</span>
+      <nav className="side-nav side-more" aria-label="More">
+        {[...SOCIAL, ...EXTRAS].map(item => <NavLink key={item.page} item={item} active={page === item.page} count={badges[item.page]} />)}
       </nav>
       <div className="side-foot">
         <MeBar active={page === 'Profile'} />
@@ -207,51 +210,71 @@ export function MeBar({ active }: { active?: boolean }) {
 /* ── Phone top bar ───────────────────────────────────────────────────────── */
 
 export function Topbar({ page, title }: { page: Page; title: string }) {
-  const { state } = useStore();
   const badges = useNavBadges();
+  const { openCamera } = useOverlays();
+  const [more, setMore] = useState(false);
   const notif = badges.Notifications ?? 0;
-  const requests = badges.Friends ?? 0;
+  const main = PRIMARY.some(i => i.page === page);
+  const back = () => { if (window.history.length > 1) window.history.back(); else navigate('/messages'); };
   return (
     <header className="topbar">
-      <a href="#/profile" className={cx('topbar-me', page === 'Profile' && 'active')} aria-label="Your profile" aria-current={page === 'Profile' ? 'page' : undefined}>
-        <Avatar user={state.me} size="sm" showStatus />
-      </a>
+      {main
+        ? <span className="brand-mark topbar-mark" aria-hidden="true"><span>LH</span><i /></span>
+        : <button type="button" className="icon-btn topbar-btn" onClick={back} aria-label="Back"><ArrowLeft size={21} aria-hidden="true" /></button>}
       <h1 className="topbar-title">{title}</h1>
       <div className="topbar-actions">
-        {COMMUNITIES_ENABLED && <a href="#/friends" className={cx('icon-btn topbar-btn', page === 'Friends' && 'active')} aria-label={requests ? `Friends, ${requests} requests` : 'Friends'} aria-current={page === 'Friends' ? 'page' : undefined}>
-          <UserPlus size={21} aria-hidden="true" />{requests > 0 && <span className="dot-badge" aria-hidden="true" />}
-        </a>}
+        <button type="button" className="icon-btn topbar-btn" onClick={openCamera} aria-label="Open camera"><Camera size={21} aria-hidden="true" /></button>
         <a href="#/notifications" className={cx('icon-btn topbar-btn', page === 'Notifications' && 'active')} aria-label={notif ? `Notifications, ${notif} unread` : 'Notifications'} aria-current={page === 'Notifications' ? 'page' : undefined}>
           <Bell size={21} aria-hidden="true" />{notif > 0 && <CountBadge count={notif} label="unread notifications" />}
         </a>
+        <button type="button" className={cx('icon-btn topbar-btn', more && 'active')} onClick={() => setMore(true)} aria-label="More" aria-haspopup="dialog" aria-expanded={more}>
+          <Menu size={21} aria-hidden="true" />{!!badges.Communities && <span className="dot-badge" aria-hidden="true" />}
+        </button>
       </div>
+      <MoreSheet open={more} onClose={() => setMore(false)} page={page} />
     </header>
+  );
+}
+
+function MoreSheet({ open, onClose, page }: { open: boolean; onClose: () => void; page: Page }) {
+  const badges = useNavBadges();
+  return (
+    <Modal open={open} onClose={onClose} title="More" size="sm" variant="sheet">
+      <nav className="more-grid" aria-label="More">
+        {SOCIAL.map(({ page: p, label, icon: Icon, hint }) => (
+          <a key={p} href={`#${PAGE_PATHS[p]}`} className={cx('more-tile', page === p && 'active')} onClick={onClose} aria-current={page === p ? 'page' : undefined}>
+            <span className="more-icon" aria-hidden="true"><Icon size={21} /></span>
+            <span><b>{label}</b><small>{hint}</small></span>
+            {!!badges[p] && <CountBadge count={badges[p]!} label={BADGE_LABEL[p]} />}
+          </a>
+        ))}
+      </nav>
+      <div className="phone-menu more-extras">
+        {EXTRAS.map(({ page: p, label, icon: Icon }) => (
+          <a key={p} href={`#${PAGE_PATHS[p]}`} className="phone-menu-row" onClick={onClose}><Icon size={18} aria-hidden="true" /><span>{label}</span></a>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
 /* ── Phone bottom bar ────────────────────────────────────────────────────── */
 
 export function BottomBar({ page }: { page: Page }) {
+  const { state } = useStore();
   const badges = useNavBadges();
-  const { openCamera } = useOverlays();
-  const item = (it: NavItem) => {
-    const Icon = it.icon;
-    const active = page === it.page;
-    const count = badges[it.page];
-    return (
-      <a key={it.page} href={`#${PAGE_PATHS[it.page]}`} className={cx('tab-item', active && 'active')} aria-current={active ? 'page' : undefined} aria-label={count ? `${it.label}, ${count} new` : it.label}>
-        <span className="tab-icon"><Icon size={22} aria-hidden="true" />{!!count && <CountBadge count={count} />}</span>
-        <span className="tab-label">{it.label}</span>
-      </a>
-    );
-  };
   return (
     <nav className="tab-bar" aria-label="Main navigation">
-      {BOTTOM_LEFT.map(item)}
-      <button type="button" className="tab-camera" onClick={openCamera} aria-label="Open camera">
-        <span><Camera size={26} aria-hidden="true" /></span>
-      </button>
-      {BOTTOM_RIGHT.map(item)}
+      {PRIMARY.map(({ page: p, label, icon: Icon }) => {
+        const active = page === p;
+        const count = badges[p];
+        return (
+          <a key={p} href={`#${PAGE_PATHS[p]}`} className={cx('tab-item', active && 'active')} aria-current={active ? 'page' : undefined} aria-label={count ? `${label}, ${count} new` : label}>
+            <span className="tab-icon">{p === 'Profile' ? <Avatar user={state.me} size="xs" /> : <Icon size={22} aria-hidden="true" />}{!!count && <CountBadge count={count} />}</span>
+            <span className="tab-label">{label}</span>
+          </a>
+        );
+      })}
     </nav>
   );
 }
