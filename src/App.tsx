@@ -24,7 +24,7 @@ import { GroupsPage } from './pages/GroupsPage';
 import { FlamesPage } from './pages/FlamesPage';
 import { MomentsPage } from './pages/MomentsPage';
 import { CommunitiesPage } from './pages/CommunitiesPage';
-import { COMMUNITIES_ENABLED } from './lib/features';
+import { COMMUNITIES_ENABLED, isHiddenRoute } from './lib/features';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
@@ -131,7 +131,7 @@ const START = '/messages';
 
 function Shell() {
   const segments = useRoute();
-  const page = pageFromSegments(segments);
+  const page = isHiddenRoute(segments.join('/')) && !['profile', 'people'].includes(segments[0]) ? 'Messages' : pageFromSegments(segments);
   const { state, mode } = useStore();
   const online = useOnline();
   const mainRef = useRef<HTMLElement>(null);
@@ -143,11 +143,11 @@ function Shell() {
   // Default + legacy routes.
   useEffect(() => {
     if (!segments.length) navigate(START, { replace: true });
+    if (isHiddenRoute(segments.join('/'))) { navigate(segments[0] === 'profile' ? '/profile' : segments[0] === 'people' ? `/people/${segments[1]}` : START, { replace: true }); return; }
     if (segments[0] === 'flames') navigate('/friends/flames', { replace: true });
-    if (segments[0] === 'communities' && !COMMUNITIES_ENABLED) navigate(START, { replace: true });
     // Old "profile/<settings section>" links now live under /settings.
     if (segments[0] === 'profile' && segments[1] && segments[1] !== 'wall') navigate(`/settings/${segments[1]}`, { replace: true });
-  }, [segments.length, segments[0], segments[1]]);
+  }, [segments.join('/')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Theme preferences.
   useEffect(() => {
@@ -202,7 +202,7 @@ function Shell() {
         <main id="main" ref={mainRef} tabIndex={-1} className="main" aria-label={label}>
           <div className="page-transition" key={page === 'Messages' ? page : `${page}:${segments[1] ?? ''}`}>
             {page === 'Home'          && <HomePage />}
-            {page === 'Messages'      && <MessagesPage conversationId={segments[1]} />}
+            {page === 'Messages'      && <MessagesPage conversationId={segments[0] === 'messages' ? segments[1] : undefined} />}
             {page === 'Friends'       && <FriendsPage tab={segments[1]} />}
             {page === 'Calls'         && <CallsPage />}
             {page === 'Groups'        && <GroupsPage />}

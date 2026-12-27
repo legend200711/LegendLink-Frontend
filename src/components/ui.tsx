@@ -1,3 +1,4 @@
+import { SOCIAL_ENABLED } from '../lib/features';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { LoaderCircle, Users } from 'lucide-react';
 import type { AppUser, ChatConversation, UserStatus } from '../models';
@@ -24,7 +25,7 @@ export function Avatar({ user, size = 'md', showStatus = false, className, frame
       {showStatus && <i className={cx('status-dot', `status-${user.status}`)} />}
     </span>
   );
-  return framed && frame && user.uid ? <>{frame({ uid: user.uid, size, children: el })}</> : el;
+  return SOCIAL_ENABLED && framed && frame && user.uid ? <>{frame({ uid: user.uid, size, children: el })}</> : el;
 }
 
 export function GroupAvatar({ conversation, members, size = 'md' }: { conversation: ChatConversation; members: AppUser[]; size?: AvatarSize }) {

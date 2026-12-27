@@ -5,6 +5,7 @@
  * Live mode reads and writes Firestore through liveFlames.ts (validated by the rules).
  * Demo mode simulates the same rules locally with core.ts.
  */
+import { SOCIAL_ENABLED } from '../../lib/features';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Firestore } from 'firebase/firestore';
 import { useStore } from '../../state/store';
@@ -224,7 +225,7 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
   const celebrate = useCallback((friendId: string, count: number, points: number) => {
     const name = stateRef.current.users[friendId]?.displayName.split(' ')[0] ?? 'your friend';
     const level = levelFor(count);
-    toast(`Flame Streak with ${name}: day ${count}${level ? ` · ${level.name}` : ''}. +${points} Flame Points`, 'success');
+    if (SOCIAL_ENABLED) toast(`Flame Streak with ${name}: day ${count}${level ? ` · ${level.name}` : ''}. +${points} Flame Points`, 'success');
   }, [toast]);
 
   useEffect(() => onDirectMessage(e => {

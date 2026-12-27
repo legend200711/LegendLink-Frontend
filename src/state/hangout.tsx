@@ -9,7 +9,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { UserSettings, CommunityInvite, HangoutCommunity, HangoutNotification, HangoutRole, HomePost, SavedItem } from '../models';
-import { COMMUNITIES_ENABLED } from '../lib/features';
+import { COMMUNITIES_ENABLED, SOCIAL_ENABLED, isHiddenNotification } from '../lib/features';
 import type { LiveProfile } from '../services/liveHangout';
 import { loadHangout, useStore } from './store';
 
@@ -62,8 +62,8 @@ export function HangoutProvider({ children }: { children: ReactNode }) {
     const unsubs: (() => void)[] = [];
     loadHangout().then(h => {
       if (disposed) return;
-      unsubs.push(h.subscribeNotifications(setNotifications));
-      unsubs.push(h.subscribeSaved(setSaved));
+      unsubs.push(h.subscribeNotifications(list => setNotifications(list.filter(n => !isHiddenNotification(n)))));
+      if (SOCIAL_ENABLED) unsubs.push(h.subscribeSaved(setSaved));
       if (COMMUNITIES_ENABLED) unsubs.push(h.subscribeMyInvites(setInvites));
       if (!COMMUNITIES_ENABLED) setCommunitiesReady(true);
       else unsubs.push(h.subscribeCommunities(list => {

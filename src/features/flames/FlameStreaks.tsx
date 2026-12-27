@@ -2,6 +2,7 @@
  * Flame Streaks screen (Friends → Flame Streaks), the streak pill used in chats and profiles,
  * the progression legend and the per-friend history.
  */
+import { SOCIAL_ENABLED } from '../../lib/features';
 import { useEffect, useState } from 'react';
 import { Check, CircleHelp, Clock, Globe, History, Hourglass, MessageCircle, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { Avatar, DemoBadge, EmptyState, Panel, Segmented, Spinner } from '../../components/ui';
@@ -23,7 +24,7 @@ const lookOf = (st: StreakStatus | null): FlameLook => (st?.level ? st.level.id 
 export function StreakPill({ friendId }: { friendId: string }) {
   const flames = useFlamesOptional();
   const st = flames?.statusWith(friendId) ?? null;
-  if (!st || !st.alive || st.count < 1) return null;
+  if (!SOCIAL_ENABLED || !st || !st.alive || st.count < 1) return null;
   return (
     <span className={cx('streak-pill', `fz-level-${st.level?.id}`, st.expiring && 'expiring')} title={`${st.count}-day Flame Streak · ${st.level?.name}${st.expiring ? ` · expires in ${countdown(st.msLeft)}` : ''}`}>
       <FlameIcon level={lookOf(st)} size={18} />

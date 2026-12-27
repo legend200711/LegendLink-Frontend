@@ -25,7 +25,7 @@ import { PAGE_PATHS, navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
 import { CommunityAvatar } from '../pages/communityUi';
 import { CreateCommunity } from '../pages/CommunitiesPage';
-import { COMMUNITIES_ENABLED } from '../lib/features';
+import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
 
 export interface NavItem {
   page: Page;
@@ -58,11 +58,11 @@ const SOCIAL: NavItem[] = [
   { page: 'Home',        label: 'Social Feed',   icon: LayoutGrid,   hint: 'Posts from you and your friends' },
   { page: 'Flames',      label: 'Flame Rewards', icon: Flame,        hint: 'Streaks, points, frames and companions' },
   { page: 'Studio',      label: 'Filter Studio', icon: WandSparkles, hint: 'Live filters and photo editing' },
-].filter(i => COMMUNITIES_ENABLED || i.page !== 'Communities') as NavItem[];
+].filter(i => SOCIAL_ENABLED && (COMMUNITIES_ENABLED || i.page !== 'Communities')) as NavItem[];
 const EXTRAS: NavItem[] = [
   { page: 'Saved',    label: 'Saved',    icon: Bookmark, hint: 'Things you kept' },
   { page: 'Settings', label: 'Settings', icon: Settings, hint: 'Account and preferences' },
-];
+].filter(i => SOCIAL_ENABLED || i.page !== 'Saved') as NavItem[];
 
 const BADGE_LABEL: Partial<Record<Page, string>> = {
   Messages: 'unread messages',
@@ -176,8 +176,8 @@ export function Sidebar({ page }: { page: Page }) {
       <nav className="side-nav">
         {[...PRIMARY.filter(i => i.page !== 'Profile'), NOTIFICATIONS].map(item => <NavLink key={item.page} item={item} active={page === item.page} count={badges[item.page]} />)}
       </nav>
-      <span className="side-label">More</span>
-      <nav className="side-nav side-more" aria-label="More">
+      {SOCIAL_ENABLED && <span className="side-label">More</span>}
+      <nav className={cx('side-nav', SOCIAL_ENABLED && 'side-more')} aria-label="More">
         {[...SOCIAL, ...EXTRAS].map(item => <NavLink key={item.page} item={item} active={page === item.page} count={badges[item.page]} />)}
       </nav>
       <div className="side-foot">
@@ -223,13 +223,13 @@ export function Topbar({ page, title }: { page: Page; title: string }) {
         : <button type="button" className="icon-btn topbar-btn" onClick={back} aria-label="Back"><ArrowLeft size={21} aria-hidden="true" /></button>}
       <h1 className="topbar-title">{title}</h1>
       <div className="topbar-actions">
-        <button type="button" className="icon-btn topbar-btn" onClick={openCamera} aria-label="Open camera"><Camera size={21} aria-hidden="true" /></button>
+        {SOCIAL_ENABLED && <button type="button" className="icon-btn topbar-btn" onClick={openCamera} aria-label="Open camera"><Camera size={21} aria-hidden="true" /></button>}
         <a href="#/notifications" className={cx('icon-btn topbar-btn', page === 'Notifications' && 'active')} aria-label={notif ? `Notifications, ${notif} unread` : 'Notifications'} aria-current={page === 'Notifications' ? 'page' : undefined}>
           <Bell size={21} aria-hidden="true" />{notif > 0 && <CountBadge count={notif} label="unread notifications" />}
         </a>
-        <button type="button" className={cx('icon-btn topbar-btn', more && 'active')} onClick={() => setMore(true)} aria-label="More" aria-haspopup="dialog" aria-expanded={more}>
+        {!SOCIAL_ENABLED ? <a href="#/settings" className={cx('icon-btn topbar-btn', page === 'Settings' && 'active')} aria-label="Settings"><Settings size={21} aria-hidden="true" /></a> : <button type="button" className={cx('icon-btn topbar-btn', more && 'active')} onClick={() => setMore(true)} aria-label="More" aria-haspopup="dialog" aria-expanded={more}>
           <Menu size={21} aria-hidden="true" />{!!badges.Communities && <span className="dot-badge" aria-hidden="true" />}
-        </button>
+        </button>}
       </div>
       <MoreSheet open={more} onClose={() => setMore(false)} page={page} />
     </header>

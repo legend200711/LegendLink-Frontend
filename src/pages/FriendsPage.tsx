@@ -47,7 +47,7 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
   const message = (uid: string) => run(`msg-${uid}`, async () => navigate(`/messages/${await actions.startDirect(uid)}`));
 
   const remove = async (u: AppUser) => {
-    const ok = await confirm({ title: `Remove ${u.displayName}?`, body: 'You will no longer see each other’s friends-only Moments. Your conversation history stays.', confirmLabel: 'Remove friend', tone: 'danger' });
+    const ok = await confirm({ title: `Remove ${u.displayName}?`, body: 'Your conversation history stays.', confirmLabel: 'Remove friend', tone: 'danger' });
     if (ok) run(`rm-${u.uid}`, () => actions.removeFriend(u.uid), `${u.displayName} removed from friends.`);
   };
 
