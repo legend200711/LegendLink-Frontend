@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowLeft, BellOff, ChevronRight, EllipsisVertical, History, MessageCircle, MessageSquarePlus, Pin, Search, Shield, X } from 'lucide-react';
 import { Avatar, CountBadge, DemoBadge, EmptyState, GroupAvatar, Segmented, Spinner } from '../components/ui';
 import { FlameBadge } from '../features/flames/ChatFlame';
+import { NotifyPrompt } from '../components/NotifyPrompt';
 import { useToast } from '../components/feedback';
 import { ChatView } from './ChatView';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
@@ -101,6 +102,8 @@ export function MessagesPage({ conversationId }: { conversationId?: string }) {
               { value: 'groups', label: 'Groups' },
             ]} />}
           </div>
+
+          {!q && !archivedView && <NotifyPrompt />}
 
           {!q && !archivedView && filter === 'all' && online.length > 0 && (
             <section className="online-strip" aria-label="Online friends">

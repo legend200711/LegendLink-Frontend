@@ -52,6 +52,43 @@ function isShellAsset(url) {
   return rel.startsWith('assets/') || rel.startsWith('icons/') || rel === 'manifest.webmanifest';
 }
 
+// A call or message from the push Worker, while the app is closed or in the background.
+self.addEventListener('push', event => {
+  let alert;
+  try { alert = event.data.json(); } catch { return; }
+  event.waitUntil((async () => {
+    const shown = tag => self.registration.getNotifications({ tag });
+    if (alert.closes) (await shown(alert.closes)).forEach(n => n.close());
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.some(c => c.visibilityState === 'visible')) return; // the app is on screen and shows it itself
+    const again = (await shown(alert.tag)).some(n => n.body === alert.body); // already shown by the app in the background
+    await self.registration.showNotification(alert.title, {
+      body: alert.body, tag: alert.tag, renotify: !again, icon: './icons/icon-192.png', data: { route: alert.route },
+      requireInteraction: alert.ringing, vibrate: alert.ringing ? [500, 250, 500, 250, 500, 250, 500] : [200, 100, 200],
+    });
+    if (!alert.ringing) return;
+    // The call stops ringing by itself; normally the missed-call message closes this first.
+    await new Promise(r => setTimeout(r, 45_000));
+    (await shown(alert.tag)).forEach(n => n.close());
+  })());
+});
+
+// Tapping a notification brings the app forward, on the right page.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const route = event.notification.data?.route;
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = open.find(c => c.url.startsWith(self.registration.scope));
+    if (app) {
+      if (route) app.postMessage({ type: 'open-route', route });
+      await app.focus();
+    } else {
+      await self.clients.openWindow(`${self.registration.scope}#${route || '/messages'}`);
+    }
+  })());
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;

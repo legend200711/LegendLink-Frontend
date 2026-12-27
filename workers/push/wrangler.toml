@@ -1,0 +1,20 @@
+# Legends Hangout push Worker: wakes phones for calls and messages. Separate from the media Worker and its storage.
+# Setup steps: docs/PUSH_SETUP.md. Deploy by hand from this folder with:  npx wrangler deploy
+name = "legendshangout-push"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+workers_dev = true
+
+# One small store per person (their devices), plus one for the signing key. Created by the first deploy.
+[[durable_objects.bindings]]
+name = "INBOX"
+class_name = "Inbox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Inbox"]
+
+[vars]
+FIREBASE_PROJECT_ID = "legend2000007"
+ALLOWED_ORIGINS = "https://legend200711.github.io"
+CONTACT = "https://legend200711.github.io/LegendLink-Frontend/"

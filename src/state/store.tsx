@@ -694,6 +694,17 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     }, 'messages');
   };
 
+  /** Live: alert for the newest unseen message, unless its chat is on screen. */
+  const alertNew = (convId: string, fresh: Message[]) => {
+    const s = get();
+    const conv = convById(convId);
+    if (!conv || alertAfter === null) return;
+    const incoming = fresh.filter(m => m.senderId !== s.me.uid && !m.deletedAt && m.createdAt > (alertAfter ?? Infinity) && !alerted.has(m.id));
+    incoming.forEach(m => alerted.add(m.id));
+    const newest = incoming.sort((a, b) => a.createdAt - b.createdAt)[incoming.length - 1];
+    if (newest && (s.activeConversationId !== convId || !isVisible()) && newest.createdAt > (s.prefs[convId]?.lastReadAt ?? 0)) alertMessage(conv, toChatMessage(newest));
+  };
+
   const systemLine = (convId: string, text: string) => updateMsgs(convId, list => [...list, {
     id: uid('sys'), conversationId: convId, senderId: get().me.uid, systemEvent: text, createdAt: Date.now(), status: 'read', reactions: {},
   }]);
@@ -843,13 +854,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       });
       set(decorate);
       markDelivered(convId, msgs);
-      const s = get();
-      const conv = convById(convId);
-      if (!conv || alertAfter === null) return;
-      const incoming = fresh.filter(m => m.senderId !== s.me.uid && !m.deletedAt && m.createdAt > (alertAfter ?? Infinity) && !alerted.has(m.id));
-      incoming.forEach(m => alerted.add(m.id));
-      const newest = incoming[incoming.length - 1];
-      if (newest && s.activeConversationId !== convId && newest.createdAt > (s.prefs[convId]?.lastReadAt ?? 0)) alertMessage(conv, toChatMessage(newest));
+      alertNew(convId, fresh);
     },
 
     /** Live: load more history of recent conversations so message search can look further back. */
@@ -931,6 +936,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
       set(s => ({ ...s, loaded: { ...s.loaded, [convId]: true } }));
       refreshPreview(convId);
       markDelivered(convId, msgs);
+      alertNew(convId, visible);
       markRead(convId);
     },
 
@@ -1066,6 +1072,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
           ...(draft.replyToId ? { replyToId: draft.replyToId } : {}),
         };
         const saved = conv.source === 'live' ? await adapter.sendMessage(payload) : await demoBackend.sendMessage(payload);
+        if (conv.source === 'live') import('../services/push').then(p => p.pushMessage(convId, saved.id)).catch(() => {});
         failedDrafts.delete(tempId);
         updateMsg(convId, tempId, m => ({
           // The live listener may already have delivered the saved copy, with a newer status.
@@ -1489,6 +1496,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     async signOut() {
+      if (mode === 'live') await import('../services/push').then(p => p.stopPush()).catch(() => {});
       await adapter.signOut();
     },
 

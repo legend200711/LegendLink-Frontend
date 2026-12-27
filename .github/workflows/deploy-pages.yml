@@ -57,6 +57,8 @@ jobs:
           # Cloudflare R2 media Worker (workers/media). Public URL, not a secret.
           # A VITE_MEDIA_API_URL repo variable overrides it.
           VITE_MEDIA_API_URL: ${{ vars.VITE_MEDIA_API_URL || 'https://legendlink-media.nthntjrn.workers.dev' }}
+          # Push Worker (workers/push, see docs/PUSH_SETUP.md). Until it is deployed the app carries on without it.
+          VITE_PUSH_API_URL: ${{ vars.VITE_PUSH_API_URL || 'https://legendshangout-push.nthntjrn.workers.dev' }}
 
       - uses: actions/configure-pages@v5
 

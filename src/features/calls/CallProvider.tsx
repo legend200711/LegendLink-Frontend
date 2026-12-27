@@ -6,9 +6,11 @@ import { errorMessage } from '../../lib/util';
 import { loadBackend } from '../../services/adapter';
 import { Peer, callsSupported, openCamera, openMicrophone } from './peer';
 import { startRinging } from './ringer';
+import { showOnDevice } from '../../lib/deviceNotify';
 import { CallScreen } from './CallScreen';
 
 const loadCalls = () => import('../../services/liveCalls');
+const loadPush = () => import('../../services/push');
 
 /** How long a call rings before it counts as missed. */
 const RING_MS = 45_000;
@@ -101,7 +103,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const leaveMissedNote = useCallback(async (s: Session) => {
     try {
       const conversationId = await actions.startDirect(s.otherId);
-      await (await loadBackend()).sendMessage({ conversationId, senderId: latest.current.me.uid, text: s.kind === 'video' ? '📹 Missed video call' : '📞 Missed voice call' });
+      const note = await (await loadBackend()).sendMessage({ conversationId, senderId: latest.current.me.uid, text: s.kind === 'video' ? '📹 Missed video call' : '📞 Missed voice call' });
+      (await loadPush()).pushMessage(conversationId, note.id, s.id);
     } catch { /* the call list still shows it */ }
   }, [actions]);
 
@@ -214,6 +217,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       await c.startCall(s.id, uid, kind, offer, !!camera);
       s.saved = true;
       if (s.over) { c.finishCall(s.id, 'missed').catch(() => {}); return; } // hung up while it was being placed
+      loadPush().then(p => p.pushCall(s.id)).catch(() => {});
       send(s);
       patch(s, { phase: 'ringing' });
       s.stops.push(startRinging(false));
@@ -227,13 +231,32 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [finish, makePeer, mode, patch, ready, send, toast, tryCamera, watch]);
 
+  /** Rings here, and as a phone notification whenever the app isn't on screen. */
+  const ringHere = useCallback((doc: CallDoc) => {
+    const stopSound = startRinging(true);
+    let over = false;
+    let takeAway = () => {};
+    const alert = async () => {
+      if (!document.hidden) { takeAway(); return; }
+      await actions.ensureProfiles([doc.callerId]).catch(() => {});
+      if (over || !document.hidden) return;
+      takeAway = showOnDevice({
+        title: userOf(latest.current, doc.callerId).displayName, body: doc.kind === 'video' ? 'Incoming video call' : 'Incoming voice call',
+        tag: `call:${doc.id}`, ringing: true,
+      });
+    };
+    alert();
+    document.addEventListener('visibilitychange', alert);
+    return () => { over = true; stopSound(); takeAway(); document.removeEventListener('visibilitychange', alert); };
+  }, [actions]);
+
   const ringFor = useCallback((doc: CallDoc) => {
-    const s: Session = { id: doc.id, otherId: doc.callerId, kind: doc.kind, role: 'callee', saved: true, answered: false, answering: false, over: false, offer: doc.offer, camera: null, facing: 'user', outbox: [], timers: {}, stops: [startRinging(true)] };
+    const s: Session = { id: doc.id, otherId: doc.callerId, kind: doc.kind, role: 'callee', saved: true, answered: false, answering: false, over: false, offer: doc.offer, camera: null, facing: 'user', outbox: [], timers: {}, stops: [ringHere(doc)] };
     session.current = s;
     setCall({ id: s.id, otherId: s.otherId, kind: s.kind, phase: 'incoming', muted: false, camera: null, facing: 'user', remote: null, remoteCamera: doc.callerCam });
     s.timers.ring = setTimeout(() => finish(s, 'missed'), RING_MS + 5_000);
     watch(s);
-  }, [finish, watch]);
+  }, [finish, ringHere, watch]);
 
   const answer = useCallback(async (withCamera: boolean) => {
     const s = session.current;
