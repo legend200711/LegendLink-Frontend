@@ -1,7 +1,8 @@
 # Builds Legends Hangout and publishes dist/ to GitHub Pages.
 #
 # One-time setup: repo Settings → Pages → Build and deployment → Source: "GitHub Actions".
-# (With "Deploy from a branch", Pages serves the unbuilt index.html, which shows a black screen.)
+# With "Deploy from a branch", GitHub also publishes the unbuilt files on every push, which shows a black screen.
+# The deploy job guards against that: it lets that run finish first, so the built app always goes up last.
 #
 # Live mode (optional): add the VITE_FIREBASE_* values under
 # Settings → Secrets and variables → Actions → Secrets. Without them the app builds in demo mode.
@@ -14,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -69,5 +71,34 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Let GitHub's own branch deployment finish first
+        timeout-minutes: 6
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/runs?head_sha=${{ github.sha }}&event=dynamic&per_page=50
+        run: |
+          for try in $(seq 60); do
+            # Runs of "pages build and deployment" for this commit that are still going.
+            if busy=$(gh api "$RUNS" --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length'); then
+              if [ "$busy" = 0 ]; then echo "Nothing to wait for."; exit 0; fi
+              echo "Waiting for the branch deployment to finish…"
+            fi
+            sleep 5
+          done
+          echo "::warning::Stopped waiting for the branch deployment. Deploying anyway."
+
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Check that the live page is the built app
+        env:
+          PAGE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for try in $(seq 12); do
+            html=$(curl -fsSL "$PAGE?check=$GITHUB_RUN_ID-$try" || true)
+            if grep -q 'assets/index-' <<< "$html" && ! grep -q '/src/main.tsx' <<< "$html"; then echo "The live page is the built app."; exit 0; fi
+            sleep 5
+          done
+          echo "::error::The live page is not the built app. Set Settings → Pages → Source to GitHub Actions, then run this workflow again."
+          exit 1
