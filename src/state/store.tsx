@@ -1072,6 +1072,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
           ...(draft.replyToId ? { replyToId: draft.replyToId } : {}),
         };
         const saved = conv.source === 'live' ? await adapter.sendMessage(payload) : await demoBackend.sendMessage(payload);
+        if (conv.source === 'live') import('../services/push').then(p => p.pushMessage(convId, saved.id)).catch(() => {});
         failedDrafts.delete(tempId);
         updateMsg(convId, tempId, m => ({
           // The live listener may already have delivered the saved copy, with a newer status.
@@ -1495,6 +1496,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     },
 
     async signOut() {
+      if (mode === 'live') await import('../services/push').then(p => p.stopPush()).catch(() => {});
       await adapter.signOut();
     },
 

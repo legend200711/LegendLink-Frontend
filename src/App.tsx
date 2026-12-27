@@ -31,7 +31,8 @@ import { ProfilePage } from './pages/ProfilePage';
 import { navigate, pageFromSegments, useRoute } from './lib/router';
 import { useOnline } from './lib/pwa';
 import { cx, errorMessage } from './lib/util';
-import { onNotificationTap, showOnDevice } from './lib/deviceNotify';
+import { PushSync } from './components/PushSync';
+import { clearFromDevice, onNotificationTap, showOnDevice } from './lib/deviceNotify';
 import { unreadTotal } from './state/selectors';
 import { STORAGE_KEYS } from './lib/storageKeys';
 
@@ -117,7 +118,7 @@ function Boot() {
         <FlamesProvider>
           <RewardsProvider>
             <OverlayProvider>
-              <CallProvider><Shell /></CallProvider>
+              <CallProvider><Shell /><PushSync /></CallProvider>
             </OverlayProvider>
           </RewardsProvider>
         </FlamesProvider>
@@ -153,6 +154,15 @@ function Shell() {
     // Old "profile/<settings section>" links now live under /settings.
     if (segments[0] === 'profile' && segments[1] && segments[1] !== 'wall') navigate(`/settings/${segments[1]}`, { replace: true });
   }, [segments.join('/')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An open chat's notifications have been seen.
+  useEffect(() => {
+    if (mode !== 'live' || segments[0] !== 'messages' || !segments[1]) return;
+    const seen = () => { if (!document.hidden) clearFromDevice(`/messages/${segments[1]}`); };
+    seen();
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [mode, segments.join('/')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Theme preferences.
   useEffect(() => {

@@ -35,6 +35,10 @@ In live mode, photo, video and audio uploads go to Cloudflare R2 through the Wor
 
 The Worker checks the uploader's Firebase ID token and enforces the `storage.rules` limits: images up to 20 MB, audio up to 50 MB, and video up to 100 MB (the Free-plan Worker request limit). It stores files in the `legendlink-media` bucket and serves them with range support. To redeploy it, run `npx wrangler@4.164.0 deploy` from `workers/media`.
 
+## Notifications
+
+While the app runs in the background it raises device notifications itself. When it is closed, calls and messages arrive through the push Worker in `workers/push`, at `VITE_PUSH_API_URL`. Setup and design: `docs/PUSH_SETUP.md`. Without the Worker, everything else works the same.
+
 ## Demo mode and live mode
 
 The app picks its mode automatically when it starts:

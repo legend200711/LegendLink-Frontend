@@ -10,6 +10,7 @@ import { showOnDevice } from '../../lib/deviceNotify';
 import { CallScreen } from './CallScreen';
 
 const loadCalls = () => import('../../services/liveCalls');
+const loadPush = () => import('../../services/push');
 
 /** How long a call rings before it counts as missed. */
 const RING_MS = 45_000;
@@ -102,7 +103,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const leaveMissedNote = useCallback(async (s: Session) => {
     try {
       const conversationId = await actions.startDirect(s.otherId);
-      await (await loadBackend()).sendMessage({ conversationId, senderId: latest.current.me.uid, text: s.kind === 'video' ? '📹 Missed video call' : '📞 Missed voice call' });
+      const note = await (await loadBackend()).sendMessage({ conversationId, senderId: latest.current.me.uid, text: s.kind === 'video' ? '📹 Missed video call' : '📞 Missed voice call' });
+      (await loadPush()).pushMessage(conversationId, note.id, s.id);
     } catch { /* the call list still shows it */ }
   }, [actions]);
 
@@ -215,6 +217,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       await c.startCall(s.id, uid, kind, offer, !!camera);
       s.saved = true;
       if (s.over) { c.finishCall(s.id, 'missed').catch(() => {}); return; } // hung up while it was being placed
+      loadPush().then(p => p.pushCall(s.id)).catch(() => {});
       send(s);
       patch(s, { phase: 'ringing' });
       s.stops.push(startRinging(false));

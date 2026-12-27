@@ -1,6 +1,6 @@
 /**
  * Notifications shown by the phone or computer itself, for calls and messages that arrive while the app is running
- * behind something else. A fully closed app can't raise these: that needs web push.
+ * behind something else. A closed app is reached by push instead (services/push.ts, public/sw.js).
  *
  * Android only allows notifications through the service worker, so that is always tried first.
  */
@@ -46,6 +46,29 @@ export function useDeviceNotify(): DeviceNotify {
   return value;
 }
 
+let pushWorking = false;
+/** Whether calls and messages reach this device while the app is closed. */
+export function setPushWorking(on: boolean): void {
+  if (on !== pushWorking) { pushWorking = on; emit(); }
+}
+
+export function usePushWorking(): boolean {
+  const [value, setValue] = useState(pushWorking);
+  useEffect(() => {
+    const check = () => setValue(pushWorking);
+    check();
+    listeners.add(check);
+    return () => { listeners.delete(check); };
+  }, []);
+  return value;
+}
+
+/** Takes away the notifications for something that is now on screen. */
+export function clearFromDevice(tag: string): void {
+  if (!supported()) return;
+  navigator.serviceWorker.getRegistration().then(reg => reg?.getNotifications({ tag })).then(list => list?.forEach(n => n.close())).catch(() => {});
+}
+
 export interface DeviceAlert {
   title: string;
   body: string;
@@ -62,15 +85,18 @@ export function showOnDevice({ title, body, tag, route, ringing }: DeviceAlert):
   if (deviceNotifyState() !== 'on') return () => {};
   const shown = navigator.serviceWorker.getRegistration().then(async reg => {
     if (!reg || gone) return;
+    // A push may have shown the same thing already: update it without another buzz.
+    const again = (await reg.getNotifications({ tag })).some(n => n.body === body);
+    if (gone) return;
     const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
-      body, tag, renotify: true, icon: './icons/icon-192.png', data: { route },
+      body, tag, renotify: !again, icon: './icons/icon-192.png', data: { route },
       requireInteraction: ringing, vibrate: ringing ? [500, 250, 500, 250, 500, 250, 500] : [200, 100, 200],
     };
     await reg.showNotification(title, options);
   }).catch(() => { /* the in-app alert is still there */ });
   return () => {
     gone = true;
-    shown.then(() => navigator.serviceWorker.getRegistration()).then(reg => reg?.getNotifications({ tag })).then(list => list?.forEach(n => n.close())).catch(() => {});
+    shown.then(() => clearFromDevice(tag));
   };
 }
 
