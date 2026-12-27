@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, Bell, BellOff, ChevronLeft, Eraser, Info, LogOut, MailOpen, MessageCircleDashed, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Bell, BellOff, ChevronLeft, Eraser, Info, LogOut, MailOpen, MessageCircleDashed, Pin, PinOff, Search, Trash2 } from 'lucide-react';
 import type { ChatConversation } from '../../models';
 import { useConfirm, useToast } from '../../components/feedback';
 import { conversationTitle, useStore } from '../../state/store';
@@ -55,7 +55,7 @@ export function useConversationActions(conversation: ChatConversation, isActive:
   return { clear, remove, leave, archive, mute };
 }
 
-export function ConversationMenu({ conversation, anchor, onClose, isActive, onInfo }: { conversation: ChatConversation; anchor: Anchor; onClose: () => void; isActive: boolean; onInfo?: () => void }) {
+export function ConversationMenu({ conversation, anchor, onClose, isActive, onInfo, onSearch }: { conversation: ChatConversation; anchor: Anchor; onClose: () => void; isActive: boolean; onInfo?: () => void; onSearch?: () => void }) {
   const { state, actions } = useStore();
   const act = useConversationActions(conversation, isActive);
   const [muting, setMuting] = useState(false);
@@ -74,6 +74,7 @@ export function ConversationMenu({ conversation, anchor, onClose, isActive, onIn
       ) : (
         <>
           {onInfo && <MenuItem icon={<Info size={17} />} onClick={run(onInfo)}>{c.kind === 'group' ? 'Group info' : 'Chat info'}</MenuItem>}
+          {onSearch && <MenuItem icon={<Search size={17} />} onClick={run(onSearch)}>Search in chat</MenuItem>}
           <MenuItem icon={c.pinned ? <PinOff size={17} /> : <Pin size={17} />} onClick={run(() => actions.togglePinConversation(c.id))}>{c.pinned ? 'Unpin from top' : 'Pin to top'}</MenuItem>
           {!isActive && <MenuItem icon={unread ? <MailOpen size={17} /> : <MessageCircleDashed size={17} />} onClick={run(() => actions.markConversation(c.id, !unread))}>{unread ? 'Mark as read' : 'Mark as unread'}</MenuItem>}
           {c.muted

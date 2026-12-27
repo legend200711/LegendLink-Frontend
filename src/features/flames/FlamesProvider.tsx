@@ -5,7 +5,7 @@
  * Live mode reads and writes Firestore through liveFlames.ts (validated by the rules).
  * Demo mode simulates the same rules locally with core.ts.
  */
-import { SOCIAL_ENABLED } from '../../lib/features';
+import { SOCIAL_ENABLED, STREAKS_ENABLED } from '../../lib/features';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Firestore } from 'firebase/firestore';
 import { useStore } from '../../state/store';
@@ -222,11 +222,31 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
   }, [mode, peopleKey, ready]);
 
   // ── Recording qualifying messages ───────────────────────────────────────────
-  const celebrate = useCallback((friendId: string, count: number, points: number) => {
+  const celebrate = useCallback((friendId: string, count: number) => {
     const name = stateRef.current.users[friendId]?.displayName.split(' ')[0] ?? 'your friend';
     const level = levelFor(count);
-    if (SOCIAL_ENABLED) toast(`Flame Streak with ${name}: day ${count}${level ? ` · ${level.name}` : ''}. +${points} Flame Points`, 'success');
-  }, [toast]);
+    const text = count === 1 ? `You lit a flame with ${name}! Message each other every day to keep it going.`
+      : level?.min === count ? `${level.name}! ${count} days in a row with ${name}.`
+      : `Day ${count} of your flame with ${name}.`;
+    toast(`🔥 ${text}${SOCIAL_ENABLED ? ` +${pointsPerDay} Flame Points` : ''}`, 'success');
+  }, [toast, pointsPerDay]);
+
+  // Celebrate a completed day for both people, whoever sent the message that completed it.
+  const seenDays = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!ready || !STREAKS_ENABLED) return;
+    const before = seenDays.current;
+    seenDays.current = new Map(streaks.map(s => [s.id, s.lastDay]));
+    if (!before) return;
+    for (const s of streaks) {
+      const friend = s.participantIds.find(p => p !== me);
+      if (friend && s.lastDay > (before.get(s.id) ?? 0) && stateRef.current.friendIds.includes(friend)) celebrate(friend, s.count);
+    }
+  }, [streaks, ready, me, celebrate]);
+
+  // Read when a message is sent, without restarting the listener below.
+  const known = useRef({ streaks, offsets });
+  known.current = { streaks, offsets };
 
   useEffect(() => onDirectMessage(e => {
     const s = stateRef.current;
@@ -237,8 +257,10 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
     if (e.source === 'live') {
       if (e.from !== me || !live.current) return; // each person's own app records their message
       const { db, lf } = live.current;
+      // Today is already counted for me: nothing to save.
+      const mine = known.current.streaks.find(x => x.id === pairIdFor(me, friend))?.last[me];
+      if (mine && me in known.current.offsets && mine.day === dayNumber(Date.now(), known.current.offsets[me])) return;
       lf.recordQualifyingMessage(db, me, friend, e.messageId)
-        .then(r => { if (r.status === 'recorded' && r.completed) celebrate(friend, r.count, r.points); })
         .catch(err => { if ((err as { code?: string }).code === 'permission-denied') setRulesMissing(true); });
       return;
     }
@@ -261,12 +283,11 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
       const before = w.applied.size;
       w.wallet = applyTx(w.wallet, w.applied, tx);
       if (w.applied.size > before) w.txs = [tx, ...w.txs];
-      celebrate(friend, res.streak.count, mine.amount);
     }
     setStreaks(w.streaks);
     setWallet(w.wallet);
     setTxs(w.txs);
-  }), [me, celebrate]);
+  }), [me]);
 
   // ── Expiry warnings (in-app notifications, once per streak per day) ────────
   const value = useMemo<FlamesValue>(() => {
@@ -314,31 +335,47 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
     };
   }, [mode, ready, rulesMissing, streaks, offsets, zones, wallet, txs, pointsPerDay, now, me]);
 
-  const warnPref = state.settings.notifications.flameWarnings;
+  const warnPref = STREAKS_ENABLED && state.settings.notifications.flameWarnings;
   useEffect(() => {
     if (!warnPref) return;
     let warned: Record<string, number> = {};
     try { warned = JSON.parse(localStorage.getItem(WARNED_KEY) ?? '{}'); } catch { /* ignore */ }
     let changed = false;
+    const due: { name: string; count: number; title: string; body: string; actorId: string; route: string }[] = [];
     for (const s of streaks) {
       const friend = s.participantIds.find(p => p !== me);
       if (!friend) continue;
       const st = statusOf(s, me, offsets, now);
-      if (!st.expiring) continue;
+      if (!st.expiring || !state.friendIds.includes(friend)) continue;
+      const chat = state.conversations.find(c => c.kind === 'direct' && c.participantIds.includes(friend));
+      if (!chat) continue; // still loading: this runs again when chats arrive
       const key = `${s.id}:${st.pendingDay}`;
       if (warned[key]) continue;
       warned[key] = now;
       changed = true;
       const name = stateRef.current.users[friend]?.displayName ?? 'your friend';
       const hours = Math.max(1, Math.round(st.msLeft / 3_600_000));
-      actions.addLocalNotification({
-        kind: 'flame_warning',
-        title: `Your ${s.count}-day Flame Streak with ${name} is about to expire`,
+      due.push({
+        name: name.split(' ')[0],
+        count: s.count,
+        title: `Your ${s.count}-day flame with ${name} is about to go out`,
         body: st.mine
-          ? `You've sent today. It goes out in about ${hours} h unless ${name.split(' ')[0]} messages you back.`
+          ? `You’ve sent today. It goes out in about ${hours} h unless ${name.split(' ')[0]} messages you back.`
           : `About ${hours} h left. Send ${name.split(' ')[0]} a message to keep it going.`,
         actorId: friend,
-        route: '/friends/flames',
+        route: `/messages/${chat.id}`,
+      });
+    }
+    // Several at once become one reminder, so they never pile up on the screen.
+    if (due.length === 1) {
+      const { title, body, actorId, route } = due[0];
+      actions.addLocalNotification({ kind: 'flame_warning', title, body, actorId, route });
+    } else if (due.length) {
+      const names = due.sort((a, b) => b.count - a.count).map(d => d.name);
+      const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names;
+      actions.addLocalNotification({
+        kind: 'flame_warning', title: `${due.length} flames are about to go out`,
+        body: `Message ${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]} to keep them going.`, route: '/messages',
       });
     }
     if (changed) {
@@ -346,7 +383,7 @@ export function FlamesProvider({ children }: { children: ReactNode }) {
       for (const [k, t] of Object.entries(warned)) if (t < cutoff) delete warned[k];
       try { localStorage.setItem(WARNED_KEY, JSON.stringify(warned)); } catch { /* ignore */ }
     }
-  }, [streaks, offsets, now, me, warnPref, actions]);
+  }, [streaks, offsets, now, me, warnPref, actions, state.friendIds, state.conversations]);
 
   return <FlamesContext.Provider value={value}>{children}</FlamesContext.Provider>;
 }

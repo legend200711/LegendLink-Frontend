@@ -148,8 +148,8 @@ export function FlameZoneSetting() {
     setBusy(true);
     try {
       const r = await flames.setZone(zone);
-      if (r.saved) toast(`Flame Streak time zone set to ${zone}.`);
-      else toast(`You can change your streak time zone again ${new Date(r.retryAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. This keeps streak days fair.`, 'info');
+      if (r.saved) toast(`Flame time zone set to ${zone}.`);
+      else toast(`You can change your flame time zone again ${new Date(r.retryAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. This keeps flames fair.`, 'info');
     } catch (err) {
       toast(errorMessage(err, 'Could not save your time zone.'), 'error');
     } finally {
@@ -157,13 +157,13 @@ export function FlameZoneSetting() {
     }
   };
   return (
-    <Panel title={<><Globe size={16} aria-hidden="true" /> Flame Streak time zone</>} subtitle="Your streak day runs midnight to midnight in this time zone.">
+    <Panel title={<><Globe size={16} aria-hidden="true" /> Flame time zone</>} subtitle="Your day for flames runs midnight to midnight in this time zone.">
       <div className="fz-zone">
         <label htmlFor="flame-zone">Time zone</label>
         <select id="flame-zone" className="input" value={flames.myZone} disabled={busy} onChange={e => save(e.target.value)}>
           {zones.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')} ({formatOffset(offsetForZone(z))})</option>)}
         </select>
-        <small>Changing to a different UTC offset is allowed once every 20 hours, so a day can’t be moved back and forth. Your friends’ messages count on their own days.</small>
+        <small>You can change this once every 20 hours. Your friends’ messages count on their own days.</small>
       </div>
     </Panel>
   );

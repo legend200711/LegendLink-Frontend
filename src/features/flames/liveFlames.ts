@@ -115,7 +115,9 @@ export function subscribeStreaks(db: Firestore, me: string, onChange: (streaks: 
 
 /** The last `n` days of a streak: which of us messaged on each day number. */
 export async function getStreakDays(db: Firestore, pairId: string, n = 14): Promise<{ day: number; uids: string[] }[]> {
-  const snap = await getDocs(query(collection(db, 'flameStreaks', pairId, 'days'), orderBy(documentId(), 'desc'), limit(n)));
+  // Day numbers all have five digits, so their ids sort like numbers. (Newest-first would need an index of its own.)
+  const from = String(dayNumber(Date.now(), 0) - n);
+  const snap = await getDocs(query(collection(db, 'flameStreaks', pairId, 'days'), where(documentId(), '>=', from)));
   return snap.docs.map(d => ({ day: Number(d.id), uids: Object.keys(d.data()) }));
 }
 

@@ -5,9 +5,12 @@
 
 /**
  * Everything beyond messaging: Social Feed, Moments, Communities, Flame Rewards, Filter Studio, Saved posts,
- * walls and profile posts. Off: the app is a messenger only. Streaks keep counting quietly in the background.
+ * walls and profile posts. Off: the app is a messenger only.
  */
 export const SOCIAL_ENABLED: boolean = false;
+
+/** Flames: daily messaging streaks between friends, shown in chats. Separate from Flame Points and Rewards, which stay with SOCIAL_ENABLED. */
+export const STREAKS_ENABLED: boolean = true;
 
 /** Communities (channels, roles, events, invites). Off: hidden from navigation, pages, cards, notifications, settings and sharing. */
 export const COMMUNITIES_ENABLED: boolean = SOCIAL_ENABLED;
@@ -19,5 +22,6 @@ export function isHiddenRoute(route: string | undefined): boolean {
 
 /** Notifications about hidden features stay out of the list, the badge and the pop-ups. */
 export function isHiddenNotification(n: { kind: string; route?: string }): boolean {
+  if (n.kind === 'flame_warning' && STREAKS_ENABLED) return isHiddenRoute(n.route);
   return !SOCIAL_ENABLED && (/^(moment|flame_|community_|wall_)/.test(n.kind) || isHiddenRoute(n.route));
 }
