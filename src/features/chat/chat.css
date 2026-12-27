@@ -395,3 +395,13 @@
 @media (max-width: 359px) { .new-message-fab span { display: none; } .new-message-fab { padding: 0 16px; } }
 /* Short windows: the sidebar scrolls instead of squeezing its links. */
 .side-nav, .side-foot, .side-brand { flex-shrink: 0; }
+
+/* Tablet: the narrow sidebar names each icon underneath it. */
+@media (min-width: 720px) and (max-width: 1099px) {
+  .sidebar { padding-inline: 4px; }
+  .sidebar .nav-item { flex-direction: column; gap: 4px; min-height: 52px; padding: 7px 0 6px; }
+  .sidebar .nav-label { display: block; max-width: 100%; font-size: 0.66rem; line-height: 1.15; text-align: center; }
+  .sidebar .nav-item .count-badge { right: 8px; }
+}
+.convo-toolbar .search-field input::placeholder { text-overflow: ellipsis; }
+.convo-toolbar .search-field input:placeholder-shown { text-overflow: ellipsis; }
