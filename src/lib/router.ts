@@ -11,6 +11,17 @@ function readSegments(): string[] {
   return raw.split('/').filter(Boolean).map(decodeURIComponent);
 }
 
+/**
+ * Apps installed before the messenger redesign still launch at #/home, which is
+ * now the Social Feed. Send those launches to Chats. Refreshing the feed keeps it.
+ */
+export function openOnChats(): void {
+  const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (/^#\/?home\/?$/.test(window.location.hash) && (entry?.type ?? 'navigate') === 'navigate') {
+    window.history.replaceState(null, '', '#/messages');
+  }
+}
+
 export function useRoute(): string[] {
   const [segments, setSegments] = useState<string[]>(readSegments);
   useEffect(() => {

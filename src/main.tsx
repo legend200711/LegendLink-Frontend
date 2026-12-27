@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { openOnChats } from './lib/router';
 import './styles.css';
 import './features/chat/chat.css';
 import { initPwa } from './lib/pwa';
@@ -24,6 +25,7 @@ try {
 } catch { /* storage unavailable */ }
 
 initPwa();
+openOnChats();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><App /></React.StrictMode>,
