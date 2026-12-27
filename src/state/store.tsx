@@ -244,7 +244,7 @@ function toChatMessage(m: Message, prev?: ChatMessage): ChatMessage {
 
 /** Turn "Missing or insufficient permissions." into something a person can act on. */
 function readable(err: unknown): unknown {
-  return (err as { code?: string })?.code === 'permission-denied' ? new Error('The server didn’t allow this change.') : err;
+  return (err as { code?: string })?.code === 'permission-denied' ? new Error('That change isn’t allowed right now.') : err;
 }
 
 function messagePreview(m: ChatMessage): string {

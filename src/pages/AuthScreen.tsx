@@ -48,7 +48,7 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
     e.preventDefault();
     run(async () => {
       await adapter.resetPassword(email);
-      setInfo(mode === 'demo' ? 'Demo mode: no email is sent, but in the live app a reset link goes to this address.' : 'Password reset email sent. Check your inbox.');
+      setInfo(mode === 'demo' ? 'No email is sent in the demo.' : 'Password reset email sent. Check your inbox.');
     });
   };
   const enterDemo = () => run(async () => onAuthenticated(await adapter.signIn('demo@legendshangout.app', 'demo-legend')));
@@ -92,8 +92,8 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
             <div className="demo-callout">
               <Sparkles size={16} aria-hidden="true" />
               <div>
-                <b>Demo mode — no backend connected</b>
-                <p>Any email and a 6+ character password create a local demo session. Nothing leaves this browser.</p>
+                <b>Try the demo</b>
+                <p>Look around with sample people and messages. Nothing is sent to anyone.</p>
                 <button type="button" className="btn btn-primary btn-sm" onClick={enterDemo} disabled={loading}>
                   Enter the demo <ArrowRight size={15} aria-hidden="true" />
                 </button>

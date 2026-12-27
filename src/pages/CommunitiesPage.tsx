@@ -19,7 +19,7 @@ export function CommunitiesPage({ communityId, section, channelId }: { community
     return (
       <div className="page">
         <PageHeader eyebrow="COMMUNITIES" title="Find your people" subtitle="Independent spaces with their own chat, channels, events and media." />
-        <EmptyState icon={<Crown size={26} />} title="Communities need the live connection" body="This preview isn’t connected to Firebase, so there are no real communities to show." />
+        <EmptyState icon={<Crown size={26} />} title="Communities aren’t in the demo" body="Sign in to your account to see communities." />
       </div>
     );
   }

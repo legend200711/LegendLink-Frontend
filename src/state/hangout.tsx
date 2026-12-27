@@ -134,7 +134,7 @@ export function HangoutProvider({ children }: { children: ReactNode }) {
   const savedIds = useMemo(() => new Set(saved.map(s => s.id)), [saved]);
 
   const toggleSaved = useCallback(async (item: Omit<SavedItem, 'savedAt'>) => {
-    if (!live) throw new Error('Saved items need the live connection.');
+    if (!live) throw new Error('Saved items aren’t in the demo.');
     const h = await loadHangout();
     if (savedIds.has(item.id)) { await h.unsaveItem(item.id); return false; }
     await h.saveItem(item);

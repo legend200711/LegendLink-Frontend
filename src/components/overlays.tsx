@@ -144,7 +144,7 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
           <>
             <button type="button" className="btn btn-primary" onClick={message} disabled={busy}><MessageCircle size={16} aria-hidden="true" /> Message</button>
             <button type="button" className="btn btn-ghost" onClick={() => { onClose(); onShare({ kind: 'direct', userId: uid }); }}><ImagePlus size={16} aria-hidden="true" /> Send media</button>
-            <button type="button" className="btn btn-ghost danger-text" onClick={remove} disabled={busy || !caps.removeFriend} title={caps.removeFriend ? undefined : 'Requires the removeFriend backend contract'}>
+            <button type="button" className="btn btn-ghost danger-text" onClick={remove} disabled={busy || !caps.removeFriend} title={caps.removeFriend ? undefined : 'Not available right now'}>
               <UserMinus size={16} aria-hidden="true" /> Remove friend
             </button>
           </>
@@ -158,7 +158,7 @@ function UserSheet({ uid, onClose, onShare }: { uid: string; onClose: () => void
         {!isMe && !isFriend && outgoing && (
           <>
             <Pill tone="muted"><Clock size={12} aria-hidden="true" /> Request sent</Pill>
-            <button type="button" className="btn btn-ghost" disabled={busy || !caps.cancelFriendRequest} onClick={() => run(() => actions.cancelFriendRequest(outgoing.id), 'Request cancelled.')} title={caps.cancelFriendRequest ? undefined : 'Requires the cancelFriendRequest backend contract'}>Cancel request</button>
+            <button type="button" className="btn btn-ghost" disabled={busy || !caps.cancelFriendRequest} onClick={() => run(() => actions.cancelFriendRequest(outgoing.id), 'Request cancelled.')} title={caps.cancelFriendRequest ? undefined : 'Not available right now'}>Cancel request</button>
           </>
         )}
         {!isMe && !isFriend && !incoming && !outgoing && (

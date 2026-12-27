@@ -90,7 +90,7 @@ function DemoNotifications() {
       <PageHeader
         eyebrow="ACTIVITY"
         title="Notifications"
-        badge={mode === 'demo' ? <DemoBadge hint="Demo mode: notifications are generated locally." /> : undefined}
+        badge={mode === 'demo' ? <DemoBadge hint="Sample notifications." /> : undefined}
         subtitle={unread ? `${unread} unread` : 'You’re all caught up.'}
         actions={(
           <div className="btn-row">
