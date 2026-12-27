@@ -182,9 +182,7 @@ export function Sidebar({ page }: { page: Page }) {
       </nav>
       <div className="side-foot">
         <MeBar active={page === 'Profile'} />
-        <div className="mode-chip" title={mode === 'demo' ? 'No backend connected. Data is simulated in this browser.' : 'Connected to the Legends Hangout backend.'}>
-          <span className={cx('mode-dot', mode === 'live' && 'live')} />{mode === 'demo' ? 'Demo mode' : 'Live'}
-        </div>
+        {mode === 'demo' && <div className="mode-chip" title="Sample people and messages"><span className="mode-dot" />Demo</div>}
       </div>
     </aside>
   );

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import type { MomentAudience } from '../types';
 import type { AccentName, ThemeName, UserSettings } from '../models';
-import { Avatar, DemoBadge, EmptyState, PageHeader, Panel, Pill, Segmented, Spinner, Toggle } from '../components/ui';
+import { Avatar, EmptyState, PageHeader, Panel, Segmented, Spinner, Toggle } from '../components/ui';
 import { MediaPickerButton } from '../components/Media';
 import { PeoplePicker } from '../components/PeoplePicker';
 import { useToast } from '../components/feedback';
@@ -13,7 +13,6 @@ import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { ROLE_LABEL, CommunityAvatar } from './communityUi';
 import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
-import { appMode } from '../services/adapter';
 import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
@@ -34,7 +33,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof Bell; hint: string }[
   { id: 'security', label: 'Security', icon: Lock, hint: 'Password reset' },
   { id: 'blocked', label: 'Blocked users', icon: Ban, hint: 'People you blocked' },
   { id: 'install', label: 'Install app', icon: Download, hint: 'Add to home screen' },
-  { id: 'about', label: 'About', icon: Info, hint: 'Version and connection' },
+  { id: 'about', label: 'About', icon: Info, hint: 'Version and features' },
 ];
 
 export function SettingsPage({ section: routeSection }: { section?: string }) {
@@ -79,7 +78,7 @@ function useSettingsUpdate() {
 }
 
 function DeviceNote({ children }: { children?: ReactNode }) {
-  return <p className="settings-note"><Smartphone size={13} aria-hidden="true" /> {children ?? 'Saved on this device. Server-side enforcement needs a backend contract that isn’t available yet.'}</p>;
+  return <p className="settings-note"><Smartphone size={13} aria-hidden="true" /> {children ?? 'These choices apply on this device only.'}</p>;
 }
 
 // ─── Profile ──────────────────────────────────────────────────────────────────
@@ -115,7 +114,7 @@ function ProfileSection() {
   };
 
   return (
-    <Panel title="Edit profile" subtitle={mode === 'live' ? 'Name, bio and photo save to your Legends Hangout account.' : 'Demo profile — saved in this browser.'}>
+    <Panel title="Edit profile" subtitle={mode === 'live' ? 'Name, bio and photo save to your Legends Hangout account.' : 'Demo profile.'}>
       <form className="stack" onSubmit={save}>
         <div className="avatar-editor">
           <Avatar user={me} size="xl" />
@@ -221,7 +220,7 @@ function NotificationsSection() {
         {SOCIAL_ENABLED && <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />}
         {SOCIAL_ENABLED && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame Streak warnings" description="When a Flame Streak is about to expire (a few hours before your day or your friend’s ends)." />}
       </div>
-      <DeviceNote>In-app notifications only. Push notifications need Firebase Cloud Messaging, which isn’t set up yet.</DeviceNote>
+      <DeviceNote>You’ll see notifications while the app is open. They don’t arrive when it’s closed yet.</DeviceNote>
     </Panel>
   );
 }
@@ -280,7 +279,7 @@ function AccountSection() {
     try {
       const adapter = await loadBackend();
       await adapter.resetPassword(email);
-      toast(mode === 'demo' ? 'Demo mode: no email sent. In the live app a reset link goes to this address.' : 'Password reset email sent.');
+      toast(mode === 'demo' ? 'No email is sent in the demo.' : 'Password reset email sent.');
       setEmail('');
     } catch (err) {
       toast(errorMessage(err, 'Could not send the reset email.'), 'error');
@@ -296,7 +295,6 @@ function AccountSection() {
           <div><dt>Display name</dt><dd>{state.me.displayName}</dd></div>
           <div><dt>Username</dt><dd>@{state.me.username}</dd></div>
           <div><dt>Member since</dt><dd>{state.me.createdAt ? new Date(state.me.createdAt).toLocaleDateString() : '—'}</dd></div>
-          <div><dt>Connection</dt><dd>{mode === 'live' ? <Pill tone="green">Live backend</Pill> : <DemoBadge label="Demo mode" />}</dd></div>
         </dl>
       </Panel>
     </div>
@@ -343,8 +341,8 @@ function InstallSection() {
       <Panel title="Offline" subtitle="How Legends Hangout behaves without a connection">
         <p className="settings-status">{online ? <><Wifi size={16} aria-hidden="true" /> You’re online.</> : <><WifiOff size={16} aria-hidden="true" /> You’re offline.</>}</p>
         <ul className="rules">
-          <li>The app shell (screens, styles, icons) is cached so Legends Hangout opens without a connection.</li>
-          <li>Private messages, uploaded media and account data are <b>never</b> stored in the offline cache.</li>
+          <li>Legends Hangout still opens without a connection.</li>
+          <li>Private messages, uploaded media and account data are <b>never</b> kept for offline use.</li>
           <li>Sending messages and uploading media need a connection; you’ll see a clear error if you’re offline.</li>
         </ul>
       </Panel>
@@ -355,48 +353,22 @@ function InstallSection() {
 // ─── About ────────────────────────────────────────────────────────────────────
 
 function AboutSection() {
-  const { mode } = useStore();
-  const rows: { feature: string; live: boolean }[] = [
-    { feature: 'Sign in, registration, password reset', live: true },
-    { feature: 'Profile name, bio and photo', live: true },
-    { feature: 'Friends and friend requests', live: true },
-    { feature: 'Direct messages, replies, reactions, typing, read receipts', live: true },
-    { feature: 'Photo, video and audio uploads in direct messages', live: true },
-    { feature: 'Group conversations (photo, description, members, admins, announcements)', live: true },
-    { feature: 'Edit, delete, forward and pin messages', live: true },
-    { feature: 'Voice messages, stickers and GIF uploads', live: true },
-    { feature: 'Archive, pin, mute and clear chats', live: true },
-    { feature: 'Voice and video calls (not available yet)', live: false },
-    ...(SOCIAL_ENABLED ? [
-      { feature: 'Moments: photo, video and text (friends or only me)', live: true },
-      { feature: 'Home feed: posts, reactions, comments', live: true },
-      { feature: 'Legend Flames', live: true },
-    ] : []),
-    ...(COMMUNITIES_ENABLED ? [{ feature: 'Communities: channels, roles, events, media, invitations', live: true }] : []),
-    { feature: 'Notifications and blocked users', live: true },
-    { feature: 'Privacy and notification preferences (stored on this device)', live: false },
-  ];
   return (
     <Panel title="About Legends Hangout" subtitle="Where Legends Connect.">
       <dl className="kv">
-        <div><dt>Version</dt><dd>1.0.0 (frontend)</dd></div>
-        <div><dt>Mode</dt><dd>{mode === 'live' ? 'Live — connected to the Legends Hangout Firebase backend' : 'Demo — no backend configured; all data is simulated locally'}</dd></div>
-        <div><dt>Build</dt><dd>{appMode === 'live' ? 'Firebase keys present' : 'No Firebase keys in environment'}</dd></div>
+        <div><dt>Version</dt><dd>1.0.0</dd></div>
       </dl>
-      <h3 className="subhead">Backend connection by feature</h3>
-      <table className="status-table">
-        <thead><tr><th scope="col">Feature</th><th scope="col">In live mode</th></tr></thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.feature}><td>{r.feature}</td><td>{r.live ? <Pill tone="green">Backend contract</Pill> : <DemoBadge label="Local preview" hint="No backend contract yet" />}</td></tr>
-          ))}
-        </tbody>
-      </table>
+      <h3 className="subhead">What you can do</h3>
+      <ul className="plain-list">
+        <li>Message one person or a whole group.</li>
+        <li>Send photos, videos, voice messages, stickers and GIFs.</li>
+        <li>Reply, react, forward, pin, edit and delete messages.</li>
+        <li>Archive, pin and mute your chats.</li>
+      </ul>
       <button type="button" className="link-btn" onClick={() => navigate('/settings/install')}>Install instructions <ChevronRight size={14} aria-hidden="true" /></button>
     </Panel>
   );
 }
-
 
 // ─── Messaging ────────────────────────────────────────────────────────────────
 
@@ -438,7 +410,7 @@ function CommunityPrefsSection() {
         </div>
       </Panel>
       <Panel title="Your communities" subtitle="Open one to manage your membership, or its settings if you’re staff.">
-        {!hang.available ? <p className="muted">Communities need the live connection.</p> : mine.length ? (
+        {!hang.available ? <p className="muted">Communities aren’t in the demo.</p> : mine.length ? (
           <ul className="list-card">
             {mine.map(c => (
               <li key={c.id} className="list-row">
@@ -468,7 +440,7 @@ function SecuritySection() {
     try {
       const adapter = await loadBackend();
       await adapter.resetPassword(email);
-      toast(mode === 'demo' ? 'Demo mode: no email sent. In the live app a reset link goes to this address.' : 'Password reset email sent.');
+      toast(mode === 'demo' ? 'No email is sent in the demo.' : 'Password reset email sent.');
       setEmail('');
     } catch (err) {
       toast(errorMessage(err, 'Could not send the reset email.'), 'error');
@@ -486,8 +458,8 @@ function SecuritySection() {
       </Panel>
       <Panel title="Protecting your account">
         <ul className="plain-list">
-          <li>Sign-in is handled by Firebase Authentication; your password is never stored by Legends Hangout.</li>
-          <li>Messages and posts are protected by server-side security rules: only the people allowed can read them.</li>
+          <li>Sign-in is secure, and nobody at Legends Hangout can see your password.</li>
+          <li>Only the people in a chat can open its messages in the app.</li>
           <li>Signed in on a shared device? Use Log out in the main menu when you’re done.</li>
         </ul>
       </Panel>
@@ -504,7 +476,7 @@ function BlockedSection() {
   const key = state.blockedIds.join(',');
   useEffect(() => { if (key) actions.ensureProfiles(key.split(',')).catch(() => {}); }, [key, actions]);
   if (mode !== 'live') {
-    return <Panel title="Blocked users"><p className="muted">Blocking needs the live connection.</p></Panel>;
+    return <Panel title="Blocked users"><p className="muted">Blocking isn’t available in the demo.</p></Panel>;
   }
   const unblock = async (uid: string) => {
     setBusy(uid);

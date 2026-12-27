@@ -221,7 +221,7 @@ function ProfileView({ uid, isMe, section }: { uid: string; isMe: boolean; secti
           {SOCIAL_ENABLED && <Tabs idBase="profile" label="Profile sections" value={tab} onChange={setTab} tabs={tabs} />}
           <TabPanel idBase="profile" value={tab} className="tab-body">
             {tab === 'posts' && (!hang.available
-              ? <EmptyState icon={<ImageIcon size={26} />} title="Posts need the live connection" />
+              ? <EmptyState icon={<ImageIcon size={26} />} title="Posts aren’t in the demo" />
               : posts === null ? <div className="center-pad"><Spinner label="Loading posts" /></div>
               : posts.length ? <div className="feed">{posts.map(p => <PostCard key={p.id} post={p} />)}</div>
               : <EmptyState icon={<ImageIcon size={26} />} title="No posts yet" body={isMe ? 'Share something from Home.' : isFriend ? undefined : 'Only public posts are visible until you’re friends.'} />)}

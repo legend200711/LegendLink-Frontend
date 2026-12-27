@@ -93,7 +93,7 @@ function PostComposer() {
   const toast = useToast();
   const [audience, setAudience] = useState<PostAudience>('friends');
   if (!hang.available) {
-    return <section className="card post-composer"><p className="muted-line">Posting needs the live connection. This preview isn’t connected to Firebase.</p></section>;
+    return <section className="card post-composer"><p className="muted-line">Posting isn’t in the demo.</p></section>;
   }
   return (
     <section className="card post-composer" aria-label="Create a post">
@@ -302,7 +302,7 @@ function CommunityActivityCard() {
             </li>
           ))}
         </ul>
-      ) : <p className="muted-line">{hang.available ? 'Join a community to see its activity here.' : 'Communities need the live connection.'}</p>}
+      ) : <p className="muted-line">{hang.available ? 'Join a community to see its activity here.' : 'Communities aren’t in the demo.'}</p>}
       {hang.invites.length > 0 && <p className="muted-line">{hang.invites.length} community invitation{hang.invites.length === 1 ? '' : 's'} waiting in Communities.</p>}
     </section>
   );

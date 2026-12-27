@@ -76,7 +76,7 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
                         </button>
                         <div className="people-row-actions">
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => message(u.uid)} disabled={busy === `msg-${u.uid}`}><MessageCircle size={15} aria-hidden="true" /> <span className="hide-mobile">Message</span><span className="sr-only show-mobile-sr">Message {u.displayName}</span></button>
-                          <button type="button" className="icon-btn" onClick={() => remove(u)} disabled={!caps.removeFriend || busy === `rm-${u.uid}`} aria-label={`Remove ${u.displayName}`} title={caps.removeFriend ? 'Remove friend' : 'Requires the removeFriend backend contract'}><UserMinus size={16} /></button>
+                          <button type="button" className="icon-btn" onClick={() => remove(u)} disabled={!caps.removeFriend || busy === `rm-${u.uid}`} aria-label={`Remove ${u.displayName}`} title={caps.removeFriend ? 'Remove friend' : 'Not available right now'}><UserMinus size={16} /></button>
                         </div>
                       </li>
                     ))}
@@ -125,13 +125,13 @@ export function FriendsPage({ tab: routeTab }: { tab?: string }) {
                         </button>
                         <div className="people-row-actions">
                           <Pill tone="muted"><Clock size={12} aria-hidden="true" /> Pending</Pill>
-                          <button type="button" className="btn btn-ghost btn-sm" disabled={!caps.cancelFriendRequest} title={caps.cancelFriendRequest ? undefined : 'Requires the cancelFriendRequest backend contract'} onClick={() => run(r.id, () => actions.cancelFriendRequest(r.id), 'Request cancelled.')}>Cancel</button>
+                          <button type="button" className="btn btn-ghost btn-sm" disabled={!caps.cancelFriendRequest} title={caps.cancelFriendRequest ? undefined : 'Not available right now'} onClick={() => run(r.id, () => actions.cancelFriendRequest(r.id), 'Request cancelled.')}>Cancel</button>
                         </div>
                       </li>
                     );
                   })}
                 </ul>
-              ) : <EmptyState compact icon={<Clock size={20} />} title="No sent requests" body={caps.cancelFriendRequest ? 'Requests you send appear here until they are answered.' : 'Outgoing requests are not yet listed by the backend.'} />}
+              ) : <EmptyState compact icon={<Clock size={20} />} title="No sent requests" body={caps.cancelFriendRequest ? 'Requests you send appear here until they are answered.' : 'Requests you send can’t be shown right now.'} />}
             </Panel>
           </div>
         )}

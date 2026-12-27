@@ -105,11 +105,18 @@ export function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) {
     // Firebase errors look like "Firebase: Error (auth/wrong-password)." — make them readable.
     const code = err.message.match(/\(([a-z-]+\/[a-z-]+)\)/)?.[1];
-    if (code) return FIREBASE_ERRORS[code] ?? err.message;
+    if (code) return FIREBASE_ERRORS[code] ?? fallback;
+    // Never show technical wording to people. The details stay in the browser console.
+    if (typeof (err as { code?: unknown }).code === 'string' || TECHNICAL.test(err.message)) {
+      console.warn(err);
+      return fallback;
+    }
     return err.message;
   }
   return fallback;
 }
+
+const TECHNICAL = /firebase|firestore|insufficient permissions|not configured|authenticated user|must be used inside|undefined|null|failed to fetch|\bJSON\b|is not a function/i;
 
 const FIREBASE_ERRORS: Record<string, string> = {
   'auth/invalid-credential': 'That email and password do not match.',

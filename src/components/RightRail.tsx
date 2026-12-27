@@ -128,7 +128,7 @@ function CommunityHighlights() {
             </li>
           ))}
         </ul>
-      ) : <p className="rail-empty">{hang.available ? 'No communities yet. Start the first one.' : 'Communities need the live connection.'}</p>}
+      ) : <p className="rail-empty">{hang.available ? 'No communities yet. Start the first one.' : 'Communities aren’t in the demo.'}</p>}
     </RailSection>
   );
 }
@@ -168,7 +168,7 @@ function Suggestions() {
             );
           })}
         </ul>
-      ) : <p className="rail-empty">{hang.available ? 'No new people to suggest right now.' : 'Suggestions need the live connection.'}</p>}
+      ) : <p className="rail-empty">{hang.available ? 'No new people to suggest right now.' : 'Suggestions aren’t in the demo.'}</p>}
     </RailSection>
   );
 }

@@ -72,7 +72,7 @@ export function FlameStreaksTab() {
     <div className="fz-root">
       {mode === 'demo' && <p className="fz-notice"><CircleHelp size={16} aria-hidden="true" /><span>Demo mode: streaks and points are simulated in this browser. <DemoBadge /></span></p>}
       {flames.rulesMissing && (
-        <p className="fz-notice warn" role="alert"><TriangleAlert size={16} aria-hidden="true" /><span>Flame Streaks are waiting for the updated Firestore security rules to be published. Messaging works as usual; streaks start counting once the rules are live.</span></p>
+        <p className="fz-notice warn" role="alert"><TriangleAlert size={16} aria-hidden="true" /><span>Flame Streaks are not available right now. Messaging works as usual; streaks start counting once the rules are live.</span></p>
       )}
 
       <div className="fz-stats">
@@ -137,7 +137,7 @@ export function FlameStreaksTab() {
           <li><b>One day at a time.</b> However many messages you send, a day counts once. One person messaging alone never keeps a streak going.</li>
           <li><b>Your own time zone.</b> Each person’s day follows the time zone in their settings. Miss a day and the flame goes out; the next shared day starts a new streak.</li>
           <li><b>Flame Points.</b> Every completed streak day gives both of you {flames.pointsPerDay} Flame Points.</li>
-          <li><b>Checked on the server.</b> Streak days and points are verified by Legends Hangout’s database security rules, so they can’t be added from a device.</li>
+          <li><b>Checked.</b> Streak days and points are verified by Legends Hangout, so they can’t be added from a device.</li>
         </ol>
       </Panel>
 

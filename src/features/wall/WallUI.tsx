@@ -61,7 +61,7 @@ export function WallTab({ ownerId, isMe, isFriend, focusPending }: { ownerId: st
   const hang = useHangout();
   const owner = isMe ? state.me : userOf(state, ownerId);
   if (!hang.available) {
-    return <EmptyState icon={<StickyNote size={26} />} title="Walls need the live connection" body="This preview isn’t connected to Firebase, so there are no wall posts to show." />;
+    return <EmptyState icon={<StickyNote size={26} />} title="Walls aren’t in the demo" body="Sign in to your account to see wall posts." />;
   }
   if (!isMe && !isFriend) {
     return <EmptyState icon={<Lock size={26} />} title={`Only ${owner.displayName}’s friends can see this wall`} body="Once you’re friends you can read their wall and leave messages, photos and wishes." />;

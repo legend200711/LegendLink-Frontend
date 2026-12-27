@@ -60,7 +60,7 @@ export function Pill({ children, tone, className, title }: { children: ReactNode
 }
 
 /** Marks content that is simulated locally rather than served by the backend. */
-export function DemoBadge({ label = 'Demo data', hint = 'Simulated locally in this browser. Not connected to a backend yet.' }: { label?: string; hint?: string }) {
+export function DemoBadge({ label = 'Demo data', hint = 'Sample data for trying the app.' }: { label?: string; hint?: string }) {
   return <Pill tone="demo" title={hint}><span className="pill-dot" aria-hidden="true" />{label}<span className="sr-only"> — {hint}</span></Pill>;
 }
 

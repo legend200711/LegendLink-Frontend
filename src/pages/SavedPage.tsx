@@ -28,7 +28,7 @@ export function SavedPage() {
     return (
       <div className="page">
         <PageHeader eyebrow="SAVED" title="Saved items" subtitle="Posts and messages you kept for later." />
-        <EmptyState icon={<Bookmark size={26} />} title="Saved items need the live connection" body="This preview isn’t connected to Firebase." />
+        <EmptyState icon={<Bookmark size={26} />} title="Saved items aren’t in the demo" body="Sign in to your account to see them." />
       </div>
     );
   }

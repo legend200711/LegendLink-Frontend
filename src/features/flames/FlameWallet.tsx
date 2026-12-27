@@ -63,7 +63,7 @@ function WalletView() {
   return (
     <>
       {flames.rulesMissing && (
-        <p className="fz-notice warn" role="alert"><TriangleAlert size={16} aria-hidden="true" /><span>Flame Points are waiting for the updated Firestore security rules to be published.</span></p>
+        <p className="fz-notice warn" role="alert"><TriangleAlert size={16} aria-hidden="true" /><span>Flame Points aren’t available right now.</span></p>
       )}
       <section className="fz-hero" aria-label="Flame Points balance">
         <span className="fz-hero-glow" aria-hidden="true" />
@@ -132,7 +132,7 @@ function WalletView() {
         )}
       </Panel>
 
-      <p className="fz-notice" style={{ marginTop: 14 }}><ShieldCheck size={16} aria-hidden="true" /><span>Points are checked on the server: each streak day and each sent photo or video pays out once, purchases can’t take your balance below zero, and no app can change your balance by itself. Your balance is private; only your displayed frame and companion are visible to others.</span></p>
+      <p className="fz-notice" style={{ marginTop: 14 }}><ShieldCheck size={16} aria-hidden="true" /><span>Points are checked: each streak day and each sent photo or video pays out once, purchases can’t take your balance below zero, and no app can change your balance by itself. Your balance is private; only your displayed frame and companion are visible to others.</span></p>
     </>
   );
 }

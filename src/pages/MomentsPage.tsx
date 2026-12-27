@@ -37,7 +37,7 @@ export function MomentsPage({ tab: routeTab }: { tab?: string }) {
       <PageHeader
         eyebrow="24-HOUR SHARING"
         title="Moments"
-        badge={mode === 'demo' ? <DemoBadge hint="Demo mode: Moments are simulated locally." /> : undefined}
+        badge={mode === 'demo' ? <DemoBadge hint="Sample Moments." /> : undefined}
         subtitle="Photos, videos and text that disappear after 24 hours. You choose who sees each one."
         actions={<div className="btn-row"><button type="button" className="btn btn-ghost" onClick={openFilters}><Sparkles size={16} aria-hidden="true" /> Filters Studio</button><button type="button" className="btn btn-ghost" onClick={() => setTextOpen(true)}><Type size={16} aria-hidden="true" /> Text Moment</button><button type="button" className="btn btn-primary" onClick={share}><Plus size={16} aria-hidden="true" /> Photo or video</button></div>}
       />

@@ -286,7 +286,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
                   ))}
                 </div>
               ) : (
-                <EmptyState compact icon={<Users size={20} />} title="No group conversations yet" body={mode === 'live' ? 'Group chats need a backend contract that is not available yet.' : 'Create a group from Messages first.'} />
+                <EmptyState compact icon={<Users size={20} />} title="No group conversations yet" body={mode === 'live' ? 'Create a group from Groups first.' : 'Create a group from Messages first.'} />
               )
             )}
 
@@ -340,8 +340,8 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
               {isLiveDestination
                 ? 'Uploads securely to Legends Hangout storage.'
                 : mode === 'live'
-                  ? <><DemoBadge label="Local preview" hint="This destination has no backend contract yet." /> Stays on this device until the backend is connected.</>
-                  : <><DemoBadge /> Upload is simulated in this browser.</>}
+                  ? <><DemoBadge label="Local preview" hint="Not available yet." /> Stays on this device.</>
+                  : <><DemoBadge /> Nothing is really sent in the demo.</>}
             </p>
           </div>
         </div>

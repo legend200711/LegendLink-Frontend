@@ -71,7 +71,7 @@ function Boot() {
       })
       .catch(err => {
         if (cancelled) return;
-        setBootError(errorMessage(err, 'Legends Hangout could not connect to its backend.'));
+        setBootError(errorMessage(err, 'Legends Hangout could not connect. Check your internet and try again.'));
         setResolved(true);
       });
     return () => { cancelled = true; unsubscribe(); };
@@ -195,7 +195,7 @@ function Shell() {
         {mode === 'demo' && !bannerHidden && (
           <div className="demo-banner" role="note">
             <Sparkles size={15} aria-hidden="true" />
-            <span><b>Demo mode.</b> No backend is connected, so this preview uses sample people stored only in this browser. Connect Firebase to use Legends Hangout for real.</span>
+            <span><b>Demo.</b> These are sample people and messages. Nothing you do here is sent to anyone.</span>
             <button type="button" className="icon-btn" onClick={dismissBanner} aria-label="Dismiss demo notice"><X size={15} /></button>
           </div>
         )}
