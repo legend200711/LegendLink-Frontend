@@ -1465,7 +1465,8 @@ button.moment-card:hover { border-color: rgba(var(--accent-rgb), 0.42); transfor
   body[data-channel-open='true'] .topbar { display: none; }
   body[data-channel-open='true'] .main { padding-bottom: 0; }
   body[data-chat-open='true'] .main { padding-bottom: 0; }
-  body[data-chat-open='true'] .toast-region { bottom: calc(var(--safe-bottom) + 10px); }
+  /* In a chat: at the top, clear of the newest message and the typing box. */
+  body[data-chat-open='true'] .toast-region { top: calc(var(--safe-top) + 66px); bottom: auto; }
   .page-header-actions { width: 100%; }
   .page-header-actions > .btn, .page-header-actions > .btn-row > .btn { flex: 1; }
   .notif-actions { padding-left: 54px; margin-left: 0; }

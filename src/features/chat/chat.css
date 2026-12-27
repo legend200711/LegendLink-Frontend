@@ -84,6 +84,8 @@
 .chat-identity small { color: var(--muted); font-size: 0.79rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .online-text { color: var(--neon-green) !important; }
 .chat-actions { display: flex; align-items: center; gap: 2px; }
+/* Phones: search is in the chat menu, leaving room for the name next to the flame and call buttons. */
+@media (max-width: 480px) { .chat-search-btn { display: none; } .chat-actions { gap: 0; } }
 .chat-search { display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--line); background: var(--panel-solid); }
 .chat-search > svg { color: var(--muted); flex-shrink: 0; }
 .chat-search input { min-height: 38px !important; }

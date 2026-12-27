@@ -13,7 +13,7 @@ import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { DeleteAccount } from './DeleteAccount';
 import { ROLE_LABEL, CommunityAvatar } from './communityUi';
-import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
+import { COMMUNITIES_ENABLED, SOCIAL_ENABLED, STREAKS_ENABLED } from '../lib/features';
 import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
@@ -219,7 +219,7 @@ function NotificationsSection() {
         <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description={SOCIAL_ENABLED ? 'Reactions to your messages and Moments.' : 'Reactions to your messages.'} />
         {COMMUNITIES_ENABLED && <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Communities" description="Invitations, announcements, events and join activity." />}
         {SOCIAL_ENABLED && <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />}
-        {SOCIAL_ENABLED && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame Streak warnings" description="When a Flame Streak is about to expire (a few hours before your day or your friend’s ends)." />}
+        {STREAKS_ENABLED && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame reminders" description="A few hours before a flame with a friend goes out." />}
       </div>
       <DeviceNote>You’ll see notifications while the app is open. They don’t arrive when it’s closed yet.</DeviceNote>
     </Panel>
@@ -366,6 +366,7 @@ function AboutSection() {
         <li>Send photos, videos, voice messages, stickers and GIFs.</li>
         <li>Reply, react, forward, pin, edit and delete messages.</li>
         <li>Call your contacts with voice or video.</li>
+        <li>Build a flame by messaging a friend every day.</li>
         <li>Archive, pin and mute your chats.</li>
       </ul>
       <button type="button" className="link-btn" onClick={() => navigate('/settings/install')}>Install instructions <ChevronRight size={14} aria-hidden="true" /></button>
@@ -393,7 +394,7 @@ function MessagingSection() {
         </div>
       </div>
     </Panel>
-    {SOCIAL_ENABLED && <FlameZoneSetting />}
+    {STREAKS_ENABLED && <FlameZoneSetting />}
     </>
   );
 }

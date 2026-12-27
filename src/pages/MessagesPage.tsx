@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowLeft, BellOff, ChevronRight, EllipsisVertical, History, MessageCircle, MessageSquarePlus, Pin, Search, Shield, X } from 'lucide-react';
 import { Avatar, CountBadge, DemoBadge, EmptyState, GroupAvatar, Segmented, Spinner } from '../components/ui';
+import { FlameBadge } from '../features/flames/ChatFlame';
 import { useToast } from '../components/feedback';
 import { ChatView } from './ChatView';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
@@ -224,6 +225,7 @@ function ConversationRow({ conversation: c, selected, query, onMenu, menuOpen }:
         <span className="convo-meta">
           <time dateTime={new Date(c.updatedAt).toISOString()}>{listTime(c.updatedAt)}</time>
           <span className="convo-flags">
+            {other && <FlameBadge friendId={other.uid} />}
             {c.muted && <BellOff size={13} role="img" aria-label="Muted" />}
             {c.pinned && <Pin size={13} role="img" aria-label="Pinned" />}
             <CountBadge count={c.unreadCount} />

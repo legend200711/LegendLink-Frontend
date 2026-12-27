@@ -145,3 +145,30 @@ button.fz-stat:hover, button.fz-stat:focus-visible { border-color: rgba(57, 255,
 .fz-zone { display: grid; gap: 8px; }
 .fz-zone select { width: 100%; max-width: 420px; }
 .fz-zone small { color: var(--muted); font-size: 0.8rem; }
+
+/* Flames in chats */
+.chat-flame { display: inline-flex; align-items: center; gap: 1px; color: var(--fz); font: 700 0.8rem var(--font-display); font-variant-numeric: tabular-nums; }
+.chat-flame.expiring, .chat-flame.expiring svg:last-child { color: var(--orange); }
+.flame-btn { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 40px; height: 40px; padding: 0 8px; border-radius: 999px; color: var(--fz); font-variant-numeric: tabular-nums; }
+.flame-btn:hover { background: rgba(var(--fz-rgb), 0.12); }
+.flame-btn.expiring { color: var(--orange); box-shadow: inset 0 0 0 1px rgba(255, 179, 92, 0.55); }
+.flame-btn.fz-level-idle svg { opacity: 0.6; }
+.flame-sheet { display: grid; gap: 14px; }
+.flame-sheet h3 { margin-top: 6px; font-size: 0.95rem; }
+.flame-hero { display: grid; justify-items: center; gap: 2px; padding: 4px 0; text-align: center; }
+.flame-hero strong { font: 700 1.8rem var(--font-display); }
+.flame-hero span { color: var(--fz); font-weight: 700; }
+.flame-hero small { color: var(--muted); }
+.flame-today { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.flame-today li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 13px; border-radius: 16px; border: 1px solid var(--line); }
+.flame-today li > span:last-child { min-width: 0; display: grid; }
+.flame-today b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flame-today small { color: var(--muted); }
+.flame-today svg { flex-shrink: 0; color: var(--neon-green); }
+.flame-today .done { border-color: rgba(57, 255, 136, 0.35); background: rgba(57, 255, 136, 0.06); }
+.flame-dot { flex-shrink: 0; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--faint); }
+.flame-sheet > .fz-state { justify-content: center; text-align: center; }
+.flame-levels { display: grid; gap: 4px; }
+.flame-levels li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; font-size: 0.88rem; }
+.flame-levels small { margin-left: auto; color: var(--muted); }
+.flame-levels .current { background: rgba(var(--fz-rgb), 0.12); color: var(--fz); }

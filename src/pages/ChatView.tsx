@@ -12,7 +12,7 @@ import { ConversationInfo } from './ConversationInfo';
 import { conversationTitle, otherParticipant, useStore, userOf } from '../state/store';
 import { cx, dayLabel, errorMessage } from '../lib/util';
 import { navigate } from '../lib/router';
-import { StreakPill } from '../features/flames/FlameStreaks';
+import { FlameButton } from '../features/flames/ChatFlame';
 import { ActionMenu, MenuItem, anchorOf, type Anchor } from '../features/chat/ActionMenu';
 import { ChatComposer, type ComposerHandle } from '../features/chat/Composer';
 import { ConversationMenu } from '../features/chat/ConversationMenu';
@@ -254,7 +254,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
           </span>
         </button>
         <div className="chat-actions">
-          {other && <StreakPill friendId={other.uid} />}
+          {other && <FlameButton key={other.uid} friendId={other.uid} />}
           {conversation.source === 'demo' && mode === 'live' && <DemoBadge />}
           {other && calls.ready === 'on' && state.friendIds.includes(other.uid) && !state.blockedIds.includes(other.uid) && (
             <>
@@ -262,7 +262,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
               <button type="button" className="icon-btn" onClick={() => calls.start(other.uid, 'video')} aria-label={`Video call ${other.displayName}`}><Video size={20} /></button>
             </>
           )}
-          <button type="button" className={cx('icon-btn', searchOpen && 'active')} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))} aria-label="Search in chat" aria-pressed={searchOpen}><Search size={19} /></button>
+          <button type="button" className={cx('icon-btn chat-search-btn', searchOpen && 'active')} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))} aria-label="Search in chat" aria-pressed={searchOpen}><Search size={19} /></button>
           <button type="button" className={cx('icon-btn', chatMenu && 'active')} onClick={e => setChatMenu(anchorOf(e.currentTarget))} aria-label="Chat options" aria-haspopup="menu"><EllipsisVertical size={19} /></button>
         </div>
       </header>
@@ -357,7 +357,7 @@ export function ChatView({ conversation, highlightId, onHighlightDone }: { conve
           pinned={!!conversation.pinnedIds?.includes(menu.message.id)} canPin={actions.canPin(conversation)} canEdit={caps.editMessages} canDelete={caps.deleteMessages}
           onClose={() => setMenu(null)} onReact={react} onReply={reply} onForward={setForwarding} onCopy={copy} onPin={togglePin} onEdit={edit} onInfo={m => setDetails(m.id)} onDelete={remove} />
       )}
-      {chatMenu && <ConversationMenu conversation={conversation} anchor={chatMenu} onClose={() => setChatMenu(null)} isActive onInfo={() => setInfoOpen(true)} />}
+      {chatMenu && <ConversationMenu conversation={conversation} anchor={chatMenu} onClose={() => setChatMenu(null)} isActive onInfo={() => setInfoOpen(true)} onSearch={() => setSearchOpen(true)} />}
       {forwarding && <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />}
       {detailed && <MessageDetails message={detailed} conversation={conversation} onClose={() => setDetails(null)} />}
       {infoOpen && <ConversationInfo conversation={conversation} onClose={() => setInfoOpen(false)} onJump={m => { setInfoOpen(false); window.setTimeout(() => jump(m), 60); }} />}

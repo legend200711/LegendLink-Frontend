@@ -31,6 +31,12 @@ are no Cloud Functions, so nothing new needs to be deployed besides the rules.
 One person messaging repeatedly does nothing: completion requires the other participant's
 contribution for the same day.
 
+## Where people see it
+
+With `STREAKS_ENABLED` (`src/lib/features.ts`), flames appear in chats only: the day count in the chat list, and a
+button in the chat header that opens today's progress, the last 14 days and the levels (`ChatFlame.tsx`). Flame Points,
+the wallet and the shop stay hidden with `SOCIAL_ENABLED`; points keep being recorded in the background.
+
 ## Levels
 
 | Level           | Days   |
