@@ -15,7 +15,7 @@ import { isAbort, useStore } from '../state/store';
 import { normalizeMediaFile, validateMedia } from '../lib/media';
 import { navigate } from '../lib/router';
 import { cx, errorMessage, formatBytes } from '../lib/util';
-import { COMMUNITIES_ENABLED } from '../lib/features';
+import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
 
 export interface ShareRequest {
   file?: File;
@@ -267,7 +267,7 @@ export function ShareFlow({ request, onClose, onBusyChange }: { request: ShareRe
                   { value: 'group' as const, label: 'Group', icon: <Users size={14} aria-hidden="true" /> },
                   { value: 'moment' as const, label: 'Moment', icon: <Camera size={14} aria-hidden="true" /> },
                   { value: 'community' as const, label: 'Community', icon: <Globe size={14} aria-hidden="true" /> },
-                ].filter(o => (mode !== 'live' || o.value !== 'community') && (COMMUNITIES_ENABLED || o.value !== 'community'))}
+                ].filter(o => (mode !== 'live' || o.value !== 'community') && (COMMUNITIES_ENABLED || o.value !== 'community') && (SOCIAL_ENABLED || o.value !== 'moment'))}
               />
             </div>
 

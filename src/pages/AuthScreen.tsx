@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Camera, CircleAlert, CircleCheck, Eye, EyeOff, Flame, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff, MessageCircle, Mic, Sparkles, Users } from 'lucide-react';
 import type { BackendAdapter, UserProfile } from '../types';
 import type { AppMode } from '../models';
 import { Spinner } from '../components/ui';
@@ -71,11 +71,11 @@ export function AuthScreen({ adapter, mode, onAuthenticated }: { adapter: Backen
         <div className="auth-hero-inner">
           <span className="brand-mark brand-mark-lg"><span>LH</span><i /></span>
           <h2>Where Legends<br /><span>Connect.</span></h2>
-          <p>Your people. Your moments. All in one place.</p>
+          <p>Your people. Your conversations. All in one place.</p>
           <ul>
             <li><MessageCircle size={16} /> Private and group messaging</li>
-            <li><Camera size={16} /> Moments that last 24 hours</li>
-            <li><Flame size={16} /> Legend Flames with your closest friends</li>
+            <li><Mic size={16} /> Voice messages, photos, stickers and GIFs</li>
+            <li><Users size={16} /> Group chats with everyone you know</li>
           </ul>
           <small>WHERE LEGENDS CONNECT.</small>
         </div>

@@ -12,7 +12,7 @@ import { useToast } from '../components/feedback';
 import { loadHangout, useStore, userOf } from '../state/store';
 import { useHangout } from '../state/hangout';
 import { ROLE_LABEL, CommunityAvatar } from './communityUi';
-import { COMMUNITIES_ENABLED } from '../lib/features';
+import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
 import { appMode } from '../services/adapter';
 import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
@@ -28,7 +28,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof Bell; hint: string }[
   { id: 'privacy', label: 'Privacy', icon: Shield, hint: 'Who can reach you' },
   { id: 'messaging', label: 'Messaging', icon: MessageCircle, hint: 'Receipts and typing' },
   { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'What you hear about' },
-  { id: 'moments', label: 'Moments', icon: Camera, hint: 'Default audience' },
+  ...(SOCIAL_ENABLED ? [{ id: 'moments' as const, label: 'Moments', icon: Camera, hint: 'Default audience' }] : []),
   ...(COMMUNITIES_ENABLED ? [{ id: 'communities' as const, label: 'Communities', icon: Crown, hint: 'Your spaces and invites' }] : []),
   { id: 'appearance', label: 'Appearance', icon: Palette, hint: 'Theme and text' },
   { id: 'security', label: 'Security', icon: Lock, hint: 'Password reset' },
@@ -216,10 +216,10 @@ function NotificationsSection() {
       <div className="toggle-group">
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
-        <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description="Reactions to your messages and Moments." />
+        <Toggle checked={n.reactions} onChange={v => update('notifications', { reactions: v })} label="Reactions" description={SOCIAL_ENABLED ? 'Reactions to your messages and Moments.' : 'Reactions to your messages.'} />
         {COMMUNITIES_ENABLED && <Toggle checked={n.communityInvites} onChange={v => update('notifications', { communityInvites: v })} label="Communities" description="Invitations, announcements, events and join activity." />}
-        <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />
-        <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame Streak warnings" description="When a Flame Streak is about to expire (a few hours before your day or your friend’s ends)." />
+        {SOCIAL_ENABLED && <Toggle checked={n.moments} onChange={v => update('notifications', { moments: v })} label="Moment interactions" description="Views and replies to your Moments." />}
+        {SOCIAL_ENABLED && <Toggle checked={n.flameWarnings} onChange={v => update('notifications', { flameWarnings: v })} label="Flame Streak warnings" description="When a Flame Streak is about to expire (a few hours before your day or your friend’s ends)." />}
       </div>
       <DeviceNote>In-app notifications only. Push notifications need Firebase Cloud Messaging, which isn’t set up yet.</DeviceNote>
     </Panel>
@@ -367,11 +367,13 @@ function AboutSection() {
     { feature: 'Voice messages, stickers and GIF uploads', live: true },
     { feature: 'Archive, pin, mute and clear chats', live: true },
     { feature: 'Voice and video calls (not available yet)', live: false },
-    { feature: 'Moments: photo, video and text (friends or only me)', live: true },
-    { feature: 'Home feed: posts, reactions, comments', live: true },
+    ...(SOCIAL_ENABLED ? [
+      { feature: 'Moments: photo, video and text (friends or only me)', live: true },
+      { feature: 'Home feed: posts, reactions, comments', live: true },
+      { feature: 'Legend Flames', live: true },
+    ] : []),
     ...(COMMUNITIES_ENABLED ? [{ feature: 'Communities: channels, roles, events, media, invitations', live: true }] : []),
-    { feature: 'Notifications, saved items, blocked users', live: true },
-    { feature: 'Legend Flames', live: true },
+    { feature: 'Notifications and blocked users', live: true },
     { feature: 'Privacy and notification preferences (stored on this device)', live: false },
   ];
   return (
@@ -416,7 +418,7 @@ function MessagingSection() {
         </div>
       </div>
     </Panel>
-    <FlameZoneSetting />
+    {SOCIAL_ENABLED && <FlameZoneSetting />}
     </>
   );
 }

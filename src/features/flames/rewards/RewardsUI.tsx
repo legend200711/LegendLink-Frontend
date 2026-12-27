@@ -5,6 +5,7 @@
  *   /friends/wallet/companions/…         Legendary Companions: Sanctuary and Shop (CompanionUI.tsx)
  * Plus the profile frame shown on avatars.
  */
+import { SOCIAL_ENABLED } from '../../../lib/features';
 import { useState } from 'react';
 import { Camera, Check, Crown, Film, Image as ImageIcon, Lock, PawPrint, Sparkles } from 'lucide-react';
 import { Avatar, DemoBadge, Panel, Pill, Segmented } from '../../../components/ui';
@@ -310,6 +311,7 @@ export { CompanionChip, CompanionShowcase, CompanionsTab } from './CompanionUI';
 
 /** Wraps a profile's large avatar with the member's equipped frame (if any). */
 export function ProfileFrame({ uid, children }: { uid: string; children: React.ReactNode }) {
+  if (!SOCIAL_ENABLED) return <>{children}</>;
   return <MemberFrame uid={uid} size="xl">{children}</MemberFrame>;
 }
 

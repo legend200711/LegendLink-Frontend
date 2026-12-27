@@ -328,7 +328,7 @@ function LiveNotifications() {
           </ul>
         </Panel>
       )) : (
-        <EmptyState icon={<Bell size={26} />} title={filter === 'all' ? 'No notifications yet' : 'Nothing here'} body={COMMUNITIES_ENABLED ? "Messages, friend requests, community invites, announcements, events, reactions, replies and mentions show up here." : "Messages, friend requests, reactions, comments and mentions show up here."} />
+        <EmptyState icon={<Bell size={26} />} title={filter === 'all' ? 'No notifications yet' : 'Nothing here'} body={COMMUNITIES_ENABLED ? "Messages, friend requests, community invites, announcements, events, reactions, replies and mentions show up here." : "New messages and friend requests show up here."} />
       )}
     </div>
   );

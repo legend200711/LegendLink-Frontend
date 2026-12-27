@@ -36,6 +36,7 @@ import { loadLiveExtras, loadLiveSocial } from '../services/adapter';
 import { emitDirectMessage, emitMediaSent } from '../features/flames/events';
 import { validateMedia, previewText } from '../lib/media';
 import { DAY, uid } from '../lib/util';
+import { isHiddenNotification } from '../lib/features';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { GroupMeta } from '../services/liveHangout';
 import type { ConversationExtras } from '../services/liveMessenger';
@@ -300,7 +301,7 @@ function initialState(user: UserProfile, mode: AppMode): AppState {
     moments: world.moments,
     communities: world.communities,
     posts: world.posts,
-    notifications: world.notifications,
+    notifications: world.notifications.filter(n => !isHiddenNotification(n)),
     settings: loadSettings(),
     sync: mode === 'live' ? { conversations: 'loading', friends: 'loading' } : { conversations: 'ready', friends: 'ready' },
     groupMeta: {},
@@ -617,6 +618,7 @@ function createActions({ get, set, adapter, mode, later, notify }: ActionDeps) {
     set(s => ({ ...s, communities: s.communities.map(c => (c.id === id ? fn(c) : c)) }));
 
   const pushNotification = (n: Omit<AppNotification, 'id' | 'createdAt' | 'read'>, prefKey?: keyof UserSettings['notifications']) => {
+    if (isHiddenNotification(n)) return;
     if (prefKey && !get().settings.notifications[prefKey]) return;
     const full: AppNotification = { ...n, id: uid('n'), createdAt: Date.now(), read: false };
     set(s => ({ ...s, notifications: [full, ...s.notifications] }));

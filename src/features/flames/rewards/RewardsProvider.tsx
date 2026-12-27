@@ -5,6 +5,7 @@
  * Live mode writes Firestore through liveRewards.ts (the security rules decide).
  * Demo mode runs the same rules locally (logic.ts) on the shared demo Flame Wallet.
  */
+import { SOCIAL_ENABLED } from '../../../lib/features';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Firestore } from 'firebase/firestore';
 import { useStore } from '../../../state/store';
@@ -225,6 +226,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
 
   // ── Earning for sent media ──────────────────────────────────────────────────
   const notify = useCallback((r: { status: 'awarded'; amount: number } | { status: 'skipped'; reason: string }, category: EarnCategory) => {
+    if (!SOCIAL_ENABLED) return;
     if (r.status === 'awarded') toast(`+${r.amount} Flame Points · ${CATEGORY_LABEL[category]}`, 'success');
     else if (r.reason === 'duplicate_media' || r.reason === 'daily_limit') toast(REASON_TEXT[r.reason], 'info');
   }, [toast]);

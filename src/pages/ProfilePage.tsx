@@ -17,7 +17,7 @@ import { PostCard } from './HomePage';
 import { useSignOut } from '../components/Navigation';
 import { CommunityAvatar, ROLE_LABEL } from './communityUi';
 import { CompanionShowcase, ProfileFrame } from '../features/flames/rewards/RewardsUI';
-import { COMMUNITIES_ENABLED } from '../lib/features';
+import { COMMUNITIES_ENABLED, SOCIAL_ENABLED } from '../lib/features';
 import { WallTab } from '../features/wall/WallUI';
 
 type Tab = 'posts' | 'wall' | 'media' | 'moments' | 'friends' | 'about';
@@ -38,9 +38,9 @@ function useLiveProfile(uid: string): LiveProfile | null {
 
 function useUserPosts(uid: string, onlyPublic: boolean): HomePost[] | null {
   const { mode } = useStore();
-  const [posts, setPosts] = useState<HomePost[] | null>(mode === 'live' ? null : []);
+  const [posts, setPosts] = useState<HomePost[] | null>(mode === 'live' && SOCIAL_ENABLED ? null : []);
   useEffect(() => {
-    if (mode !== 'live') return;
+    if (mode !== 'live' || !SOCIAL_ENABLED) return;
     let disposed = false;
     let unsub = () => {};
     setPosts(null);
@@ -74,14 +74,15 @@ function ProfileView({ uid, isMe, section }: { uid: string; isMe: boolean; secti
   const incoming = state.requests.find(r => r.toUid === state.me.uid && r.fromUid === uid && r.status === 'pending');
   const posts = useUserPosts(uid, !isMe && !isFriend);
   const wallRoute = section[0] === 'wall';
-  const [tab, setTab] = useState<Tab>(wallRoute ? 'wall' : 'posts');
-  useEffect(() => { if (wallRoute) setTab('wall'); }, [wallRoute, section[1]]);
+  const [tab, setTab] = useState<Tab>(!SOCIAL_ENABLED ? 'about' : wallRoute ? 'wall' : 'posts');
+  useEffect(() => { if (wallRoute && SOCIAL_ENABLED) setTab('wall'); }, [wallRoute, section[1]]);
   const [busy, setBusy] = useState('');
   const [avatarBusy, setAvatarBusy] = useState<number | null>(null);
   const [coverBusy, setCoverBusy] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const moments = useMemo(() => {
+    if (!SOCIAL_ENABLED) return [];
     if (isMe) return myMoments(state).active;
     return storyGroups(state).find(g => g.ownerId === uid)?.moments ?? [];
   }, [state, uid, isMe]);
@@ -96,11 +97,11 @@ function ProfileView({ uid, isMe, section }: { uid: string; isMe: boolean; secti
 
   const message = () => run('msg', async () => { const id = await actions.startDirect(uid); navigate(`/messages/${id}`); });
   const removeFriend = async () => {
-    const ok = await confirm({ title: `Remove ${user.displayName}?`, body: 'You’ll stop seeing each other’s friends-only posts and Moments.', confirmLabel: 'Remove friend', tone: 'danger' });
+    const ok = await confirm({ title: `Remove ${user.displayName}?`, body: SOCIAL_ENABLED ? 'You’ll stop seeing each other’s friends-only posts and Moments.' : 'Your conversation history stays.', confirmLabel: 'Remove friend', tone: 'danger' });
     if (ok) run('remove', () => actions.removeFriend(uid), 'Friend removed.');
   };
   const block = async () => {
-    const ok = await confirm({ title: `Block ${user.displayName}?`, body: 'They’ll be hidden from your feed, suggestions and notifications. You can unblock them in Settings → Blocked users.', confirmLabel: 'Block', tone: 'danger' });
+    const ok = await confirm({ title: `Block ${user.displayName}?`, body: 'They’ll be hidden from your suggestions and notifications. You can unblock them in Settings → Blocked users.', confirmLabel: 'Block', tone: 'danger' });
     if (ok) run('block', async () => { const h = await loadHangout(); await h.blockUser(uid); }, 'Blocked.');
   };
   const unblock = () => run('block', async () => (await loadHangout()).unblockUser(uid), 'Unblocked.');
@@ -190,15 +191,15 @@ function ProfileView({ uid, isMe, section }: { uid: string; isMe: boolean; secti
             )}
           </div>
         </div>
-        <div className="profile-stats">
+        {SOCIAL_ENABLED && <div className="profile-stats">
           <span><b>{posts ? compactNumber(posts.length) : '–'}</b><small>Posts</small></span>
           <span><b>{moments.length}</b><small>Active Moments</small></span>
           {isMe && <span><b>{compactNumber(friends.length)}</b><small>Friends</small></span>}
           {isMe && COMMUNITIES_ENABLED && <span><b>{communities.length}</b><small>Communities</small></span>}
-        </div>
+        </div>}
       </section>
 
-      {!blocked && <CompanionShowcase uid={uid} isMe={isMe} />}
+      {SOCIAL_ENABLED && !blocked && <CompanionShowcase uid={uid} isMe={isMe} />}
 
       {isMe && (
         <div className="status-row glass">
@@ -214,10 +215,10 @@ function ProfileView({ uid, isMe, section }: { uid: string; isMe: boolean; secti
       {isMe && <PhoneProfileMenu />}
 
       {blocked ? (
-        <EmptyState icon={<Ban size={26} />} title="You blocked this person" body="Unblock them to see their posts again." />
+        <EmptyState icon={<Ban size={26} />} title="You blocked this person" body="Unblock them to message each other again." />
       ) : (
         <>
-          <Tabs idBase="profile" label="Profile sections" value={tab} onChange={setTab} tabs={tabs} />
+          {SOCIAL_ENABLED && <Tabs idBase="profile" label="Profile sections" value={tab} onChange={setTab} tabs={tabs} />}
           <TabPanel idBase="profile" value={tab} className="tab-body">
             {tab === 'posts' && (!hang.available
               ? <EmptyState icon={<ImageIcon size={26} />} title="Posts need the live connection" />
@@ -289,7 +290,7 @@ function PhoneProfileMenu() {
   const { signOut, busy } = useSignOut();
   return (
     <nav className="phone-menu glass" aria-label="Your account">
-      <a href="#/saved" className="phone-menu-row"><Bookmark size={18} aria-hidden="true" /><span>Saved</span><ChevronRight size={16} aria-hidden="true" /></a>
+      {SOCIAL_ENABLED && <a href="#/saved" className="phone-menu-row"><Bookmark size={18} aria-hidden="true" /><span>Saved</span><ChevronRight size={16} aria-hidden="true" /></a>}
       <a href="#/settings" className="phone-menu-row"><Settings size={18} aria-hidden="true" /><span>Settings</span><ChevronRight size={16} aria-hidden="true" /></a>
       <button type="button" className="phone-menu-row danger-text" onClick={signOut} disabled={busy}>{busy ? <Spinner size={16} label="Logging out" /> : <LogOut size={18} aria-hidden="true" />}<span>Log out</span></button>
     </nav>

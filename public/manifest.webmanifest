@@ -10,7 +10,7 @@
   "orientation": "any",
   "background_color": "#05080f",
   "theme_color": "#05080f",
-  "categories": ["social", "photo", "communication"],
+  "categories": ["communication", "social"],
   "lang": "en",
   "dir": "ltr",
   "icons": [
@@ -20,8 +20,8 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Messages", "short_name": "Messages", "url": "./#/messages", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Nexus Moments", "short_name": "Moments", "url": "./#/moments", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Filter Studio", "short_name": "Filters", "url": "./#/studio", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+    { "name": "Chats", "short_name": "Chats", "url": "./#/messages", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Contacts", "short_name": "Contacts", "url": "./#/friends", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Groups", "short_name": "Groups", "url": "./#/groups", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }
