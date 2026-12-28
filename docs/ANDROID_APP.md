@@ -10,18 +10,15 @@ GitHub builds it (`.github/workflows/android.yml`) and publishes `LegendsHangout
 
 Never paste the keys from steps 2 and 3 into a chat, or add them to the repository, which is public.
 
-### 1. Add the app to Firebase
+### 1. The Firebase file (done)
 
-1. Open https://console.firebase.google.com and choose the project **legend2000007**.
-2. Go to **Project settings** (the gear) → **General** → **Your apps** → **Add app** → **Android**.
-3. Package name: `com.legendshangout.app` (exactly this). Choose **Register app**, then download `google-services.json`.
-   Skip the remaining steps.
-4. On GitHub open the repository's **Settings → Secrets and variables → Actions → New repository secret**.
-   Name: `GOOGLE_SERVICES_JSON`. Value: everything inside that file.
+`android/app/google-services.json` tells the app which Firebase project it belongs to. It isn't a secret: every installed
+copy contains it. To replace it, download it again from Firebase → **Project settings → General → Your apps**.
 
 ### 2. Add the signing key
 
-On the same GitHub page add the secret `ANDROID_SIGNING`, with everything inside the file `android-signing.txt`.
+On GitHub open the repository's **Settings → Secrets and variables → Actions → New repository secret**. Name it
+`ANDROID_SIGNING`, with everything inside the file `android-signing.txt` as its value.
 Keep a private copy of that file: Android only accepts an update signed with the same key.
 
 To make a new one: `keytool -genkeypair -alias legends -keyalg EC -validity 20000 -storetype PKCS12 -keystore k.jks`, then

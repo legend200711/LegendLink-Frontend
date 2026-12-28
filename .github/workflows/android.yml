@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -20,7 +20,6 @@ jobs:
     permissions:
       contents: write
     env:
-      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
       ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
       ANDROID_VERSION_CODE: ${{ github.run_number }}
     steps:
@@ -29,10 +28,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }
-      - name: Add the settings kept as secrets
+      - name: Use our own signing key
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          else echo "::warning::GOOGLE_SERVICES_JSON is missing: this build can't ring while closed."; fi
           if [ -n "$ANDROID_SIGNING" ]; then
             # password:base64 keystore
             printf '%s' "${ANDROID_SIGNING#*:}" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/legends.jks"
@@ -45,7 +42,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: LegendsHangout, path: LegendsHangout.apk }
       - name: Publish the app
-        if: github.ref == 'refs/heads/main' && env.ANDROID_SIGNING != '' && env.GOOGLE_SERVICES_JSON != ''
+        if: github.ref == 'refs/heads/main' && env.ANDROID_SIGNING != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "android-$ANDROID_VERSION_CODE" LegendsHangout.apk --target "$GITHUB_SHA" --title "Legends Hangout for Android 1.0.$ANDROID_VERSION_CODE" --notes "Open this page on your Android phone and tap LegendsHangout.apk to install."
