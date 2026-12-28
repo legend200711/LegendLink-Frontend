@@ -1,0 +1,74 @@
+# Builds the Legends Hangout Android app (android/) and, from main, publishes it under Releases. Setup: docs/ANDROID_APP.md.
+name: Android app
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - name: Use our own signing key
+        run: |
+          if [ -n "$ANDROID_SIGNING" ]; then
+            # password:base64 keystore
+            printf '%s' "${ANDROID_SIGNING#*:}" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/legends.jks"
+            echo "::add-mask::${ANDROID_SIGNING%%:*}"
+            echo "ANDROID_SIGNING_FILE=$RUNNER_TEMP/legends.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_SIGNING_PASSWORD=${ANDROID_SIGNING%%:*}" >> "$GITHUB_ENV"
+          else echo "::warning::ANDROID_SIGNING is missing: this build can't update an installed app."; fi
+      - run: gradle -p android :app:lintRelease :app:assembleRelease
+      - run: mv android/app/build/outputs/apk/release/app-release.apk LegendsHangout.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: LegendsHangout, path: LegendsHangout.apk }
+      - name: Publish the app
+        if: github.ref == 'refs/heads/main' && env.ANDROID_SIGNING != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "android-$ANDROID_VERSION_CODE" LegendsHangout.apk --target "$GITHUB_SHA" --title "Legends Hangout for Android 1.0.$ANDROID_VERSION_CODE" --notes "Open this page on your Android phone and tap LegendsHangout.apk to install."
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - name: Allow the emulator to run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: gradle -p android :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Ring a locked virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash android/test-on-emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots }
