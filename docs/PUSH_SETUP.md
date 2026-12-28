@@ -23,6 +23,17 @@ Hangout is closed." On iPhone and iPad the app must first be added to the Home S
 
 If the Worker lives at another address, set the repository variable `VITE_PUSH_API_URL` to it and deploy the app again.
 
+## Make calls pop up like phone calls
+
+An incoming call pops up and buzzes every few seconds for up to 45 seconds, with **Answer** and **Decline** buttons.
+On Android, allow it to appear over other apps' screens: press and hold a Legends Hangout notification, open its
+settings, and turn on **Pop on screen** (or **Alerting**) with sound and vibration, also on the lock screen.
+
+- With the app closed, Decline opens it for a moment so the caller can be told.
+- iPhone shows web app calls as one normal notification, without buttons or repeated ringing. Tap it to answer.
+- No web app can show the phone's own full-screen call page, or play its ringtone, on a locked phone. Only an installed
+  Android or iPhone app can.
+
 ## How it works
 
 - The app registers each device with the Worker. Signing out, or switching notifications off, removes it.

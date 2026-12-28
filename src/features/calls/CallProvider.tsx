@@ -6,7 +6,7 @@ import { errorMessage } from '../../lib/util';
 import { loadBackend } from '../../services/adapter';
 import { Peer, callsSupported, openCamera, openMicrophone } from './peer';
 import { startRinging } from './ringer';
-import { showOnDevice } from '../../lib/deviceNotify';
+import { onCallAction, ringOnDevice, takeLaunchCallAction, type CallAction } from '../../lib/deviceNotify';
 import { CallScreen } from './CallScreen';
 
 const loadCalls = () => import('../../services/liveCalls');
@@ -240,9 +240,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (!document.hidden) { takeAway(); return; }
       await actions.ensureProfiles([doc.callerId]).catch(() => {});
       if (over || !document.hidden) return;
-      takeAway = showOnDevice({
+      takeAway = ringOnDevice({
         title: userOf(latest.current, doc.callerId).displayName, body: doc.kind === 'video' ? 'Incoming video call' : 'Incoming voice call',
-        tag: `call:${doc.id}`, ringing: true,
+        tag: `call:${doc.id}`, route: '/calls',
       });
     };
     alert();
@@ -299,6 +299,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (s.role === 'callee' && !s.answered) { s.saved = true; finish(s, 'declined'); } else finish(s, s.answered ? 'ended' : 'missed');
   }, [finish]);
 
+  // Answer or Decline pressed on the phone's notification. The call itself may only arrive a moment later.
+  const pressed = useRef<CallAction | null>(null);
+  const actOnPress = useCallback(() => {
+    const s = session.current;
+    if (!pressed.current || s?.id !== pressed.current.id || s.role !== 'callee' || s.answering) return;
+    const { action } = pressed.current;
+    pressed.current = null;
+    if (action === 'answer') answer(s.kind === 'video'); else hangUp();
+  }, [answer, hangUp]);
+  useEffect(() => {
+    pressed.current ??= takeLaunchCallAction();
+    return onCallAction(a => { pressed.current = a; actOnPress(); });
+  }, [actOnPress]);
+
   const toggleMute = useCallback(() => {
     const s = session.current;
     if (!s?.mic) return;
@@ -341,6 +355,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (session.current) { loadCalls().then(c => c.finishCall(doc.id, 'busy')).catch(() => {}); return; }
       actions.ensureProfiles([doc.callerId]).catch(() => {});
       ringFor(doc);
+      actOnPress();
     });
   };
   useEffect(() => {
