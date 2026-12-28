@@ -18,7 +18,6 @@ import { loadBackend } from '../services/adapter';
 import { platformHint, useInstallPrompt, useOnline } from '../lib/pwa';
 import { navigate } from '../lib/router';
 import { cx, errorMessage } from '../lib/util';
-import { androidState, tellAndroid } from '../lib/androidApp';
 import { turnOffDeviceNotify, turnOnDeviceNotify, useDeviceNotify, usePushWorking } from '../lib/deviceNotify';
 import { FlameZoneSetting } from '../features/flames/FlameWallet';
 
@@ -222,9 +221,6 @@ function NotificationsSection() {
           <Toggle checked={device === 'on'} disabled={device === 'blocked'} label="Notifications on this device"
             onChange={v => { if (v) turnOnDeviceNotify(); else turnOffDeviceNotify(); }}
             description={device === 'blocked' ? 'Blocked. Allow notifications for Legends Hangout in your phone or browser settings.' : reachesClosed ? 'Calls and messages, even when Legends Hangout is closed.' : 'Calls and messages, while you’re using other apps.'} />
-        )}
-        {device === 'on' && androidState()?.fullScreen === false && (
-          <DeviceNote>Calls can’t fill the screen yet. <button type="button" className="btn btn-primary btn-sm" onClick={() => tellAndroid('ask-full-screen')}>Allow full-screen calls</button></DeviceNote>
         )}
         <Toggle checked={n.messages} onChange={v => update('notifications', { messages: v })} label="New messages" description="Direct and group messages." />
         <Toggle checked={n.friendRequests} onChange={v => update('notifications', { friendRequests: v })} label="Friend requests" description="New requests and accepted requests." />
