@@ -1,11 +1,14 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../state/store';
 import { useDeviceNotify } from '../lib/deviceNotify';
+import { androidState, onAndroid } from '../lib/androidApp';
 
 /** Keeps this device registered for notifications, with my current mutes and choices. */
 export function PushSync() {
   const { state, mode } = useStore();
   const device = useDeviceNotify();
+  const [token, setToken] = useState(() => androidState()?.token);
+  useEffect(() => { const read = () => setToken(androidState()?.token); read(); return onAndroid(read); }, []);
   const ready = mode === 'live' && state.sync.conversations === 'ready';
   const prefs = useMemo(() => {
     const chats = Object.entries(state.prefs);
@@ -22,6 +25,6 @@ export function PushSync() {
     if (!ready) return;
     const t = setTimeout(() => { import('../services/push').then(p => p.syncPush(JSON.parse(prefs))).catch(() => {}); }, 1200);
     return () => clearTimeout(t);
-  }, [ready, device, prefs]);
+  }, [ready, device, prefs, token]);
   return null;
 }
