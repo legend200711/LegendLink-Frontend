@@ -75,12 +75,10 @@ export interface DeviceAlert {
   /** A newer alert with the same tag replaces the older one. */
   tag: string;
   route?: string;
-  /** Stays on screen and buzzes like a phone call. */
-  ringing?: boolean;
 }
 
 /** Shows the alert, and returns a function that takes it away again. */
-export function showOnDevice({ title, body, tag, route, ringing }: DeviceAlert): () => void {
+export function showOnDevice({ title, body, tag, route }: DeviceAlert): () => void {
   let gone = false;
   if (deviceNotifyState() !== 'on') return () => {};
   const shown = navigator.serviceWorker.getRegistration().then(async reg => {
@@ -90,7 +88,7 @@ export function showOnDevice({ title, body, tag, route, ringing }: DeviceAlert):
     if (gone) return;
     const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
       body, tag, renotify: !again, icon: './icons/icon-192.png', data: { route },
-      requireInteraction: ringing, vibrate: ringing ? [500, 250, 500, 250, 500, 250, 500] : [200, 100, 200],
+      vibrate: [200, 100, 200],
     };
     await reg.showNotification(title, options);
   }).catch(() => { /* the in-app alert is still there */ });
@@ -98,6 +96,36 @@ export function showOnDevice({ title, body, tag, route, ringing }: DeviceAlert):
     gone = true;
     shown.then(() => clearFromDevice(tag));
   };
+}
+
+/** Rings like a phone call until the returned function is called. The service worker does the ringing (public/sw.js). */
+export function ringOnDevice(alert: DeviceAlert): () => void {
+  if (deviceNotifyState() !== 'on') return () => {};
+  const tell = (message: unknown) => { navigator.serviceWorker.getRegistration().then(reg => reg?.active?.postMessage(message)).catch(() => { /* the in-app call screen is still there */ }); };
+  tell({ type: 'ring', alert });
+  return () => tell({ type: 'stop-ringing', tag: alert.tag });
+}
+
+export interface CallAction { id: string; action: 'answer' | 'decline' }
+
+/** Answer or Decline pressed on a notification while the app was closed: it arrives in the address. Read once. */
+export function takeLaunchCallAction(): CallAction | null {
+  const url = new URL(window.location.href);
+  const id = url.searchParams.get('call');
+  const action = url.searchParams.get('do');
+  if (!id || (action !== 'answer' && action !== 'decline')) return null;
+  url.searchParams.delete('call');
+  url.searchParams.delete('do');
+  window.history.replaceState(window.history.state, '', url); // reloading must not act again
+  return { id, action };
+}
+
+/** Answer or Decline pressed on a notification while the app is running. */
+export function onCallAction(act: (a: CallAction) => void): () => void {
+  if (!('serviceWorker' in navigator)) return () => {};
+  const listen = (e: MessageEvent) => { if (e.data?.type === 'call-action' && typeof e.data.id === 'string') act({ id: e.data.id, action: e.data.action }); };
+  navigator.serviceWorker.addEventListener('message', listen);
+  return () => navigator.serviceWorker.removeEventListener('message', listen);
 }
 
 /** Opens the right page when a notification is tapped. */

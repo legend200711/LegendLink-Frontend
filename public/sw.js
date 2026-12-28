@@ -52,40 +52,89 @@ function isShellAsset(url) {
   return rel.startsWith('assets/') || rel.startsWith('icons/') || rel === 'manifest.webmanifest';
 }
 
+const shown = tag => self.registration.getNotifications({ tag });
+const appWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+const onScreen = async () => (await appWindows()).some(c => c.visibilityState === 'visible');
+
+const RING_FOR = 45_000;
+const RING_EVERY = 4_000;
+/** Calls ringing from this service worker, so a push and the app in the background never ring twice. */
+const ringing = new Map();
+
+/** Rings like a phone: pops up and buzzes again and again until answered, dismissed or over. */
+async function ring(alert) {
+  if (ringing.has(alert.tag) && !ringing.get(alert.tag).stop) return;
+  const turn = { stop: false };
+  ringing.set(alert.tag, turn);
+  const show = () => self.registration.showNotification(alert.title, {
+    body: alert.body, tag: alert.tag, renotify: true, icon: './icons/icon-192.png', data: { route: alert.route },
+    requireInteraction: true, vibrate: [500, 250, 500, 250, 500, 250, 500],
+    actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }],
+  });
+  // Without renotify (iPhone), showing it again would be silent or pile up, so it is shown once.
+  const repeats = 'renotify' in Notification.prototype;
+  const until = Date.now() + RING_FOR;
+  try {
+    await show();
+    while (Date.now() < until && !turn.stop) {
+      await new Promise(r => setTimeout(r, RING_EVERY));
+      // Gone means dismissed, tapped, or closed by the missed-call message.
+      if (turn.stop || !(await shown(alert.tag)).length || await onScreen()) break;
+      if (repeats && Date.now() < until && !turn.stop) await show();
+    }
+  } finally {
+    if (ringing.get(alert.tag) === turn) { // not when it was already started again
+      ringing.delete(alert.tag);
+      (await shown(alert.tag)).forEach(n => n.close());
+    }
+  }
+}
+
+async function stopRinging(tag) {
+  const turn = ringing.get(tag);
+  if (turn) turn.stop = true;
+  (await shown(tag)).forEach(n => n.close());
+}
+
 // A call or message from the push Worker, while the app is closed or in the background.
 self.addEventListener('push', event => {
   let alert;
   try { alert = event.data.json(); } catch { return; }
   event.waitUntil((async () => {
-    const shown = tag => self.registration.getNotifications({ tag });
-    if (alert.closes) (await shown(alert.closes)).forEach(n => n.close());
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (windows.some(c => c.visibilityState === 'visible')) return; // the app is on screen and shows it itself
+    if (alert.closes) await stopRinging(alert.closes);
+    if (await onScreen()) return; // the app shows it itself
+    if (alert.ringing) { await ring(alert); return; }
     const again = (await shown(alert.tag)).some(n => n.body === alert.body); // already shown by the app in the background
     await self.registration.showNotification(alert.title, {
-      body: alert.body, tag: alert.tag, renotify: !again, icon: './icons/icon-192.png', data: { route: alert.route },
-      requireInteraction: alert.ringing, vibrate: alert.ringing ? [500, 250, 500, 250, 500, 250, 500] : [200, 100, 200],
+      body: alert.body, tag: alert.tag, renotify: !again, icon: './icons/icon-192.png', data: { route: alert.route }, vibrate: [200, 100, 200],
     });
-    if (!alert.ringing) return;
-    // The call stops ringing by itself; normally the missed-call message closes this first.
-    await new Promise(r => setTimeout(r, 45_000));
-    (await shown(alert.tag)).forEach(n => n.close());
   })());
 });
 
-// Tapping a notification brings the app forward, on the right page.
+// The app in the background rings through here too.
+self.addEventListener('message', event => {
+  if (event.data?.type === 'ring') event.waitUntil(ring(event.data.alert));
+  if (event.data?.type === 'stop-ringing') event.waitUntil(stopRinging(event.data.tag));
+});
+
+// Tapping a notification brings the app forward, on the right page. Answer and Decline also act on the call.
 self.addEventListener('notificationclick', event => {
+  const { tag, data } = event.notification;
   event.notification.close();
-  const route = event.notification.data?.route;
+  const route = data?.route;
+  const callId = tag.startsWith('call:') ? tag.slice(5) : '';
+  const action = callId && ['answer', 'decline'].includes(event.action) ? event.action : '';
   event.waitUntil((async () => {
-    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const app = open.find(c => c.url.startsWith(self.registration.scope));
+    const app = (await appWindows()).find(c => c.url.startsWith(self.registration.scope));
     if (app) {
-      if (route) app.postMessage({ type: 'open-route', route });
-      await app.focus();
+      if (action) app.postMessage({ type: 'call-action', id: callId, action });
+      else if (route) app.postMessage({ type: 'open-route', route });
+      if (action !== 'decline') await app.focus();
     } else {
-      await self.clients.openWindow(`${self.registration.scope}#${route || '/messages'}`);
+      const query = action ? `?call=${encodeURIComponent(callId)}&do=${action}` : '';
+      await self.clients.openWindow(`${self.registration.scope}${query}#${route || '/messages'}`);
     }
+    if (callId) await stopRinging(tag);
   })());
 });
 
