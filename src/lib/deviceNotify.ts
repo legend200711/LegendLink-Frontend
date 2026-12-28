@@ -5,7 +5,6 @@
  * Android only allows notifications through the service worker, so that is always tried first.
  */
 import { useEffect, useState } from 'react';
-import { androidState, inAndroidApp, onAndroid, tellAndroid } from './androidApp';
 
 export type DeviceNotify = 'on' | 'off' | 'ask' | 'blocked' | 'unsupported';
 
@@ -16,11 +15,6 @@ const supported = () => typeof window !== 'undefined' && 'Notification' in windo
 const turnedOff = () => { try { return localStorage.getItem(OFF_KEY) === '1'; } catch { return false; } };
 
 export function deviceNotifyState(): DeviceNotify {
-  if (inAndroidApp) {
-    const app = androidState();
-    if (!app) return 'unsupported';
-    return app.notify === 'on' && turnedOff() ? 'off' : app.notify;
-  }
   if (!supported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
   if (turnedOff()) return 'off';
@@ -29,14 +23,6 @@ export function deviceNotifyState(): DeviceNotify {
 
 /** Must run from a tap, or browsers ignore the request. */
 export async function turnOnDeviceNotify(): Promise<DeviceNotify> {
-  if (inAndroidApp) {
-    try { localStorage.removeItem(OFF_KEY); } catch { /* storage unavailable */ }
-    const answered = new Promise<void>(done => { const stop = onAndroid(m => { if (m.type === 'state') { stop(); done(); } }); });
-    tellAndroid('ask');
-    await answered;
-    emit();
-    return deviceNotifyState();
-  }
   if (!supported()) return 'unsupported';
   try { localStorage.removeItem(OFF_KEY); } catch { /* storage unavailable */ }
   if (Notification.permission === 'default') await Notification.requestPermission();
@@ -55,9 +41,7 @@ export function useDeviceNotify(): DeviceNotify {
     const check = () => setValue(deviceNotifyState());
     listeners.add(check);
     document.addEventListener('visibilitychange', check); // the permission may have changed in the phone's settings
-    const stop = onAndroid(check);
-    check();
-    return () => { stop(); listeners.delete(check); document.removeEventListener('visibilitychange', check); };
+    return () => { listeners.delete(check); document.removeEventListener('visibilitychange', check); };
   }, []);
   return value;
 }
@@ -81,7 +65,6 @@ export function usePushWorking(): boolean {
 
 /** Takes away the notifications for something that is now on screen. */
 export function clearFromDevice(tag: string): void {
-  if (inAndroidApp) { tellAndroid('clear', { tag }); return; }
   if (!supported()) return;
   navigator.serviceWorker.getRegistration().then(reg => reg?.getNotifications({ tag })).then(list => list?.forEach(n => n.close())).catch(() => {});
 }
@@ -98,7 +81,6 @@ export interface DeviceAlert {
 export function showOnDevice({ title, body, tag, route }: DeviceAlert): () => void {
   let gone = false;
   if (deviceNotifyState() !== 'on') return () => {};
-  if (inAndroidApp) { tellAndroid('show', { alert: { title, body, tag, route } }); return () => clearFromDevice(tag); }
   const shown = navigator.serviceWorker.getRegistration().then(async reg => {
     if (!reg || gone) return;
     // A push may have shown the same thing already: update it without another buzz.
@@ -119,7 +101,6 @@ export function showOnDevice({ title, body, tag, route }: DeviceAlert): () => vo
 /** Rings like a phone call until the returned function is called. The service worker does the ringing (public/sw.js). */
 export function ringOnDevice(alert: DeviceAlert): () => void {
   if (deviceNotifyState() !== 'on') return () => {};
-  if (inAndroidApp) { tellAndroid('ring', { alert }); return () => tellAndroid('stop-ringing', { tag: alert.tag }); }
   const tell = (message: unknown) => { navigator.serviceWorker.getRegistration().then(reg => reg?.active?.postMessage(message)).catch(() => { /* the in-app call screen is still there */ }); };
   tell({ type: 'ring', alert });
   return () => tell({ type: 'stop-ringing', tag: alert.tag });
@@ -141,7 +122,6 @@ export function takeLaunchCallAction(): CallAction | null {
 
 /** Answer or Decline pressed on a notification while the app is running. */
 export function onCallAction(act: (a: CallAction) => void): () => void {
-  if (inAndroidApp) return onAndroid(m => { if (m.type === 'call-action') act({ id: String(m.id), action: m.action === 'answer' ? 'answer' : 'decline' }); });
   if (!('serviceWorker' in navigator)) return () => {};
   const listen = (e: MessageEvent) => { if (e.data?.type === 'call-action' && typeof e.data.id === 'string') act({ id: e.data.id, action: e.data.action }); };
   navigator.serviceWorker.addEventListener('message', listen);
@@ -150,7 +130,6 @@ export function onCallAction(act: (a: CallAction) => void): () => void {
 
 /** Opens the right page when a notification is tapped. */
 export function onNotificationTap(open: (route: string) => void): () => void {
-  if (inAndroidApp) return onAndroid(m => { if (m.type === 'open-route') open(String(m.route)); });
   if (!('serviceWorker' in navigator)) return () => {};
   const listen = (e: MessageEvent) => { if (e.data?.type === 'open-route' && typeof e.data.route === 'string') open(e.data.route); };
   navigator.serviceWorker.addEventListener('message', listen);

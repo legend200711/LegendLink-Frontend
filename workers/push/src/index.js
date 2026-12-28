@@ -3,19 +3,16 @@
  *
  *   GET    /key      → { key }   the public key browsers subscribe with
  *   POST   /device   { subscription, prefs }   register this device for me
- *   POST   /device   { fcm, prefs }            the same for the Android app
- *   DELETE /device   { endpoint }              forget it (`fcm:<token>` for the Android app)
- *   POST   /notify   { type: 'call', id } | { type: 'call-over', id } | { type: 'message', id, conversationId, callId? }
+ *   DELETE /device   { endpoint }              forget it
+ *   POST   /notify   { type: 'call', id } | { type: 'message', id, conversationId, callId? }
  *
  * Every request but /key carries the person's Firebase ID token. /notify never trusts the app for what to announce:
  * it reads the call or message from Firestore WITH THE SENDER'S OWN TOKEN, so firestore.rules decide what they may
  * reach, and it only announces something they sent moments ago, once. It holds no admin access to Firebase.
- * The optional FCM_SERVICE_ACCOUNT secret may only send notifications to the Android app (see docs/ANDROID_APP.md).
  *
  * Stored per person: device addresses, their notification choices, and the ids of recent alerts. No messages.
  */
 import { newSigningKey, push } from './webpush.js';
-import { pushAndroid } from './fcm.js';
 
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/];
@@ -44,7 +41,6 @@ export function createApp({ verify = verifyFirebaseToken, firestore = 'https://f
         const uid = await verify(token, env.FIREBASE_PROJECT_ID);
         const body = await readBody(request);
 
-        if (body.fcm && route === 'POST /device' && !env.FCM_SERVICE_ACCOUNT) throw new HttpError(503, 'The Android app isn’t set up yet.');
         if (route === 'POST /device') await inbox(env, uid, 'add', cleanDevice(body));
         else if (route === 'DELETE /device') await inbox(env, uid, 'remove', { endpoint: String(body.endpoint ?? '') });
         else {
@@ -87,12 +83,6 @@ export async function prepare(body, uid, read) {
     };
   }
 
-  if (body.type === 'call-over') {
-    const call = await read(`calls/${body.id}`);
-    if (![call?.callerId, call?.calleeId].includes(uid) || call.status === 'ringing' || !fresh(call.endedAt ?? call.answeredAt)) throw refuse;
-    return { to: [call.calleeId], alert: { id: `over:${body.id}:${call.status}`, kind: 'over', from: uid, ttl: CALL_TTL, closes: `call:${body.id}` } };
-  }
-
   if (body.type !== 'message' || !ID.test(body.conversationId ?? '')) throw new HttpError(400, 'Bad request.');
   const chat = `conversations/${body.conversationId}`;
   const [message, conversation, me] = await Promise.all([read(`${chat}/messages/${body.id}`), read(chat), read(`users/${uid}`)]);
@@ -125,7 +115,6 @@ export function preview(m) {
 /** Whether a device wants this alert. Mirrors alertMessage() in the app. */
 export function wants(prefs, alert, now = Date.now()) {
   if (prefs.blocked.includes(alert.from)) return false;
-  if (alert.kind === 'over') return false;
   if (alert.kind === 'call') return true;
   if (!prefs.messages) return false;
   const until = prefs.muted[alert.conversationId];
@@ -137,34 +126,24 @@ export function wants(prefs, alert, now = Date.now()) {
   return true;
 }
 
-/** Only the Android app can be told quietly that a call is over: browsers must show something for every push. */
-function reaches(device, alert) {
-  return device.subscription.fcm ? !!alert.closes || wants(device.prefs, alert) : alert.kind !== 'over' && wants(device.prefs, alert);
-}
-
 // ─── Devices ──────────────────────────────────────────────────────────────────
 
-export function cleanDevice({ subscription, fcm, prefs = {} }) {
+export function cleanDevice({ subscription, prefs = {} }) {
   const bad = new HttpError(400, 'This device can’t get notifications.');
-  if (fcm !== undefined) {
-    if (typeof fcm !== 'string' || !/^[\w:-]{50,600}$/.test(fcm)) throw bad;
-    return { subscription: { endpoint: `fcm:${fcm}`, fcm }, prefs: cleanPrefs(prefs) };
-  }
   let url;
   try { url = new URL(subscription.endpoint); } catch { throw bad; }
   const { p256dh, auth } = subscription.keys ?? {};
   // Only real push services: the Worker must not be usable to send requests anywhere else.
   if (url.protocol !== 'https:' || url.port || !PUSH_HOSTS.some(h => h.test(url.hostname)) || url.href.length > 2000) throw bad;
   if (!/^[\w-]{80,100}$/.test(p256dh ?? '') || !/^[\w-]{16,40}$/.test(auth ?? '')) throw bad;
-  return { subscription: { endpoint: url.href, keys: { p256dh, auth } }, prefs: cleanPrefs(prefs) };
-}
-
-function cleanPrefs(prefs) {
   const ids = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length <= 200).slice(0, 500) : []);
   return {
-    messages: prefs.messages !== false, blocked: ids(prefs.blocked), mentions: ids(prefs.mentions),
-    username: String(prefs.username ?? '').toLowerCase().slice(0, 60),
-    muted: Object.fromEntries(Object.entries(prefs.muted ?? {}).filter(([k, v]) => k.length <= 200 && Number.isFinite(v)).slice(0, 500)),
+    subscription: { endpoint: url.href, keys: { p256dh, auth } },
+    prefs: {
+      messages: prefs.messages !== false, blocked: ids(prefs.blocked), mentions: ids(prefs.mentions),
+      username: String(prefs.username ?? '').toLowerCase().slice(0, 60),
+      muted: Object.fromEntries(Object.entries(prefs.muted ?? {}).filter(([k, v]) => k.length <= 200 && Number.isFinite(v)).slice(0, 500)),
+    },
   };
 }
 
@@ -218,12 +197,10 @@ export class Inbox {
       return true;
     });
     if (!isNew) return;
-    const devices = ((await this.state.storage.get('devices')) ?? []).filter(d => reaches(d, alert));
-    const { title = '', body, tag, route, closes, kind } = alert;
+    const devices = ((await this.state.storage.get('devices')) ?? []).filter(d => wants(d.prefs, alert));
+    const { title, body, tag, route, closes, kind } = alert;
     const payload = { title: title.slice(0, 120), body, tag, route, closes, ringing: kind === 'call' };
-    const results = await Promise.allSettled(devices.map(d => (d.subscription.fcm
-      ? pushAndroid(d.subscription.fcm, wants(d.prefs, alert) ? payload : { closes }, { account: this.env.FCM_SERVICE_ACCOUNT, ttl: alert.ttl })
-      : push(d.subscription, payload, { signing, contact: this.env.CONTACT, ttl: alert.ttl }))));
+    const results = await Promise.allSettled(devices.map(d => push(d.subscription, payload, { signing, contact: this.env.CONTACT, ttl: alert.ttl })));
     const gone = devices.filter((_, i) => [404, 410].includes(results[i].value)).map(d => d.subscription.endpoint);
     if (gone.length) await this.state.storage.transaction(tx => this.forget(tx, gone));
     results.forEach(r => { if (r.status === 'rejected' || (r.value >= 400 && ![404, 410].includes(r.value))) console.warn('Push refused:', r.value ?? r.reason?.message); });

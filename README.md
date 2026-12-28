@@ -39,10 +39,6 @@ The Worker checks the uploader's Firebase ID token and enforces the `storage.rul
 
 While the app runs in the background it raises device notifications itself. When it is closed, calls and messages arrive through the push Worker in `workers/push`, at `VITE_PUSH_API_URL`. Setup and design: `docs/PUSH_SETUP.md`. Without the Worker, everything else works the same.
 
-## Android app
-
-`android/` is an installable Android app around the live site that rings like a phone. Setup and design: `docs/ANDROID_APP.md`.
-
 ## Demo mode and live mode
 
 The app picks its mode automatically when it starts:

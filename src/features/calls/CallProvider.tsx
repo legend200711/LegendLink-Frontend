@@ -7,7 +7,6 @@ import { loadBackend } from '../../services/adapter';
 import { Peer, callsSupported, openCamera, openMicrophone } from './peer';
 import { startRinging } from './ringer';
 import { onCallAction, ringOnDevice, takeLaunchCallAction, type CallAction } from '../../lib/deviceNotify';
-import { inAndroidApp, tellAndroid } from '../../lib/androidApp';
 import { CallScreen } from './CallScreen';
 
 const loadCalls = () => import('../../services/liveCalls');
@@ -114,7 +113,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const { saved } = s;
     close(s);
     if (!saved) return;
-    loadCalls().then(c => c.finishCall(s.id, status)).then(loadPush).then(p => p.pushCallOver(s.id)).catch(() => { /* the other side finished it first */ });
+    loadCalls().then(c => c.finishCall(s.id, status)).catch(() => { /* the other side finished it first */ });
     if (status === 'missed' && s.role === 'caller') leaveMissedNote(s);
   }, [close, leaveMissedNote]);
 
@@ -234,11 +233,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   /** Rings here, and as a phone notification whenever the app isn't on screen. */
   const ringHere = useCallback((doc: CallDoc) => {
-    let stopSound = () => {};
-    // The Android app plays the phone's own ringtone while it isn't on screen.
-    const sound = () => { stopSound(); stopSound = inAndroidApp && document.hidden ? () => {} : startRinging(true); };
-    sound();
-    if (inAndroidApp) document.addEventListener('visibilitychange', sound);
+    const stopSound = startRinging(true);
     let over = false;
     let takeAway = () => {};
     const alert = async () => {
@@ -252,7 +247,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
     alert();
     document.addEventListener('visibilitychange', alert);
-    return () => { over = true; document.removeEventListener('visibilitychange', sound); stopSound(); takeAway(); document.removeEventListener('visibilitychange', alert); };
+    return () => { over = true; stopSound(); takeAway(); document.removeEventListener('visibilitychange', alert); };
   }, [actions]);
 
   const ringFor = useCallback((doc: CallDoc) => {
@@ -285,7 +280,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const reply = await peer.answer(s.offer, mic, camera);
       if (s.over) return;
       await c.answerCall(s.id, reply, !!camera);
-      loadPush().then(p => p.pushCallOver(s.id)).catch(() => {});
       s.saved = true;
       s.answered = true;
       if (s.over) { c.finishCall(s.id, 'ended').catch(() => {}); return; }
@@ -378,15 +372,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
     window.addEventListener('pagehide', leave);
     return () => { window.removeEventListener('pagehide', leave); if (session.current) { if (session.current.role === 'caller' || session.current.answered) hangUp(); else close(session.current); } };
   }, [hangUp, close]);
-
-  // The Android app keeps the call going in the background, and shows it over the lock screen.
-  const talkingTo = call && call.phase !== 'incoming' ? userOf(state, call.otherId).displayName : null;
-  const talking = talkingTo !== null;
-  useEffect(() => {
-    if (!inAndroidApp || !talking) return;
-    tellAndroid('call', { on: true, name: talkingTo });
-    return () => { tellAndroid('call', { on: false }); };
-  }, [talking]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the screen on during a call.
   const live = call?.phase === 'connected' || call?.phase === 'reconnecting';

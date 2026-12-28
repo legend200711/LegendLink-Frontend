@@ -40,5 +40,4 @@
 body:has(.call-screen) .toast-region { top: calc(72px + var(--safe-top)); bottom: auto !important; }
 @media (min-width: 720px) { .call-mine { right: 26px; bottom: 34px; width: 220px; height: 150px; } }
 @media (prefers-reduced-motion: reduce) { .call-avatar.pulsing::before { animation: none; } }
-.over-lock .call-top { display: none; }
 .calls-page .settings-note { margin-bottom: 14px; }
