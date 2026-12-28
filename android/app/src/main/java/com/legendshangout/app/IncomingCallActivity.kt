@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Space
 import android.widget.TextView
@@ -57,10 +58,10 @@ class IncomingCallActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             addView(ImageButton(context).apply {
-                setImageResource(R.drawable.ic_call); scaleX = 1.15f; scaleY = 1.15f
+                setImageResource(R.drawable.ic_call); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(px(25), px(25), px(25), px(25))
                 rotation = turn; background = circle(color); contentDescription = title
                 setOnClickListener { act() }
-            }, LinearLayout.LayoutParams(px(76), px(76)))
+            }, LinearLayout.LayoutParams(px(84), px(84)))
             addView(label(title, 15f, Color.WHITE).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; setPadding(0, px(14), 0, 0) })
         }
         fun space(weight: Float) = Space(this).also { it.layoutParams = LinearLayout.LayoutParams(0, 0, weight) }
